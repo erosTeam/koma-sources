@@ -12,7 +12,7 @@ Koma 各栏目直接打开已有目录。官网合集分组只适用于列表和
 
 | 行为 | 上游／原站 | Koma 调用与消费 |
 | --- | --- | --- |
-| 热门、最新 | seriesListIds 的 SerialGroup；按 likeCount 或 latestEpisode.publishedAt 排序，未提供点赞时保留站内顺序。 | get_manga_list → listing → gigaviewer_browse::collection；按作品 ID 去重。热门表示合集点赞排序，不冒充官网独立首页或独立排行榜。 |
+| 热门、最新与同卡资料 | seriesListIds 的 SerialGroup；按 likeCount 或 latestEpisode.publishedAt 排序，列表同次查询读取 author.name 和 latestEpisode.title/publishedAt。 | get_manga_list → 源内 GigaViewer 列表查询；按作品 ID 去重。协商 listInfo 后才请求可选作者与话名；`publishedAt` 是 ISO 日期时间时仅显示 `YYYY-MM-DD`。可选查询遇到 GraphQL 上游、解析或 HTTP 请求错误时退回原共享查询；无 feature 时直接使用原共享查询，保留旧卡片字段。热门表示合集点赞排序，不冒充官网独立首页或独立排行榜。 |
 | 分类、短篇 | getFilterOptions 的 SerialGroup／Genre 节点，本次逐项访问实测。 | 旧的 listing 和空关键词 search 请求仍消费 filters.collection。合集每 80 条返回游标，以 args.page.cursor 续页并核对前项身份。 |
 | 关键词搜索 | POST /graphql，searchSeries(keyword)。非空词忽略合集筛选，与上游保持一致。 | search → gigaviewer_browse::search；非空词一批返回，无继续游标；空词查所选合集。 |
 | 作品详情 | series(databaseId) 的标题、作者、简介、封面及首话／首卷链接。 | get_manga → gigaviewer::Site::detail；保留系列身份，格式标签 Manga。 |
@@ -20,7 +20,7 @@ Koma 各栏目直接打开已有目录。官网合集分组只适用于列表和
 | 阅读页和图片 | 桌面 script#episode-json，isPublic、pageStructure.choJuGiga=baku，正文 main 页。 | get_pages → Site::pages；锁定返回 chapter_locked。get_image_request 冷查询同一 viewer 核实授权及页身份，协商 source_required_image_decode_wasm_v1 后返回 baku 像素阶段；无能力返回 host_feature_required。 |
 | 登录、设置 | 上游仅匿名目录与可读内容；两项隐藏设置。 | get_settings → settings；不获取账号、不扩展原站权限，无独立首页。 |
 
-实测封面来自 `cdn-img.comic-action.com` 或 `cdn-scissors.gigaviewer.com` 的缩图，正文来自 `cdn-img.comic-action.com/public/page/`；官网静态标识使用官网公布的资源地址，不作为正文页。所有图片保留原站 Referer。
+2026-12-06 最终候选通过真实 GraphQL 热门目录返回 80 项；同一请求取得 `author.name`、`latestEpisode.title` 和 `publishedAt`，80 项均有两条 listInfo，最长文本 92 UTF-8 字节。原站时间样例 `2026-11-27T03:00:00Z` 在卡片显示为 `2026-11-27`。无 feature 的候选与旧 WASM 对比，完整列表 `data` 相同。封面来自 `cdn-img.comic-action.com` 或 `cdn-scissors.gigaviewer.com` 的缩图，正文来自 `cdn-img.comic-action.com/public/page/`；官网静态标识使用官网公布的资源地址，不作为正文页。所有图片保留原站 Referer。
 
 直接引用 [gigaviewer.rs](../gigaviewer.rs)、[gigaviewer_browse.rs](../gigaviewer_browse.rs) 与现有 [gigaviewer-tiles](../../image-processors/gigaviewer-tiles)。现有 crate 的准确名称是 `koma_gigaviewer_tile_processor`（单数 tile）；metadata 沿用该名称，未新建或改名处理器，也不修改已有锁文件条目。还原保持原尺寸和不足一块的右／下边缘。
 

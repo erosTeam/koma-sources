@@ -155,7 +155,7 @@ fn option<'a>(filters: &'a Value, key: &str, max: usize, default: &'a str) -> Re
         .ok_or("invalid_request")
 }
 
-fn browse(input: &Value, search: bool) -> Result<Value> {
+fn browse(input: &Value, search: bool, request: &[u8]) -> Result<Value> {
     let args = &input["args"];
     let filters = &args["filters"];
     let page = match &args["page"]["cursor"] {
@@ -206,6 +206,15 @@ fn browse(input: &Value, search: bool) -> Result<Value> {
         }
     }
     let doc = fetch(url.as_str())?;
+    // The Japanese source opts in; other language sources and older hosts keep
+    // their original card payload and do not parse optional statistics.
+    let subscription_label = if EXPORT_NAME == "comicfury_ja"
+        && koma_source_sdk::source_protocol::feature(request, koma_source_sdk::list_info::HOST_FEATURE)
+    {
+        label(request, "list.subscriptions").ok()
+    } else {
+        None
+    };
     let mut items = Vec::new();
     for card in doc.all("div.webcomic-result")? {
         let link = card.require("div.webcomic-result-avatar a")?;
@@ -216,10 +225,27 @@ fn browse(input: &Value, search: bool) -> Result<Value> {
         if title.is_empty() {
             return Err("parse_error");
         }
-        items.push(
-            json!({"id":id,"title":title,"cover":cover(SITE,&image)?,"authors":[],
-            "status":"unknown","language":LANG,"contentRating":"unknown"}),
-        );
+        let mut item = json!({"id":id,"title":title,"cover":cover(SITE,&image)?,"authors":[],
+            "status":"unknown","language":LANG,"contentRating":"unknown"});
+        if let Some(label) = subscription_label.as_deref() {
+            // Comics counts are not chapter counts. Identify subscriptions by
+            // the site's icon label, never by the position of a statistic.
+            if let Ok(stats) = card.all("span.result-stat") {
+                for stat in stats {
+                    if stat.one("img[alt='Subscriptions']").is_none() { continue; }
+                    if let Some(value) = stat.one("span.stat-value").and_then(|node| node.text().ok()) {
+                        if !value.is_empty() && value.len() <= 32
+                            && value.bytes().any(|b| b.is_ascii_digit())
+                            && value.bytes().all(|b| b.is_ascii_digit() || b == b',')
+                        {
+                            item["listInfo"] = json!([{"type":"text","label":label,"text":value}]);
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+        items.push(item);
     }
     if items.is_empty() {
         let empty = doc
@@ -776,14 +802,14 @@ fn run_get_manga_list(request: &[u8]) -> u32 {
     write_result(
         request,
         "get_manga_list",
-        port::input(request).and_then(|input| browse(&input, false)),
+        port::input(request).and_then(|input| browse(&input, false, request)),
     )
 }
 fn run_search(request: &[u8]) -> u32 {
     write_result(
         request,
         "search",
-        port::input(request).and_then(|input| browse(&input, true)),
+        port::input(request).and_then(|input| browse(&input, true, request)),
     )
 }
 fn run_get_manga(request: &[u8]) -> u32 {

@@ -26,3 +26,11 @@ Mihon sourceId `8819952928004218630`：ExtensionPlugin的`comic fury/ja/1`经MD5
 仅新三源include comicfury_common.rs；已发布comicfury-en/zh未迁移且零改动。固定SOURCE_INFO、LANG、LANG_BYTES、EXPORT_NAME、METADATA和导出字面量在本源极简lib.rs声明，业务逻辑无三份复制。设置键showAuthorsNotes沿上游，设置由宿主按sourceId隔离。
 
 包、真实WASM输出、样本目录/页表/作者附言与直连图片HTTP/MIME/尺寸/SHA256见dist/wave-27/verification.json。图标原件与包内审图见ASSET_SOURCES.md。所有5语简介从同一目录投影到presentation，作品标题不翻造。未操作设备、未提交/推送。
+
+## 0.1.6 列表同卡摘要
+
+热门、最新与搜索共用原站 `search.php` 卡片。仅日文源且宿主协商 `source_manga_list_info_v1` 时，从同卡 `img[alt=Subscriptions]` 所在统计项读取订阅数；缺失或异常时省略摘要，不增加详情请求。`Comics` 的语义尚未核实，不将其标成章节数。旧宿主和其他语言继续返回原有卡片。
+
+2026-12-06 原站热门样本 `sassafras-road-jp` 显示 Comics 89、Subscriptions 7；普通检索 `ToPSH` 的 `topshextras` 显示 Comics 1、Subscriptions 2。内容警告、搜索参数、分页和图片请求保持原路径。
+
+最终 0.1.6 WASM 分别请求热门和最新，均为一次 HTTP 请求、27 张卡，订阅数逐项与现场保存的原站 HTML 一致；搜索 `ToPSH` 一次请求返回 1 张，订阅数为 2。三个路径的旧能力响应与 0.1.5 基线一致，开启摘要后移除 `listInfo` 也与旧响应一致。中文环境标签为“订阅”。西班牙语候选实测协商前后 30 张卡响应相同、无新增摘要；其余语言由日文源 ID 条件保护，未逐一联网实测。未进行设备验收。

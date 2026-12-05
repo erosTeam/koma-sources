@@ -1,5 +1,5 @@
 {
-  "version": "0.1.5",
+  "version": "0.1.6",
   "localizedDescriptions": {
     "zh-Hans": "独立网络漫画托管社区的日语分区，收录创作者在自建站点发布的日语网络漫画。",
     "zh-Hant": "獨立網路漫畫託管社群的日語分區，收錄創作者在自建站點發布的日語網路漫畫。",
@@ -26,6 +26,13 @@
         "en": "Japanese section of an independent webcomic hosting community, indexing Japanese series hosted on creator-run sites.",
         "ja": "独立系ウェブ漫画ホスティングコミュニティの日本語部門。作家が個別サイトで公開する日本語ウェブ漫画を収録。",
         "ko": "독립 웹만화 호스팅 커뮤니티의 일본어 분류로, 창작자가 개인 사이트에 공개한 일본어 웹만화를 수록한다."
+      },
+      "list.subscriptions": {
+        "zh-Hans": "订阅",
+        "zh-Hant": "訂閱",
+        "en": "Subscriptions",
+        "ja": "購読",
+        "ko": "구독"
       },
       "listing.popular": {
         "zh-Hans": "热门",

@@ -121,14 +121,50 @@ fn card(base: &str, id: &str, title: &str, cover: &str) -> Result<Value> {
     }))
 }
 
-fn entries(base: &str, node: &Node) -> Result<Vec<Value>> {
+fn entries(base: &str, node: &Node, request: &[u8]) -> Result<Vec<Value>> {
     node.all("a.site-comic")?
         .iter()
         .map(|link| {
             let id = local_path(base, &link.attr("href")?, false)?;
             let title = link.require("h3")?.text()?;
             let cover = link.require("img")?.attr("src")?;
-            card(base, &id, &title, &cover)
+            let mut item = card(base, &id, &title, &cover)?;
+            // The provider uses site-comic-chapter for latest chapter on browse
+            // and author on search; preserve the text without guessing a label.
+            // List metadata comes from the same card. Missing optional text
+            // preserves the original item and never triggers detail requests.
+            if source_protocol::feature(request, koma_source_sdk::list_info::HOST_FEATURE) {
+                let mut info = Vec::new();
+                if let Ok(rows) = link.all(".site-comic-meta") {
+                    if let Some(row) = rows.first() {
+                        if let Some(node) = row.one(".site-comic-chapter") {
+                            if let Ok(text) = node.text() {
+                                if !text.trim().is_empty() && text.len() <= 512 {
+                                    info.push(json!({"type":"text", "text":text}));
+                                }
+                            }
+                        }
+                        if let Some(node) = row.one(".shrink-0") {
+                            if let Ok(text) = node.text() {
+                                if !text.trim().is_empty() && text.len() <= 512 {
+                                    info.push(json!({"type":"text", "text":text}));
+                                }
+                            }
+                        }
+                    }
+                    if let Some(row) = rows.get(1) {
+                        if let Some(node) = row.one("span:first-child") {
+                            if let Ok(text) = node.text() {
+                                if !text.trim().is_empty() && text.len() <= 512 {
+                                    info.push(json!({"type":"text", "text":text}));
+                                }
+                            }
+                        }
+                    }
+                }
+                if !info.is_empty() { item["listInfo"] = json!(info); }
+            }
+            Ok(item)
         })
         .collect()
 }
@@ -149,7 +185,7 @@ fn list(input: &Value, request: &[u8], search: bool) -> Result<Value> {
                 .transpose()?
                 .is_some_and(|heading| heading.contains("最近更新"))
             {
-                for card in entries(&base, &section)? {
+                for card in entries(&base, &section, request)? {
                     if !items.iter().any(|seen| seen["id"] == card["id"]) {
                         items.push(card);
                     }
@@ -188,7 +224,7 @@ fn list(input: &Value, request: &[u8], search: bool) -> Result<Value> {
             Some(current.trim().parse::<usize>().ok()? < total.trim().parse::<usize>().ok()?)
         })
         .unwrap_or(false);
-    let items = entries(&base, &root)?;
+    let items = entries(&base, &root, request)?;
     Ok(port::items(
         items,
         if more { page.checked_add(1) } else { None },

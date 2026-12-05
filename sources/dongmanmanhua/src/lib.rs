@@ -730,6 +730,36 @@ fn local_weekday() -> Result<&'static [u8], &'static str> {
         b"saturday",
     ][weekday])
 }
+fn append_list_info(node: &Node, out: &mut [u8], cursor: &mut usize, request: &[u8]) {
+    use koma_source_sdk::list_info::{self, ListInfo};
+
+    let mut author_buf = [0; 512];
+    let mut genre_buf = [0; 96];
+    let mut likes_buf = [0; 96];
+    let mut entries = [ListInfo::Tags { items: &[] }; 3];
+    let mut count = 0;
+    if let Ok(text) = node.select(b"p.author").and_then(|field| field.text(&mut author_buf)) {
+        if !text.is_empty() {
+            entries[count] = ListInfo::Text { text, label: Some("作者".as_bytes()) };
+            count += 1;
+        }
+    }
+    let genre = node.select(b"p.genre").and_then(|field| field.text(&mut genre_buf)).unwrap_or(b"");
+    let tags = [genre];
+    if !genre.is_empty() {
+        entries[count] = ListInfo::Tags { items: &tags };
+        count += 1;
+    }
+    if let Ok(text) = node.select(b".grade_area .ico_like3 + .grade_num").and_then(|field| field.text(&mut likes_buf)) {
+        if !text.is_empty() {
+            entries[count] = ListInfo::Text { text, label: Some("点赞".as_bytes()) };
+            count += 1;
+        }
+    }
+    if count > 0 {
+        let _ = list_info::append(out, cursor, request, &entries[..count]);
+    }
+}
 fn list(r: &[u8], search: bool) -> Result<usize, &'static str> {
     validate(r)?;
     let pg = page(r)?;
@@ -867,8 +897,12 @@ fn list(r: &[u8], search: bool) -> Result<usize, &'static str> {
         bytes(
             o,
             &mut n,
-            b"},\"contentRating\":\"unknown\",\"language\":\"zh-Hans\"}",
+            b"},\"contentRating\":\"unknown\",\"language\":\"zh-Hans\"",
         )?;
+        if koma_source_sdk::source_protocol::feature(r, koma_source_sdk::list_info::HOST_FEATURE) {
+            append_list_info(&a, o, &mut n, r);
+        }
+        bytes(o, &mut n, b"}")?;
     }
     let has = search
         && (root.select(b"div.more_area").is_ok()

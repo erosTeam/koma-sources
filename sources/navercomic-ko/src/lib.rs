@@ -137,9 +137,20 @@ fn manga(kind: &str, row: &Value) -> Result<Value> {
         authors.extend(
             row["displayAuthor"]
                 .as_str()
+                .filter(|s| !s.trim().is_empty())
                 .into_iter()
                 .flat_map(|s| s.split(" / ")),
         );
+    }
+    // Challenge responses use distinct creator arrays; retain their real names.
+    if authors.is_empty() {
+        for role in ["writers", "painters", "novelOriginAuthors"] {
+            for artist in row[role].as_array().into_iter().flatten() {
+                if let Some(name) = artist["name"].as_str().filter(|s| !s.trim().is_empty()) {
+                    if !authors.contains(&name) { authors.push(name); }
+                }
+            }
+        }
     }
     let status = if row["rest"] == true {
         "hiatus"
@@ -185,12 +196,25 @@ fn next_page(row: &Value, current: usize) -> Result<Option<usize>> {
     }
 }
 
-fn api_listing(kind: &str, path: &str, key: &str, page: usize) -> Result<Value> {
+fn api_listing(kind: &str, path: &str, key: &str, page: usize, request: &[u8]) -> Result<Value> {
     let data = api(path)?;
     let rows = data[key].as_array().ok_or("parse_error")?;
     let entries = rows
         .iter()
-        .map(|row| manga(kind, row))
+        .map(|row| {
+            let mut item = manga(kind, row)?;
+            if item["status"] == "unknown" && koma_source_sdk::source_protocol::feature(request, b"source_manga_list_info_v1") {
+                if let Some(score) = row["starScore"].as_f64().filter(|s| *s > 0.0 && *s <= 10.0) {
+                    let mut info = Vec::new();
+                    let authors = item["authors"].as_array().into_iter().flatten()
+                        .filter_map(Value::as_str).filter(|s| !s.trim().is_empty()).collect::<Vec<_>>().join(" / ");
+                    if !authors.is_empty() && authors.len() <= 512 { info.push(json!({"type":"text","text":authors})); }
+                    info.push(json!({"type":"text","text":format!("★ {:.2}", score)}));
+                    item["listInfo"] = json!(info);
+                }
+            }
+            Ok(item)
+        })
         .collect::<Result<Vec<_>>>()?;
     let next = if key == "list" && data["pageInfo"].is_null() {
         if entries.is_empty() {
@@ -204,7 +228,7 @@ fn api_listing(kind: &str, path: &str, key: &str, page: usize) -> Result<Value> 
     Ok(port::items(entries, next))
 }
 
-fn weekday(sort: &str, page: usize) -> Result<Value> {
+fn weekday(sort: &str, page: usize, request: &[u8]) -> Result<Value> {
     if page != 1 {
         return Ok(port::items(Vec::new(), None));
     }
@@ -240,6 +264,18 @@ fn weekday(sort: &str, page: usize) -> Result<Value> {
             "authors":author.split(" / ").filter(|s| !s.is_empty()).collect::<Vec<_>>(),
             "language":"ko", "links":[{"kind":"source","url":site_url("webtoon",id,None)}]
         });
+        if koma_source_sdk::source_protocol::feature(request, b"source_manga_list_info_v1") {
+            if let Some(count) = row.one("span.favcount").and_then(|node| node.text().ok()) {
+                let count = count.split_whitespace().collect::<String>();
+                if !count.is_empty() && count.len() <= 512 {
+                    let mut info = Vec::new();
+                    let author = author.trim();
+                    if !author.is_empty() && author.len() <= 512 { info.push(json!({"type":"text","text":author})); }
+                    info.push(json!({"type":"text","text":count}));
+                    item["listInfo"] = json!(info);
+                }
+            }
+        }
         if let Some(img) = row.one("img") {
             let src = img.attr("src")?;
             if !src.is_empty() {
@@ -406,6 +442,7 @@ fn run_search(request: &[u8]) -> u32 {
             &format!("/api/search/webtoon?keyword={encoded}&page={page}"),
             "searchList",
             page,
+            request,
         )?;
         Ok(with_covers(result, request))
     })();
@@ -418,19 +455,21 @@ fn run_get_manga_list(request: &[u8]) -> u32 {
         let args = &input["args"];
         let page = cursor(args)?;
         let response = match args["listingId"].as_str().unwrap_or("popular") {
-            "popular" => weekday("ALL_READER", page),
-            "latest" => weekday("UPDATE", page),
+            "popular" => weekday("ALL_READER", page, request),
+            "latest" => weekday("UPDATE", page, request),
             "best_challenge" => api_listing(
                 "bestChallenge",
                 &format!("/api/bestChallenge/list?order=VIEW&page={page}"),
                 "list",
                 page,
+                request,
             ),
             "challenge" => api_listing(
                 "challenge",
                 &format!("/api/challenge/list?order=VIEW&page={page}"),
                 "list",
                 page,
+                request,
             ),
             _ => Err("invalid_request"),
         }?;
@@ -520,3 +559,10 @@ fn write_chapter_failure(code: &str) -> u32 {
 }
 
 koma_source_sdk::koma_source_exports!("navercomic-ko", typed_chapters, write_chapter_failure);
+
+mod comments;
+koma_source_sdk::koma_source_comments_export!(run_get_comments);
+
+fn run_get_comments(request: &[u8]) -> u32 {
+    port::write_result("get_comments", comments::load(request))
+}

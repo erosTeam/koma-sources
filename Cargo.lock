@@ -2281,7 +2281,7 @@ dependencies = [
 
 [[package]]
 name = "koma_dongmanmanhua_source"
-version = "0.1.15"
+version = "0.1.16"
 dependencies = [
  "koma_source_sdk",
 ]
@@ -4014,7 +4014,7 @@ dependencies = [
 
 [[package]]
 name = "koma_navercomic_ko_source"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "dlmalloc",
  "koma_source_sdk",
@@ -4332,7 +4332,7 @@ dependencies = [
 
 [[package]]
 name = "koma_roumanwu_source"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "base64 0.22.1",
  "dlmalloc",

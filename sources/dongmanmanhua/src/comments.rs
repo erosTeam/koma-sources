@@ -2,11 +2,12 @@ use super::{body_buf, bytes, fetch_body, number, q, valid_path, BASE};
 use koma_source_sdk::{
     comments,
     json_utils::{append_json_unescaped_then_escaped, write_usize, JsonArrayIter},
-    source_protocol::{direct, raw_string},
+    source_protocol::{direct, feature, raw_string},
 };
 
 type Result<T> = core::result::Result<T, &'static str>;
 const PAGE_SIZE: usize = 15;
+const REPLY_PAGE_SIZE: usize = 10;
 
 fn param<'a>(path: &'a [u8], key: &[u8]) -> Result<&'a [u8]> {
     let query = path
@@ -51,17 +52,58 @@ pub(super) fn load(request: &[u8], out: &mut [u8]) -> Result<usize> {
     if !valid_path(manga) || title != param(chapter, b"title_no=")? {
         return Err("invalid request");
     }
-    let page = comments::position(query.cursor)?.unwrap_or(1);
+    let args = direct(request, b"args")?.ok_or("invalid request")?;
+    let parent = raw_string(args, b"parentCommentId")?;
+    let replies_available = feature(request, b"source_comment_replies_v1");
+    if let Some(parent) = parent {
+        if !replies_available {
+            return Err("host_feature_required");
+        }
+        if !comment_id(parent) {
+            return Err("invalid request");
+        }
+    }
+
+    let mut route = [0; 256];
+    let mut offset = 0;
+    let mut reply_prefix = [0; 256];
+    let mut prefix_len = 0;
+    let (cursor, page_size, rows_key): (_, _, &[u8]) = if let Some(parent) = parent {
+        // The website's expansion request accepts just the parent ID. Validate
+        // chapter ownership on every returned row and bind the paging cursor
+        // to the chapter and parent before making the request.
+        bytes(&mut reply_prefix, &mut prefix_len, b"reply:")?;
+        bytes(&mut reply_prefix, &mut prefix_len, title)?;
+        bytes(&mut reply_prefix, &mut prefix_len, b":")?;
+        bytes(&mut reply_prefix, &mut prefix_len, episode)?;
+        bytes(&mut reply_prefix, &mut prefix_len, b":")?;
+        bytes(&mut reply_prefix, &mut prefix_len, parent)?;
+        bytes(&mut reply_prefix, &mut prefix_len, b":")?;
+        let cursor = query
+            .cursor
+            .map(|cursor| {
+                cursor
+                    .strip_prefix(&reply_prefix[..prefix_len])
+                    .ok_or("invalid request")
+            })
+            .transpose()?;
+        bytes(&mut route, &mut offset, b"/v1/comment_reply?commentId=")?;
+        bytes(&mut route, &mut offset, parent)?;
+        bytes(&mut route, &mut offset, b"&limit=10&pageNo=")?;
+        (cursor, REPLY_PAGE_SIZE, b"commentReplyList")
+    } else {
+        // Keep the original newest-order root page and its numeric cursor.
+        bytes(&mut route, &mut offset, b"/v2/comment?titleNo=")?;
+        bytes(&mut route, &mut offset, title)?;
+        bytes(&mut route, &mut offset, b"&episodeNo=")?;
+        bytes(&mut route, &mut offset, episode)?;
+        bytes(&mut route, &mut offset, b"&sortBy=new&limit=15&pageNo=")?;
+        (query.cursor, PAGE_SIZE, b"commentList")
+    };
+    let page = comments::position(cursor)?.unwrap_or(1);
     if page == 0 {
         return Err("invalid request");
     }
-    let mut route = [0; 256];
-    let mut offset = 0;
-    bytes(&mut route, &mut offset, b"/v2/comment?titleNo=")?;
-    bytes(&mut route, &mut offset, title)?;
-    bytes(&mut route, &mut offset, b"&episodeNo=")?;
-    bytes(&mut route, &mut offset, episode)?;
-    bytes(&mut route, &mut offset, b"&sortBy=new&limit=15&pageNo=")?;
     if !write_usize(&mut route, &mut offset, page) {
         return Err("invalid request");
     }
@@ -78,7 +120,7 @@ pub(super) fn load(request: &[u8], out: &mut [u8]) -> Result<usize> {
         return Ok(offset);
     }
     let mut rows =
-        JsonArrayIter::from_raw_array(direct(data, b"commentList")?.ok_or("invalid comment list")?)
+        JsonArrayIter::from_raw_array(direct(data, rows_key)?.ok_or("invalid comment list")?)
             .ok_or("invalid comment list")?;
     let mut count = 0;
     for row in core::iter::from_fn(|| rows.next_object()) {
@@ -90,6 +132,11 @@ pub(super) fn load(request: &[u8], out: &mut [u8]) -> Result<usize> {
         {
             return Err("comment owner mismatch");
         }
+        if let Some(parent) = parent {
+            if value(row, b"parentId")? != parent {
+                return Err("comment parent mismatch");
+            }
+        }
         if direct(row, b"visible")? != Some(b"true")
             || direct(row, b"secret")? == Some(b"true")
             || direct(row, b"forbid")? == Some(b"true")
@@ -100,8 +147,9 @@ pub(super) fn load(request: &[u8], out: &mut [u8]) -> Result<usize> {
         if count > 0 {
             bytes(out, &mut offset, b",")?;
         }
+        let id = value(row, b"_id")?;
         bytes(out, &mut offset, br#"{"id":"#)?;
-        quote(out, &mut offset, value(row, b"_id")?)?;
+        quote(out, &mut offset, id)?;
         bytes(out, &mut offset, br#", "author":"#)?;
         quote(out, &mut offset, value(row, b"userName")?)?;
         bytes(out, &mut offset, br#", "content":"#)?;
@@ -113,6 +161,17 @@ pub(super) fn load(request: &[u8], out: &mut [u8]) -> Result<usize> {
             bytes(out, &mut offset, br#", "createdAt":"#)?;
             q(out, &mut offset, &iso[..len])?;
         }
+        if replies_available && parent.is_none() && comment_id(id) {
+            if let Some(count) = direct(row, b"replyCount")?
+                .and_then(number)
+                .filter(|&count| count > 0)
+            {
+                bytes(out, &mut offset, br#", "replyCount":"#)?;
+                if !write_usize(out, &mut offset, count) {
+                    return Err("payload overflow");
+                }
+            }
+        }
         bytes(out, &mut offset, b"}")?;
         count += 1;
     }
@@ -120,8 +179,9 @@ pub(super) fn load(request: &[u8], out: &mut [u8]) -> Result<usize> {
     let total = direct(data, b"count")?
         .and_then(number)
         .ok_or("invalid comment count")?;
-    if count > 0 && page.saturating_mul(PAGE_SIZE) < total {
+    if count > 0 && page.saturating_mul(page_size) < total {
         bytes(out, &mut offset, br#", "nextCursor":""#)?;
+        bytes(out, &mut offset, &reply_prefix[..prefix_len])?;
         if !write_usize(out, &mut offset, page + 1) {
             return Err("payload overflow");
         }
@@ -129,4 +189,8 @@ pub(super) fn load(request: &[u8], out: &mut [u8]) -> Result<usize> {
     }
     bytes(out, &mut offset, b"}")?;
     Ok(offset)
+}
+
+fn comment_id(id: &[u8]) -> bool {
+    id.len() == 24 && id.iter().all(u8::is_ascii_hexdigit)
 }

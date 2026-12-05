@@ -23,6 +23,8 @@
 | 单篇画集返回一个 `Ch. 1`，日期取 `date_gmt`，页序等于正文 HTML 图片顺序 | `get_chapters` 用 SDK `ChapterResponse::single`，`get_pages` 提取 `img[src]`，图片按上游切换到 HTTPS。 |
 | 上游遇到带 `Retry-After` 的 429 时等待后重试一次 | 当前宿主 ABI 没有延时重试钩子，返回现有频控错误。下次请求沿原搜索和游标进入。 |
 
+浏览和搜索卡片在宿主协商 `source_manga_list_info_v1` 后，仅复用同一文章列表项中的分类及日期；字段缺失时保持原有摘要回退，不额外请求作品详情。热门侧栏不套用文章列表结构。
+
 分类筛选走 `get_filters`，空词筛选需宿主声明 `source_filter_scope_header_v1` 和 `source_filter_search_without_query_v1`。上游无独立首页、源设置或登录入口。
 
 本机取得 [官网首页](https://www.177pica.com/)、[第二页](https://www.177pica.com/page/2/) 和 REST 最新文章、指定文章及其排行侧栏。此前同一来源有 403 记录，现场接入以实际网络和宿主验证为准。

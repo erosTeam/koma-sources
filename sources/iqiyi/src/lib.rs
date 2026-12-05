@@ -4,6 +4,7 @@ use koma_source_sdk::{
     json_utils::*,
     source::{SourceCapabilities, SourceInfo},
 };
+mod homepage;
 type E = &'static str;
 const MAX: usize = 1048576;
 const SOURCE_INFO:SourceInfo=SourceInfo{id:"com.iqiyi.koma",name:"Iqiyi",version:env!("CARGO_PKG_VERSION"),api_version:"0.2",language:"zh-Hans",author:"Koma",description: "愛奇藝旗下中文數位漫畫品牌，刊載網路小說改編的全彩長篇條漫，涵蓋修仙、都市戀愛與懸疑題材，付費章節須原站授權。",content_rating:"safe"};
@@ -349,6 +350,12 @@ fn first_page(a: &[u8]) -> Result<(), E> {
 fn listing(r: &[u8], search: bool) -> Result<usize, E> {
     let a = args(r)?;
     first_page(a)?;
+    if !search {
+        if let Some(id) = member(a, b"listingId")?.filter(|value| *value != b"null") {
+            let id = quoted(id)?;
+            if id != b"listing:popular" { return homepage::list(id, r); }
+        }
+    }
     let len = if search {
         let mut query = [0; 8192];
         let x = unescape(text(a, b"query")?, &mut query)?;
@@ -720,7 +727,7 @@ fn run_get_image_request(r: &[u8]) -> u32 {
     execute("get_image_request", image_request(r))
 }
 fn run_get_listings(_: &[u8]) -> u32 {
-    let s="{\"listings\":[{\"id\":\"listing:popular\",\"name\":\"人气榜\",\"kind\":\"popular\",\"supportsPaging\":false,\"supportsFilters\":false}]}".as_bytes();
+    let s = homepage::LISTINGS.as_bytes();
     payload_buf()[..s.len()].copy_from_slice(s);
     write_success_payload("get_listings", s.len())
 }

@@ -582,6 +582,7 @@ fn card(
     d: HtmlDescriptor,
     rank: bool,
     idbuf: &mut [u8],
+    request: &[u8],
 ) -> R<usize> {
     let a = child(d, if rank { b"a.title" } else { b"a.ImgA" })?;
     let mut h = [0; 1024];
@@ -616,7 +617,26 @@ fn card(
     q(out, n, title)?;
     bytes(out, n, b",\"cover\":{\"kind\":\"url\",\"url\":")?;
     q(out, n, cv)?;
-    bytes(out, n, b"},\"contentRating\":\"unknown\"}")?;
+    bytes(out, n, b"},\"contentRating\":\"unknown\"")?;
+    // Only the provider's current card supplies these fields; optional HTML
+    // failures must never discard the original work or trigger detail requests.
+    if koma_source_sdk::source_protocol::feature(request, koma_source_sdk::list_info::HOST_FEATURE) {
+        use koma_source_sdk::list_info::{self, ListInfo};
+        let mut chapter = [0; 2048];
+        let mut date = [0; 512];
+        let chapter_text = if rank { child(d, b".txtItme a[href*='/chapter-']").ok().and_then(|v| txt(v.0, &mut chapter).ok()).map(trim_ascii) } else { None };
+        let date_text = child(d, if rank { b".date" } else { b"span.info" }).ok().and_then(|v| txt(v.0, &mut date).ok()).map(trim_ascii);
+        let mut entries = [ListInfo::Text { text: b"", label: None }; 2];
+        let mut count = 0;
+        for text in [chapter_text, date_text].into_iter().flatten() {
+            if !text.is_empty() && text.len() <= 512 {
+                entries[count] = ListInfo::Text { text, label: None };
+                count += 1;
+            }
+        }
+        if count > 0 { let _ = list_info::append(out, n, request, &entries[..count]); }
+    }
+    bytes(out, n, b"}")?;
     Ok(w.len())
 }
 fn cursor(r: &[u8], b: &mut [u8]) -> R<usize> {
@@ -750,7 +770,7 @@ fn list(r: &[u8], search: bool) -> R<usize> {
         if i > 0 {
             bytes(out, &mut n, b",")?
         };
-        lens[i] = card(out, &mut n, cards.at(i), !search, &mut seen[i])?;
+        lens[i] = card(out, &mut n, cards.at(i), !search, &mut seen[i], r)?;
         for j in 0..i {
             if lens[j] == lens[i] && seen[j][..lens[j]] == seen[i][..lens[i]] {
                 return Err("duplicate work");
@@ -1107,7 +1127,7 @@ fn filtered_list(r: &[u8]) -> R<Option<usize>> {
     for i in 0..links.len {let mut h=[0;8192];let href=attr(links.at(i),b"href",&mut h)?;let rel=href.strip_prefix(WEB).unwrap_or(href);if rel==&want[..wnlen]{next=true}}
     if cards.len==0 && (next || page>1) {return Err("empty paged category")}
     let out=payload_buf();let mut n=0;bytes(out,&mut n,b"{\"items\":[")?;let seen=unsafe{&mut *core::ptr::addr_of_mut!(SEEN)};let mut lens=[0usize;1000];
-    for i in 0..cards.len {if i>0{bytes(out,&mut n,b",")?}lens[i]=card(out,&mut n,cards.at(i),false,&mut seen[i])?;for j in 0..i{if lens[j]==lens[i]&&seen[j][..lens[j]]==seen[i][..lens[i]]{return Err("duplicate work")}}}
+    for i in 0..cards.len {if i>0{bytes(out,&mut n,b",")?}lens[i]=card(out,&mut n,cards.at(i),false,&mut seen[i],r)?;for j in 0..i{if lens[j]==lens[i]&&seen[j][..lens[j]]==seen[i][..lens[i]]{return Err("duplicate work")}}}
     bytes(out,&mut n,b"],\"page\":{\"nextCursor\":")?;if next {q(out,&mut n,&want[..wnlen])?}else{bytes(out,&mut n,b"null")?};bytes(out,&mut n,if next{b",\"hasMore\":true}}"}else{b",\"hasMore\":false}}"})?;Ok(Some(n))
 }
 fn run_get_manga_list(r: &[u8]) -> u32 {

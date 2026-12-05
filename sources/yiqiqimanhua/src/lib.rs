@@ -279,11 +279,27 @@ fn browse(
         .all("article")?
         .into_iter()
         .map(|article| {
-            card(
+            let mut item = card(
                 &url,
                 article.require(".grid-title a[href]")?,
                 article.one("figure img"),
-            )
+            )?;
+            // Only reuse fields attached to this article; the popular widget has
+            // a different structure and keeps its existing fallback summary.
+            if source_protocol::feature(request, koma_source_sdk::list_info::HOST_FEATURE) {
+                let mut info = Vec::new();
+                for selector in [".g-cat a", ".date"] {
+                    if let Some(text) = article.one(selector).and_then(|node| node.text().ok()) {
+                        if !text.trim().is_empty() && text.len() <= 512 {
+                            info.push(json!({"type":"text", "text":text}));
+                        }
+                    }
+                }
+                if !info.is_empty() {
+                    item["listInfo"] = json!(info);
+                }
+            }
+            Ok(item)
         })
         .collect::<Result<Vec<_>>>()?;
     let next = doc

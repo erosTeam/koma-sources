@@ -3119,7 +3119,7 @@ dependencies = [
 
 [[package]]
 name = "koma_iqiyi_source"
-version = "0.1.12"
+version = "0.1.13"
 dependencies = [
  "koma_source_sdk",
 ]
@@ -4088,7 +4088,7 @@ dependencies = [
 
 [[package]]
 name = "koma_nnhanman_zh_source"
-version = "0.1.12"
+version = "0.1.13"
 dependencies = [
  "koma_source_sdk",
 ]
@@ -5198,7 +5198,7 @@ dependencies = [
 
 [[package]]
 name = "koma_yiqiqimanhua_source"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "dlmalloc",
  "koma_source_sdk",

@@ -201,7 +201,72 @@ fn html_page(cx: &Context, pairs: &[(&str, String)]) -> R<ApiData> {
         groups: None,
     })
 }
-fn list(cx: &Context, v: &Value, search: bool) -> R<Value> {
+fn list_card(cx: &Context, row: &Value, include_list_info: bool) -> R<Value> {
+    let mut item = comic(cx, row)?;
+    if !include_list_info {
+        return Ok(item);
+    }
+    let updated = row["datetime_updated"]
+        .as_str()
+        .and_then(|time| time.get(..10))
+        .filter(|day| date(day).is_some());
+    let popularity = row["popular"].as_u64().filter(|&count| count > 0);
+    if updated.is_none() && popularity.is_none() {
+        return Ok(item);
+    }
+
+    let mut info = Vec::new();
+    let mut credit = item["authors"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|name| !name.trim().is_empty())
+        .collect::<Vec<_>>()
+        .join(" · ");
+    let status = match item["status"].as_str() {
+        Some("ongoing") => "連載中",
+        Some("completed") => "已完結",
+        _ => "",
+    };
+    if !status.is_empty() {
+        if !credit.is_empty() {
+            credit.push_str(" · ");
+        }
+        credit.push_str(&cx.display(status));
+    }
+    if !credit.is_empty() && credit.len() <= 512 {
+        info.push(json!({"type":"text","text":credit}));
+    }
+
+    // The provider gives a date and a popularity value, with no view-count unit.
+    let mut stats = Vec::new();
+    if let Some(day) = updated {
+        stats.push(format!("{} {}", cx.display("更新"), day));
+    }
+    if let Some(count) = popularity {
+        stats.push(format!("{} {}", cx.display("人氣"), count));
+    }
+    info.push(json!({"type":"text","text":stats.join(" · ")}));
+    let mut tags = Vec::new();
+    for name in item["tags"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        let name = name.trim();
+        if !name.is_empty() && name.len() <= 96 && !tags.contains(&name) {
+            tags.push(name);
+            if tags.len() == 8 {
+                break;
+            }
+        }
+    }
+    if !tags.is_empty() {
+        info.push(json!({"type":"tags","items":tags}));
+    }
+    item["listInfo"] = json!(info);
+    Ok(item)
+}
+
+fn list(cx: &Context, v: &Value, search: bool, request: &[u8]) -> R<Value> {
+    let include_list_info = protocol::feature(request, koma_source_sdk::list_info::HOST_FEATURE);
     let p = page(v)?;
     let offset = (p - 1)
         .checked_mul(21)
@@ -269,14 +334,12 @@ fn list(cx: &Context, v: &Value, search: bool) -> R<Value> {
     };
     let mut items = Vec::new();
     for item in array(&result, "list")? {
-        items.push(comic(
-            cx,
-            if path == "recs" || path == "ranks" {
-                &item["comic"]
-            } else {
-                item
-            },
-        )?)
+        let row = if path == "recs" || path == "ranks" {
+            &item["comic"]
+        } else {
+            item
+        };
+        items.push(list_card(cx, row, include_list_info)?);
     }
     let actual = result["offset"]
         .as_u64()
@@ -547,8 +610,8 @@ pub fn dispatch(op: &str, r: &[u8], v: &Value) -> R<Value> {
         "get_settings" => settings(&cx),
         // Only the directory branch consumes the catalog parameters.
         "get_filters" => Ok(json!({"useSearchForFilters":false,"filters":[]})),
-        "search" => list(&cx, v, true),
-        "get_manga_list" => list(&cx, v, false),
+        "search" => list(&cx, v, true, r),
+        "get_manga_list" => list(&cx, v, false, r),
         "get_manga" => {
             let slug = manga_id(v)?;
             let data = cx.api(&format!("comic2/{}", slug), &[])?;

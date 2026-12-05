@@ -10,6 +10,8 @@ use alloc::{
 use koma_source_sdk::{
     chapters::{Chapter, ChapterOrder, ChapterResponse, ChapterResult},
     json_utils::request_page_number,
+    list_info::HOST_FEATURE,
+    source_protocol::feature,
     source::{SourceCapabilities, SourceInfo},
 };
 use serde_json::{json, Value};
@@ -159,7 +161,47 @@ fn card(id: u64, title: &str, cover: Option<&str>) -> Result<Value> {
     Ok(manga)
 }
 
-fn list_page(sort: &str, category: &str, keyword: &str, page: usize) -> Result<Vec<Value>> {
+fn list_info(row: &Value) -> Vec<Value> {
+    let mut info = Vec::new();
+    for (key, label) in [("comic_author", "作者"), ("last_chapter_name", "最新章节")] {
+        if let Some(text) = row[key]
+            .as_str()
+            .map(str::trim)
+            .filter(|text| !text.is_empty() && text.len() <= 512)
+        {
+            info.push(json!({"type":"text","text":text,"label":label}));
+        }
+    }
+
+    // Each category is stored as a routing key and a display name.
+    let mut tags = Vec::new();
+    for (_, name) in row["comic_type"]
+        .as_str()
+        .unwrap_or_default()
+        .split('|')
+        .filter_map(|tag| tag.split_once(','))
+    {
+        let name = name.trim();
+        if !name.is_empty() && name.len() <= 96 && !tags.contains(&name) {
+            tags.push(name);
+            if tags.len() == 8 {
+                break;
+            }
+        }
+    }
+    if !tags.is_empty() {
+        info.push(json!({"type":"tags","items":tags}));
+    }
+    info
+}
+
+fn list_page(
+    sort: &str,
+    category: &str,
+    keyword: &str,
+    page: usize,
+    include_list_info: bool,
+) -> Result<Vec<Value>> {
     let mut url = port::absolute(WEB, "/api/getsortlist/")?;
     {
         let mut query = url.query_pairs_mut();
@@ -178,11 +220,18 @@ fn list_page(sort: &str, category: &str, keyword: &str, page: usize) -> Result<V
         .ok_or("parse_error")?
         .iter()
         .map(|row| {
-            card(
+            let mut item = card(
                 row["comic_id"].as_u64().ok_or("parse_error")?,
                 row["comic_name"].as_str().ok_or("parse_error")?,
                 row["cover_img"].as_str(),
-            )
+            )?;
+            if include_list_info {
+                let info = list_info(row);
+                if !info.is_empty() {
+                    item["listInfo"] = Value::Array(info);
+                }
+            }
+            Ok(item)
         })
         .collect()
 }
@@ -198,7 +247,7 @@ fn tail_page(sort: &str) -> Result<usize> {
     while upper > 1 {
         let lower = upper.saturating_sub(BUNDLE - 1).max(1);
         for page in (lower..=upper).rev() {
-            if !list_page(sort, "", "", page)?.is_empty() {
+            if !list_page(sort, "", "", page, false)?.is_empty() {
                 return Ok(page);
             }
         }
@@ -207,7 +256,12 @@ fn tail_page(sort: &str) -> Result<usize> {
     Ok(1)
 }
 
-fn full_list(args: &Value, sort: &str, legacy_page: usize) -> Result<Value> {
+fn full_list(
+    args: &Value,
+    sort: &str,
+    legacy_page: usize,
+    include_list_info: bool,
+) -> Result<Value> {
     let (mut start, last) = if let Some(cursor) = args["page"]["cursor"]
         .as_str()
         .filter(|cursor| cursor.contains(':'))
@@ -233,7 +287,7 @@ fn full_list(args: &Value, sort: &str, legacy_page: usize) -> Result<Value> {
     while start <= last && items.is_empty() {
         let end = start.saturating_add(BUNDLE - 1).min(last);
         for page in start..=end {
-            items.extend(list_page(sort, "", "", page)?);
+            items.extend(list_page(sort, "", "", page, include_list_info)?);
         }
         start = end + 1;
     }
@@ -244,10 +298,15 @@ fn full_list(args: &Value, sort: &str, legacy_page: usize) -> Result<Value> {
     )
 }
 
-fn filtered_list(sort: &str, category: &str, keyword: &str) -> Result<Value> {
+fn filtered_list(
+    sort: &str,
+    category: &str,
+    keyword: &str,
+    include_list_info: bool,
+) -> Result<Value> {
     let mut items = Vec::new();
     for page in 1.. {
-        let batch = list_page(sort, category, keyword, page)?;
+        let batch = list_page(sort, category, keyword, page, include_list_info)?;
         if batch.is_empty() {
             return Ok(port::items(items, None));
         }
@@ -259,7 +318,7 @@ fn filtered_list(sort: &str, category: &str, keyword: &str) -> Result<Value> {
     Err("result_too_large")
 }
 
-fn search(args: &Value, page: usize, default_sort: &str) -> Result<Value> {
+fn search(args: &Value, page: usize, default_sort: &str, include_list_info: bool) -> Result<Value> {
     let sort = match port::filter(args, "sort", SORTS)? {
         "" => default_sort,
         sort => sort,
@@ -271,9 +330,9 @@ fn search(args: &Value, page: usize, default_sort: &str) -> Result<Value> {
         ""
     };
     if category.is_empty() && keyword.trim().is_empty() {
-        full_list(args, sort, page)
+        full_list(args, sort, page, include_list_info)
     } else {
-        filtered_list(sort, category, keyword)
+        filtered_list(sort, category, keyword, include_list_info)
     }
 }
 
@@ -469,6 +528,7 @@ fn filters() -> Value {
 }
 
 fn run(op: &str, request: &[u8]) -> u32 {
+    let include_list_info = feature(request, HOST_FEATURE);
     let result = port::input(request).and_then(|input| {
         let args = &input["args"];
         match op {
@@ -481,13 +541,13 @@ fn run(op: &str, request: &[u8]) -> u32 {
                     "latest" => "date",
                     "collected" => "shoucang",
                     category if CATEGORIES[1..].iter().any(|(key, _)| *key == category) => {
-                        let rows = list_page("click", category, "", page)?;
+                        let rows = list_page("click", category, "", page, include_list_info)?;
                         // The endpoint reports a page-local count and can return
                         // fewer than 48 rows before another nonempty page.
                         let next = match page.checked_add(1) {
                             Some(next)
                                 if !rows.is_empty()
-                                    && !list_page("click", category, "", next)?.is_empty() =>
+                                    && !list_page("click", category, "", next, false)?.is_empty() =>
                             {
                                 Some(next)
                             }
@@ -497,9 +557,9 @@ fn run(op: &str, request: &[u8]) -> u32 {
                     }
                     _ => return Err("invalid_request"),
                 };
-                search(args, page, sort)
+                search(args, page, sort, include_list_info)
             }
-            "search" => search(args, request_page_number(request), "click"),
+            "search" => search(args, request_page_number(request), "click", include_list_info),
             "get_manga" => details(manga_id(args)?),
             "get_pages" => pages(args),
             "get_image_request" => image(args),

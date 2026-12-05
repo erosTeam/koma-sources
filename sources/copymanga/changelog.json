@@ -1,0 +1,8 @@
+{
+  "sourceId": "com.copymanga.koma",
+  "releases": {
+    "0.1.17": [
+      "作品列表显示原站提供的更新日期和人气。"
+    ]
+  }
+}

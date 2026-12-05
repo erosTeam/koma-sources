@@ -45,6 +45,13 @@ pub(super) fn prepare(width: usize, height: usize, side: Side) -> Result<Option<
     if light * 100 < samples * 65 || ink < 20.max(samples / 100) {
         return Ok(None);
     }
+    // All offsets and scales read the same corner. Convert its pixels once
+    // after the cheap margin check, keeping the same scores and pixel guards.
+    let luminance: Vec<u8> = corner
+        .pixels
+        .chunks_exact(BYTES_PER_PIXEL)
+        .map(luma)
+        .collect();
     let mut best: Option<(f64, usize, usize, usize, usize, Vec<u8>)> = None;
     for k in [-2_i32, -1, 0, 1, 2] {
         if host::cancelled() {
@@ -57,6 +64,7 @@ pub(super) fn prepare(width: usize, height: usize, side: Side) -> Result<Option<
             continue;
         }
         let expected = resize(pattern, tw, th);
+        let template = CorrelationTemplate::new(&expected, tw, th);
         let max_edge = ((14.0 * ratio).ceil() as usize).min(cw - tw);
         let max_bottom = ((14.0 * ratio).ceil() as usize).min(ch - th);
         for inset in 0..=max_edge {
@@ -67,7 +75,7 @@ pub(super) fn prepare(width: usize, height: usize, side: Side) -> Result<Option<
             };
             for bottom in (0..=max_bottom).step_by(2) {
                 let y = ch - bottom - th;
-                let score = correlation(&corner, &expected, x, y, tw, th);
+                let score = template.score(&luminance[y * cw + x..], cw);
                 if score >= 0.84 && best.as_ref().is_none_or(|v| score > v.0) {
                     best = Some((score, x, y, tw, th, expected.clone()));
                 }
@@ -151,27 +159,58 @@ fn resize(p: Pattern, w: usize, h: usize) -> Vec<u8> {
     }
     out
 }
-fn correlation(c: &Corner, t: &[u8], x: usize, y: usize, w: usize, h: usize) -> f64 {
-    let (mut n, mut a, mut b, mut aa, mut bb, mut ab) = (0f64, 0f64, 0f64, 0f64, 0f64, 0f64);
-    for row in (1..h - 1).step_by(6) {
-        for col in (1..w - 1).step_by(6) {
-            let u = t[row * w + col] as f64;
-            let i = ((y + row) * c.width + x + col) * 4;
-            let v = luma(&c.pixels[i..i + 4]) as f64;
-            n += 1.0;
-            a += u;
-            b += v;
-            aa += u * u;
-            bb += v * v;
-            ab += u * v;
+
+// Reuse the template moments for every offset at this scale. The sampled
+// coordinates and the correlation arithmetic stay the same.
+const SAMPLE_STEP: usize = 6;
+
+struct CorrelationTemplate<'a> {
+    pixels: &'a [u8],
+    width: usize,
+    height: usize,
+    count: f64,
+    sum: f64,
+    variance: f64,
+}
+
+impl<'a> CorrelationTemplate<'a> {
+    fn new(pixels: &'a [u8], width: usize, height: usize) -> Self {
+        let (mut count, mut sum, mut sum_squared) = (0.0, 0.0, 0.0);
+        for row in (1..height - 1).step_by(SAMPLE_STEP) {
+            for col in (1..width - 1).step_by(SAMPLE_STEP) {
+                let value = f64::from(pixels[row * width + col]);
+                count += 1.0;
+                sum += value;
+                sum_squared += value * value;
+            }
+        }
+        Self {
+            pixels,
+            width,
+            height,
+            count,
+            sum,
+            variance: count * sum_squared - sum * sum,
         }
     }
-    let va = n * aa - a * a;
-    let vb = n * bb - b * b;
-    let cov = n * ab - a * b;
-    if va <= 0.0 || vb <= 0.0 || cov <= 0.0 {
-        0.0
-    } else {
-        cov / (va * vb).sqrt()
+
+    fn score(&self, luminance: &[u8], stride: usize) -> f64 {
+        let (mut sum, mut sum_squared, mut product) = (0.0, 0.0, 0.0);
+        for row in (1..self.height - 1).step_by(SAMPLE_STEP) {
+            for col in (1..self.width - 1).step_by(SAMPLE_STEP) {
+                let expected = f64::from(self.pixels[row * self.width + col]);
+                let actual = f64::from(luminance[row * stride + col]);
+                sum += actual;
+                sum_squared += actual * actual;
+                product += expected * actual;
+            }
+        }
+        let variance = self.count * sum_squared - sum * sum;
+        let covariance = self.count * product - self.sum * sum;
+        if self.variance <= 0.0 || variance <= 0.0 || covariance <= 0.0 {
+            0.0
+        } else {
+            covariance / (self.variance * variance).sqrt()
+        }
     }
 }

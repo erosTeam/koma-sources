@@ -130,10 +130,24 @@
         "en": "Next update",
         "ja": "次回更新",
         "ko": "다음 업데이트"
+      },
+      "list.status.ongoing": {
+        "zh-Hans": "连载中",
+        "zh-Hant": "連載中",
+        "en": "Ongoing",
+        "ja": "連載中",
+        "ko": "연재 중"
+      },
+      "list.status.finished": {
+        "zh-Hans": "已完结",
+        "zh-Hant": "已完結",
+        "en": "Completed",
+        "ja": "完結",
+        "ko": "완결"
       }
     }
   },
-  "version": "0.1.5",
+  "version": "0.1.6",
   "localizedDescriptions": {
     "zh-Hans": "日本角川旗下官方日语漫画平台，汇集旗下漫画杂志、出版品牌及《高达》外传、轻小说改编异世界等连载。",
     "zh-Hant": "日本角川旗下官方日語漫畫平台，匯集旗下漫畫雜誌、出版品牌及《鋼彈》外傳、輕小說改編異世界等連載。",

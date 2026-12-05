@@ -18,3 +18,5 @@
 | 单话权限 | 官网详情调用 `/api/contents/details/episode`，使用 `workCode`、`episodeCode`、`episodeType=latest`。实测活动话与下架话各有对应的 `isActive`。 | `get_pages` 先校验单话归属和公开权限。不可读话返回 `chapter_locked`。 |
 | 页图、XOR | `/api/contents/viewer?episodeId=…&imageSizeType=width:1284` 提供短期 CDN 地址及每页 `drmHash`。公开章返回 `xor`，不可读话返回空 `manuscripts`。 | `get_image_request` 按稳定路径取回当前签名地址。密钥仅作为 `requiredImageDecode.bytes` 传给包内 XOR 模块；分块处理中维持掩码位置，保留有效 WebP 字节。 |
 | 设置、登录 | 上游的隐藏不可读章节默认关闭，普通公开目录和正文按匿名访问。 | 宿主支持章节排除时使用该设置。界面、错误与下次更新标签支持五语。 |
+
+列表摘要复用同次响应的作者、明确连载状态、厂牌和短介绍；缺少字段时省略，不追加详情请求。原站 episode.type=first 是首话，不作为最新章节展示；旧宿主沿用既有列表字段。

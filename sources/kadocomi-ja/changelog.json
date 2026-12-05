@@ -1,0 +1,8 @@
+{
+  "sourceId": "com.kadocomi.ja.koma",
+  "releases": {
+    "0.1.6": [
+      "列表显示原站提供的作者、连载状态、厂牌和简短介绍。"
+    ]
+  }
+}

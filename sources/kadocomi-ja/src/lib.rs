@@ -157,7 +157,43 @@ fn manga(row: &Value) -> Result<Value> {
     }))
 }
 
-fn list(args: &Value, search: bool) -> Result<Value> {
+// List metadata comes only from this response. The episode field may refer to
+// the first chapter, so it must not be presented as the latest update.
+fn list_card(row: &Value, request: &[u8], labels: &Labels<'_>) -> Result<Value> {
+    let mut item = manga(row)?;
+    if !source_protocol::feature(request, b"source_manga_list_info_v1") {
+        return Ok(item);
+    }
+    let mut info = Vec::new();
+    let mut names = Vec::new();
+    for person in row["authors"].as_array().into_iter().flatten() {
+        if let Some(name) = person["name"].as_str().map(str::trim).filter(|s| !s.is_empty()) {
+            if !names.contains(&name) { names.push(name); }
+        }
+    }
+    let mut creator = names.join(" / ");
+    let state = match row["serializationStatus"].as_str() {
+        Some("ongoing") => labels.text("list.status.ongoing", "Ongoing").ok(),
+        Some("finished") => labels.text("list.status.finished", "Completed").ok(),
+        _ => None,
+    };
+    if let Some(state) = state.filter(|s| !s.trim().is_empty()) {
+        if !creator.is_empty() { creator.push_str(" · "); }
+        creator.push_str(&state);
+    }
+    if !creator.is_empty() && creator.len() <= 512 {
+        info.push(json!({"type":"text","text":creator}));
+    }
+    for text in [row["labelInfo"]["name"].as_str(), row["catchCopy"].as_str()] {
+        if let Some(text) = text.map(str::trim).filter(|s| !s.is_empty() && s.len() <= 512 && !s.contains('<') && !s.contains('>')) {
+            info.push(json!({"type":"text","text":text}));
+        }
+    }
+    if !info.is_empty() { item["listInfo"] = json!(info); }
+    Ok(item)
+}
+
+fn list(args: &Value, search: bool, request: &[u8], labels: &Labels<'_>) -> Result<Value> {
     let offset = match &args["page"]["cursor"] {
         Value::Null => 0,
         next => next
@@ -197,7 +233,7 @@ fn list(args: &Value, search: bool) -> Result<Value> {
     if rows.len() > LIST_LIMIT || (rows.is_empty() && (offset as u64) < total) {
         return Err("catalog_changed");
     }
-    let items = rows.iter().map(manga).collect::<Result<Vec<_>>>()?;
+    let items = rows.iter().map(|row| list_card(row, request, labels)).collect::<Result<Vec<_>>>()?;
     Ok(port::items(items, ((next as u64) < total).then_some(next)))
 }
 
@@ -497,10 +533,10 @@ fn dispatch(
 }
 
 fn run_get_manga_list(req: &[u8]) -> u32 {
-    dispatch("get_manga_list", req, |v, _| list(&v["args"], false))
+    dispatch("get_manga_list", req, |v, labels| list(&v["args"], false, req, labels))
 }
 fn run_search(req: &[u8]) -> u32 {
-    dispatch("search", req, |v, _| list(&v["args"], true))
+    dispatch("search", req, |v, labels| list(&v["args"], true, req, labels))
 }
 fn run_get_manga(req: &[u8]) -> u32 {
     dispatch("get_manga", req, detail)

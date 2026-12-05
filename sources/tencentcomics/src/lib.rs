@@ -325,6 +325,47 @@ fn browse_filters_supported(r: &[u8]) -> bool {
 fn filter_value<'a>(f: &'a [u8], key: &[u8]) -> Option<&'a [u8]> {
     json_object_member(f,key).and_then(|v| v.strip_prefix(b"\"")?.strip_suffix(b"\""))
 }
+fn append_catalogue_info(node: HtmlDescriptor, out: &mut [u8], cursor: &mut usize, req: &[u8]) {
+    use koma_source_sdk::list_info::{self, ListInfo};
+
+    let mut author_buf = [0u8; 512];
+    let mut chapter_buf = [0u8; 512];
+    let mut first_tag_buf = [0u8; 96];
+    let mut second_tag_buf = [0u8; 96];
+    let author = child_attr(node, b".ret-works-author", b"title", &mut author_buf)
+        .map(trim_ascii)
+        .filter(|text| !text.is_empty());
+    let chapter = child_text(node, b".mod-cover-list-text", &mut chapter_buf)
+        .filter(|text| !text.is_empty());
+    let first_tag = child_text(node, b".ret-works-tags > span:nth-of-type(1)[href]", &mut first_tag_buf);
+    let second_tag = child_text(node, b".ret-works-tags > span:nth-of-type(2)[href]", &mut second_tag_buf);
+    let mut tags = [b"".as_slice(); 2];
+    let mut tag_count = 0;
+    for tag in [first_tag, second_tag].into_iter().flatten() {
+        if !tag.is_empty() && !tags[..tag_count].contains(&tag) {
+            tags[tag_count] = tag;
+            tag_count += 1;
+        }
+    }
+
+    let mut entries = [ListInfo::Tags { items: &[] }; 3];
+    let mut len = 0;
+    if let Some(text) = author {
+        entries[len] = ListInfo::Text { text, label: Some("作者".as_bytes()) };
+        len += 1;
+    }
+    if let Some(text) = chapter {
+        entries[len] = ListInfo::Text { text, label: None };
+        len += 1;
+    }
+    if tag_count > 0 {
+        entries[len] = ListInfo::Tags { items: &tags[..tag_count] };
+        len += 1;
+    }
+    if len > 0 {
+        let _ = list_info::append(out, cursor, req, &entries[..len]);
+    }
+}
 fn list(req: &[u8], op: &str) -> u32 {
     let page = request_page_number(req);
     if page > 1000 {
@@ -451,9 +492,16 @@ fn list(req: &[u8], op: &str) -> u32 {
             && write_bytes(
                 out,
                 &mut n,
-                br#"},"authors":[],"status":"unknown","contentRating":"safe"}"#,
+                br#"},"authors":[],"status":"unknown","contentRating":"safe""#,
             ))
         {
+            return source_error(op, "internal_error", "overflow");
+        }
+        // The desktop catalogue already returns these fields in the same card.
+        if !mobile && koma_source_sdk::source_protocol::feature(req, koma_source_sdk::list_info::HOST_FEATURE) {
+            append_catalogue_info(node, out, &mut n, req);
+        }
+        if !write_bytes(out, &mut n, b"}") {
             return source_error(op, "internal_error", "overflow");
         }
         count += 1;

@@ -14,6 +14,7 @@ use koma_source_sdk::json_utils::{
 use koma_source_sdk::source::{SourceCapabilities, SourceInfo};
 use koma_source_sdk::{build_get_request, fetch_error_code, FetchError};
 const BASE: &[u8] = b"https://www.guazimanhua.com";
+const ROOT_REFERER: &[u8] = b"https://www.guazimanhua.com/";
 const UA: &[u8] = b"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 const SOURCE_INFO: SourceInfo = SourceInfo {
     id: "com.guazimanhua.koma",
@@ -278,6 +279,20 @@ fn quoted_guazi_display_text(out: &mut [u8], n: &mut usize, text: &[u8]) -> bool
     *n = start;
     quoted(out, n, text)
 }
+fn write_cover(out: &mut [u8], n: &mut usize, req: &[u8], url: &[u8]) -> bool {
+    let public_headers = koma_source_sdk::source_protocol::feature(req, b"source_public_cover_user_agent_v1");
+    // The CDN serves cold covers only with the existing site image headers.
+    // Older hosts use the same headers through get_image_request.
+    write_bytes(out, n, br#","cover":{"kind":"url","url":"#)
+        && quoted(out, n, url)
+        && (!public_headers
+            || (write_bytes(out, n, br#","headers":{"Referer":"#)
+                && quoted(out, n, ROOT_REFERER)
+                && write_bytes(out, n, br#","User-Agent":"#)
+                && quoted(out, n, UA)
+                && write_bytes(out, n, b"}")))
+        && write_bytes(out, n, b"}")
+}
 fn page_tail(out: &mut [u8], n: &mut usize, more: bool, page: usize) -> bool {
     if !write_bytes(out, n, br#"],"page":{"nextCursor":"#) {
         return false;
@@ -480,9 +495,8 @@ fn run_get_manga(req: &[u8]) -> u32 {
         && write_bytes(out, &mut n, id)
         && write_bytes(out, &mut n, br#"","title":"#)
         && quoted(out, &mut n, t)
-        && write_bytes(out, &mut n, br#", "cover":{"kind":"url","url":"#)
-        && quoted(out, &mut n, u)
-        && write_bytes(out, &mut n, br#"},"description":"#)
+        && write_cover(out, &mut n, req, u)
+        && write_bytes(out, &mut n, br#","description":"#)
         && quoted(out, &mut n, de)
         && write_bytes(out, &mut n, br#", "authors":["#)
         && quoted_guazi_display_text(out, &mut n, a)
@@ -769,13 +783,12 @@ fn run_get_image_request(req: &[u8]) -> u32 {
     };
     let mut referer = [0u8; 512];
     let mut r = 0;
-    write_bytes(&mut referer, &mut r, BASE);
-    write_bytes(&mut referer, &mut r, b"/");
-    if let Some(p) = extract_json_string(req, b"pageId").filter(|p| {
-        !p.is_empty()
-            && !url.starts_with(b"https://img.guazicdn.com/th/comics/cover/")
-            && !url.starts_with(b"https://mhfm5tel.cdndm5.com/")
-    }) {
+    write_bytes(&mut referer, &mut r, ROOT_REFERER);
+    // A cover's pageId is the work ID. CDN path families are shared by
+    // multiple providers; they cannot distinguish covers from chapter pages.
+    if let Some(p) = extract_json_string(req, b"pageId")
+        .filter(|p| !p.is_empty() && numeric_id(p, b"guazi:manga:").is_none())
+    {
         let p = match p.strip_prefix(b"guazi:page:") {
             Some(x) => x,
             None => return write_error("get_image_request", "invalid_request", "invalid page ID"),

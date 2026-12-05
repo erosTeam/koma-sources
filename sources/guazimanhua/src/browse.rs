@@ -155,9 +155,8 @@ pub(super) fn write_cards(
             && write_bytes(out, n, id)
             && write_bytes(out, n, br#"","title":"#)
             && quoted(out, n, name)
-            && write_bytes(out, n, br#","cover":{"kind":"url","url":"#)
-            && quoted(out, n, image)
-            && write_bytes(out, n, br#"},"authors":[],"status":"#)
+            && write_cover(out, n, req, image)
+            && write_bytes(out, n, br#","authors":[],"status":"#)
             && quoted(out, n, status_id)
             && write_bytes(out, n, br#","contentRating":"safe""#))
         {

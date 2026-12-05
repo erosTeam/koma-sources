@@ -13,3 +13,5 @@
 | `getPageList`、`ImageInterceptor` | `get_pages` 检查匿名公开权限和正文结构，锁定话返回 `chapter_locked`。`get_image_request` 保留原图 CDN、Referer 和页序，实际 `baku` 模式交给随包处理器。 |
 
 [共享协议与阅读实现](../gigaviewer.rs)使用官网桌面 viewer。[4×4 处理器](../../image-processors/gigaviewer-tiles/src/lib.rs)保留尺寸和不满一块的右、下边缘。杂志入口覆盖公开杂志分话目录，会员刊物的购买及订阅由原站处理。
+
+本源的目录查询与请求入口保留在源内以隔离摘要能力，排序、去重和作品投影仍复用共享实现；维护共享目录查询时需同时核对本源请求。连载与最近更新栏目复用同次目录响应中的最新话公开时间；仅在宿主支持列表摘要时按日本时间显示更新日期，字段缺失时沿用原有回退，不额外请求作品详情。

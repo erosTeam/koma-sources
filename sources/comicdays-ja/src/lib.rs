@@ -1,7 +1,7 @@
 #![no_std]
 extern crate alloc;
 
-use alloc::{format, vec::Vec};
+use alloc::{format, string::String, vec::Vec};
 use koma_source_sdk::source::{SourceCapabilities, SourceInfo};
 use serde_json::{json, Value};
 
@@ -10,10 +10,9 @@ mod shared_browse;
 
 mod browse {
     pub(crate) use super::shared_browse::{
-        collection, edges, gigaviewer_exports, page, search, selected, series_items, Collection,
-        Sort,
+        edges, page, search, selected, series_items, Collection, Sort,
     };
-    use super::{port_catalog::Labels, Result, Value};
+    use super::{format, port_catalog::Labels, Result, Value, Vec};
     use serde_json::json;
 
     pub(crate) fn listings(labels: &Labels<'_>, ids: &[&str]) -> Result<Value> {
@@ -31,8 +30,85 @@ mod browse {
         Ok(json!({"useSearchForFilters":false,"filters":[]}))
     }
 
+    // Only this source retains extra response data. Ordering and deduplication
+    // stay in the shared projection; no per-work request is made.
+    pub(crate) fn collection(site: &super::giga::Site, ids: &[&str], sort: Sort, req: &[u8]) -> Result<Vec<Value>> {
+        use alloc::{collections::BTreeMap, format, string::{String, ToString}, vec::Vec};
+        use base64::{engine::general_purpose::STANDARD, Engine};
+        use serde_json::Map;
+        let mut fields = String::new();
+        let mut params = Vec::new();
+        let mut variables = Map::new();
+        for (i, id) in ids.iter().enumerate() {
+            let key = format!("id{i}");
+            let node = if id.contains(':') { String::from(*id) } else { format!("SerialGroup:{id}") };
+            variables.insert(key.clone(), json!(STANDARD.encode(node)));
+            params.push(format!("${key}:ID!"));
+            fields.push_str(&format!("{key}:node(id:${key}){{...Collection}} "));
+        }
+        let series = super::giga::SERIES_FIELDS;
+        let data = site.graphql(json!({
+            "query":format!("query Collection({}){{{fields}}}
+            fragment Collection on Node {{
+                ... on SerialGroup {{ series {{ edges {{ node {{ ...Entry }} }} }} }}
+                ... on Genre {{ series {{ edges {{ node {{ ...Entry }} }} }} }}
+            }}
+            fragment Entry on Series {{ {series} likeCount latestEpisode{{publishedAt}} }}",params.join(",")),
+            "variables":variables
+        }))?;
+        let mut nodes = Vec::new();
+        let mut dates = BTreeMap::new();
+        for i in 0..ids.len() {
+            for node in edges(&data[format!("id{i}")]["series"])? {
+                if let (Some(id), Some(date)) = (node["databaseId"].as_str(), node["latestEpisode"]["publishedAt"].as_str()) {
+                    if let Some(date) = super::japan_update_date(date) {
+                        dates.entry(id.to_string()).or_insert(date);
+                    }
+                }
+                nodes.push(node);
+            }
+        }
+        let mut items = series_items(site, nodes, sort)?;
+        if koma_source_sdk::source_protocol::feature(req, b"source_manga_list_info_v1") {
+            for item in &mut items {
+                if let Some(date) = item["id"].as_str().and_then(|id| id.strip_prefix("days:"))
+                    .and_then(|id| dates.get(id)) {
+                    item["listInfo"] = json!([{"type":"text","text":format!("更新 {date}")}]);
+                }
+            }
+        }
+        Ok(items)
+    }
+
     pub(crate) use super::shared_browse::settings;
 }
+// The site renders dates in Japan time; UTC publications after 15:00 belong
+// to the following local day. Unknown formats are omitted, never guessed.
+fn japan_update_date(raw: &str) -> Option<String> {
+    let b = raw.as_bytes();
+    if b.len() != 20 || b[4] != b'-' || b[7] != b'-' || b[10] != b'T'
+        || b[13] != b':' || b[16] != b':' || b[19] != b'Z' { return None; }
+    let number = |slice: &[u8]| -> Option<u32> {
+        if !slice.iter().all(u8::is_ascii_digit) { return None; }
+        core::str::from_utf8(slice).ok()?.parse().ok()
+    };
+    let mut year = number(&b[..4])?;
+    let mut month = number(&b[5..7])?;
+    let mut day = number(&b[8..10])?;
+    let hour = number(&b[11..13])?;
+    if year == 0 || !(1..=12).contains(&month) || hour > 23
+        || number(&b[14..16])? > 59 || number(&b[17..19])? > 59 { return None; }
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days = match month { 2 if leap => 29, 2 => 28, 4 | 6 | 9 | 11 => 30, _ => 31 };
+    if day == 0 || day > days { return None; }
+    if hour >= 15 {
+        day += 1;
+        if day > days { day = 1; month += 1; }
+        if month > 12 { month = 1; year += 1; }
+    }
+    Some(format!("{year:04}-{month:02}-{day:02}"))
+}
+
 #[path = "../../gigaviewer.rs"]
 mod giga;
 #[path = "../../port_support.rs"]
@@ -184,20 +260,96 @@ fn magazine() -> Result<Vec<Value>> {
     browse::series_items(&VIEWER, nodes, Sort::Site)
 }
 
-fn listing(args: &Value) -> Result<Vec<Value>> {
+fn listing(args: &Value, req: &[u8]) -> Result<Vec<Value>> {
     match args["listingId"].as_str().unwrap_or("ranking") {
         "popular" | "ranking" => ranking("ALL"),
         "oneshot" => ranking("ONESHOT_AND_NEWCOMER"),
         "free" => free(),
         "magazine" => magazine(),
-        "serial" => browse::collection(&VIEWER, browse::selected(args, COLLECTIONS)?, Sort::Site),
+        "serial" => browse::collection(&VIEWER, browse::selected(args, COLLECTIONS)?, Sort::Site, req),
         "latest" => browse::collection(
             &VIEWER,
             browse::selected(args, COLLECTIONS)?,
             Sort::Published,
+            req,
         ),
         _ => Err("invalid_request"),
     }
 }
 
-browse::gigaviewer_exports!("comicdays_ja");
+// The request-aware export is kept within this source.
+macro_rules! days_exports {
+    ($name:literal) => {
+        days_exports!($name, |req| VIEWER.chapters(req));
+    };
+    // A provider may opt into a documented catalogue access policy without
+    // changing the default reader, exports or access rules of existing sites.
+    ($name:literal, $chapters:expr) => {
+        use koma_source_sdk::chapters::ChapterResult;
+        use port_catalog::Labels;
+
+        fn dispatch(
+            operation: &str,
+            request: &[u8],
+            f: impl FnOnce(&Value) -> Result<Value>,
+        ) -> u32 {
+            port_catalog::write_localized(
+                METADATA,
+                request,
+                operation,
+                port::input(request).and_then(|input| f(&input)),
+            )
+        }
+        fn run_search(req: &[u8]) -> u32 {
+            dispatch("search", req, |input| {
+                browse::search(&VIEWER, &input["args"], COLLECTIONS)
+            })
+        }
+        fn run_get_manga_list(req: &[u8]) -> u32 {
+            dispatch("get_manga_list", req, |input| {
+                let args = &input["args"];
+                browse::page(listing(args, req)?, &args["page"]["cursor"])
+            })
+        }
+        fn run_get_manga(req: &[u8]) -> u32 {
+            dispatch("get_manga", req, |input| VIEWER.detail(input))
+        }
+        fn run_get_pages(req: &[u8]) -> u32 {
+            dispatch("get_pages", req, |input| VIEWER.pages(input))
+        }
+        fn run_get_image_request(req: &[u8]) -> u32 {
+            dispatch("get_image_request", req, |input| {
+                VIEWER.image_request(req, input)
+            })
+        }
+        fn run_get_chapters(
+            req: &[u8],
+        ) -> ChapterResult<'static, (&'static str, alloc::string::String)> {
+            ($chapters)(req).map_err(|code| (code, port_catalog::failure(METADATA, req, code)))
+        }
+        fn write_chapter_failure((code, message): (&str, alloc::string::String)) -> u32 {
+            write_error("get_chapters", code, &message)
+        }
+        fn run_get_listings(req: &[u8]) -> u32 {
+            dispatch("get_listings", req, |_| {
+                browse::listings(&Labels::new(METADATA, req)?, LISTINGS)
+            })
+        }
+        fn run_get_filters(req: &[u8]) -> u32 {
+            dispatch("get_filters", req, |_| {
+                browse::filters(&Labels::new(METADATA, req)?, COLLECTIONS)
+            })
+        }
+        fn run_get_settings(req: &[u8]) -> u32 {
+            dispatch("get_settings", req, |_| {
+                browse::settings(&Labels::new(METADATA, req)?)
+            })
+        }
+        fn run_get_home(req: &[u8]) -> u32 {
+            dispatch("get_home", req, |_| Err("not_implemented"))
+        }
+
+        koma_source_sdk::koma_source_exports!($name, typed_chapters, write_chapter_failure);
+    };
+}
+days_exports!("comicdays_ja");

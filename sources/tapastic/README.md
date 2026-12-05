@@ -25,3 +25,9 @@ Tapas 有平台出品與獨立作者發表的英文條漫，能讀到《The Begi
 Koma 1.2.0 提供时钟、逐源 web 认证、本地文字页和章节排除合同。文字模板使用带参考标题的纯 Unicode 注释。账号的已解锁内容取决于 Tapas 授权。这个检出使用真实匿名免费和锁定页；未提交个人登录。
 
 章节评论复用 Tapas 网页的 `GET /comment/{episode}`。按原站最新排序展示正文和作者，下一页沿用服务端 `page` 和 `since`；沿用来源现有会话与访问条件。
+
+章节评论在宿主协商 `source_comment_replies_v1` 时读取顶层评论的 `data-reply-cnt`。
+Koma 评论面板按父评论独立调用 `get_comments`，传原章节 ID 与 `parentCommentId`；
+本源沿用 Tapas 网页的 `GET /comment/{episode}/{comment}/replies`。首批省略分页参数，
+续页只使用该楼自己的 `page` 和 `since`，并校验游标属于同一章节及评论。
+旧宿主仍沿用原顶层评论列表和游标。真实样本为 [《Solo Leveling》Episode 0](https://tapas.io/episode/2095753)。

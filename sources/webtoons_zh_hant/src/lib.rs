@@ -854,6 +854,10 @@ fn list(r: &[u8], search: bool) -> Result<usize, &'static str> {
     let a = input(r)?;
     let pn = if search { 1 } else { page(r)? };
     let latest = !search && string(a,b"listingId")==Some(b"latest".as_slice());
+    // The two independent rankings reuse this source's own routes and IDs;
+    // popular remains the original four-page sequence and default destination.
+    let listing_id = string(a,b"listingId").or_else(|| string(a,b"listing")).unwrap_or(b"popular");
+    let separate_ranking = !search && matches!(listing_id, b"ranking:trending" | b"ranking:popular");
     let step = if search {
         let page=search_page(r)?; let category=search_category(r)?;
         match (category,page) {
@@ -896,13 +900,15 @@ fn list(r: &[u8], search: bool) -> Result<usize, &'static str> {
             bytes(&mut url, &mut u, local_weekday()?)?;
             bytes(&mut url, &mut u, b"?sortOrder=UPDATE")?;
         } else {
-        if listing != b"popular" { return Err("unknown listing"); }
-        let ranking = match pn {
-            1 => b"trending".as_slice(),
-            2 => b"popular",
-            3 => b"originals",
-            4 => b"canvas",
-            _ => return Err("invalid page cursor"),
+        let ranking = match listing {
+            b"popular" => match pn {
+                1 => b"trending".as_slice(), 2 => b"popular", 3 => b"originals", 4 => b"canvas",
+                _ => return Err("invalid page cursor"),
+            },
+            b"ranking:trending" if pn == 1 => b"trending".as_slice(),
+            b"ranking:popular" if pn == 1 => b"popular".as_slice(),
+            b"ranking:trending" | b"ranking:popular" => return Err("invalid page cursor"),
+            _ => return Err("unknown listing"),
         };
         bytes(&mut url, &mut u, b"/zh-hant/ranking/")?;
         bytes(&mut url, &mut u, ranking)?;
@@ -942,7 +948,7 @@ fn list(r: &[u8], search: bool) -> Result<usize, &'static str> {
             },
         }
     }
-    let has_more = if search { next_len > 0 } else { !latest && pn < 4 };
+    let has_more = if search { next_len > 0 } else { !latest && !separate_ranking && pn < 4 };
     if nodes.n == 0 && has_more && !search {
         return Err("empty page has next cursor");
     };
@@ -1419,7 +1425,11 @@ fn run_get_image_request(r: &[u8]) -> u32 {
     execute("get_image_request", image_request(r))
 }
 fn run_get_listings(r: &[u8]) -> u32 {
-    let p = if clock_supported(r) { "{\"listings\":[{\"id\":\"popular\",\"name\":\"熱門\",\"supportsPaging\":true,\"supportsFilters\":false},{\"id\":\"latest\",\"name\":\"最新\",\"supportsPaging\":false,\"supportsFilters\":false}]}" } else { "{\"listings\":[{\"id\":\"popular\",\"name\":\"熱門\",\"supportsPaging\":true,\"supportsFilters\":false}]}" }.as_bytes();
+    let p = if clock_supported(r) {
+        r#"{"listings":[{"id":"popular","name":"熱門","supportsPaging":true,"supportsFilters":false},{"id":"latest","name":"最新","supportsPaging":false,"supportsFilters":false},{"id":"ranking:trending","name":"趨勢排行","supportsPaging":false,"supportsFilters":false},{"id":"ranking:popular","name":"人氣排行","supportsPaging":false,"supportsFilters":false}]}"#
+    } else {
+        r#"{"listings":[{"id":"popular","name":"熱門","supportsPaging":true,"supportsFilters":false},{"id":"ranking:trending","name":"趨勢排行","supportsPaging":false,"supportsFilters":false},{"id":"ranking:popular","name":"人氣排行","supportsPaging":false,"supportsFilters":false}]}"#
+    }.as_bytes();
     payload_buf()[..p.len()].copy_from_slice(p);
     write_success_payload("get_listings", p.len())
 }

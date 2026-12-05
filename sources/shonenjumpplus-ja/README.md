@@ -6,7 +6,7 @@
 
 | 上游行为 | Koma 操作和源内入口 |
 |---|---|
-| `fetchSeriesPage` | `get_manga_list` 读取连载、读切及完结栏目。今日更新从宿主时钟计算东京星期，只读取对应标题后的列表。读切和完结按原网页顺序用光标续页，跳过专题与站外链接。 |
+| `fetchSeriesPage` | `get_manga_list` 读取连载、读切及完结栏目。今日更新从宿主时钟计算东京星期，只读取对应标题后的列表。读切和完结按原网页顺序用光标续页，跳过专题与站外链接。协商 `source_manga_list_info_v1` 时，栏目卡片优先展示同卡作者和不超过 32 字的原站短标语；缺失时省略，旧宿主输出不变，详情仍使用 GraphQL 的完整简介。 |
 | `SEARCH_QUERY`、`SERIES_QUERY` | `search` 和 `get_manga` 使用共享协议查询，校验 GraphQL errors 和字符串 ID。缩图可识别系列时保留系列 ID，原站只给出产品路径时在详情解析系列。 |
 | `fetchReadableProducts`、两个可见性开关 | `get_chapters` 按 `totalCount` 分别请求话、卷，Koma resolver 回传 `args.page.cursor`。续页核对前一条记录，原站排序变化会显式失败。锁定与下架分开，默认可见。带章排除能力的新宿主消费隐藏设置。 |
 | `getPageList` 和 `ImageInterceptor` | `get_pages` 从 viewer HTML 校验公开话、系列和产品归属，只采用 `main` 页。保持页序，默认 RTL 由宿主消费的 `Manga` 格式标签表达。阅读页用普通桌面请求头取得已验证的 viewer 版型。图片描述从稳定页身份回查公开 viewer，`baku` 通过 `requiredImageDecode.pixels` 传给随包 WASM。 |

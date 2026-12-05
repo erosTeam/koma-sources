@@ -1,0 +1,8 @@
+{
+  "sourceId": "com.webtoons.zh-hant.koma",
+  "releases": {
+    "0.1.22": [
+      "新增獨立的趨勢排行和人氣排行。"
+    ]
+  }
+}

@@ -6,6 +6,7 @@ use koma_source_sdk::{
     chapters::ChapterResult,
     host,
     source::{SourceCapabilities, SourceInfo},
+    source_protocol,
 };
 use serde_json::{json, Value};
 
@@ -98,7 +99,7 @@ fn paged_collection(collection: &str) -> bool {
     matches!(collection, "oneshot" | "finished")
 }
 
-fn listings(collection: &str, cursor: &Value) -> Result<Value> {
+fn listings(collection: &str, cursor: &Value, request: &[u8]) -> Result<Value> {
     let (_, _, path) = COLLECTIONS
         .iter()
         .find(|(key, _, _)| *key == collection)
@@ -163,9 +164,33 @@ fn listings(collection: &str, cursor: &Value) -> Result<Value> {
             if !seen.insert(series.clone()) {
                 continue;
             }
-            items.push(json!({"id":format!("{WORK}{series}"),"title":title.text()?,
+            let mut item = json!({"id":format!("{WORK}{series}"),"title":title.text()?,
                 "cover":VIEWER.thumbnail(cover.as_deref())?,"language":"ja","url":link.as_str(),
-                "links":[{"kind":"source","url":link.as_str()}]}));
+                "links":[{"kind":"source","url":link.as_str()}]});
+            // Card rows use only this listing's text. Keep the old host
+            // response unchanged and leave full descriptions to get_manga.
+            if source_protocol::feature(request, b"source_manga_list_info_v1") {
+                let mut info = Vec::new();
+                if let Some(author) = row.one("h3.series-list-author").and_then(|n| n.text().ok()) {
+                    let author = author.trim();
+                    if !author.is_empty() && author.len() <= 512 {
+                        info.push(json!({"type":"text","text":author}));
+                    }
+                }
+                if let Some(tagline) = row.one("p.series-list-tagline").and_then(|n| n.text().ok())
+                {
+                    let tagline = tagline.trim();
+                    // List rows are single-line; omit long promotional copy.
+                    if !tagline.is_empty() && tagline.chars().count() <= 32 && tagline.len() <= 512
+                    {
+                        info.push(json!({"type":"text","text":tagline}));
+                    }
+                }
+                if !info.is_empty() {
+                    item["listInfo"] = json!(info);
+                }
+            }
+            items.push(item);
         }
     }
     Ok(port::items(items, next.then_some(end)))
@@ -181,6 +206,7 @@ fn run_search(request: &[u8]) -> u32 {
                 return listings(
                     args["filters"]["collection"].as_str().unwrap_or("serial"),
                     &args["page"]["cursor"],
+                    request,
                 );
             }
             VIEWER.search(query)
@@ -194,6 +220,7 @@ fn run_get_manga_list(request: &[u8]) -> u32 {
             listings(
                 input["args"]["listingId"].as_str().unwrap_or("serial"),
                 &input["args"]["page"]["cursor"],
+                request,
             )
         }),
     )

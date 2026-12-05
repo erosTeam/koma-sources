@@ -2,6 +2,8 @@
 
 extern crate koma_source_sdk;
 
+mod list_summary;
+
 use koma_source_sdk::host::{self, http_request, log_info};
 use koma_source_sdk::json_utils::{
     append_json_escaped, contains_bytes, extract_json_number, extract_json_string, find_subslice,
@@ -235,8 +237,10 @@ fn write_card_item(
     title: &[u8],
     cover: &[u8],
     tag: &[u8],
+    request: &[u8],
+    chapter: &[u8],
 ) -> bool {
-    write_bytes(payload, c, br#"{"id":"manga:"#)
+    let ok = write_bytes(payload, c, br#"{"id":"manga:"#)
         && append_json_escaped(payload, c, id)
         && write_bytes(payload, c, br#"","title":""#)
         && append_json_escaped(payload, c, title)
@@ -245,10 +249,16 @@ fn write_card_item(
         && write_bytes(payload, c, br#""},"authors":[],"status":"unknown","contentRating":"safe","description":"","sourceTags":["#)
         && write_bytes(payload, c, b"\"")
         && append_json_escaped(payload, c, tag)
-        && write_bytes(payload, c, br#""]}"#)
+        && write_bytes(payload, c, br#""]"#);
+    if !ok { return false; }
+    if !chapter.is_empty() {
+        let _ = koma_source_sdk::list_info::append(payload, c, request,
+            &[koma_source_sdk::list_info::ListInfo::Text { text: chapter, label: None }]);
+    }
+    write_bytes(payload, c, b"}")
 }
 
-fn parse_cards(html: &[u8], payload: &mut [u8], c: &mut usize, tag: &[u8], origin: &[u8]) -> Result<usize, &'static str> {
+fn parse_cards(html: &[u8], payload: &mut [u8], c: &mut usize, tag: &[u8], origin: &[u8], request: &[u8]) -> Result<usize, &'static str> {
     let mut pos = 0usize;
     let mut written = 0usize;
     loop {
@@ -275,16 +285,16 @@ fn parse_cards(html: &[u8], payload: &mut [u8], c: &mut usize, tag: &[u8], origi
             Some(v) => v,
             None => continue,
         };
-        let mut cover = b"" as &[u8];
-        let search_start = a_start.saturating_sub(700);
-        let before = &html[search_start..a_start];
-        if let Some(img_rel) = find_last_subslice(before, b"<img") {
-            let img_start = search_start + img_rel;
-            let img_end = find_subslice(&html[img_start..], b">")
-                .map(|v| img_start + v + 1)
-                .unwrap_or(a_start);
-            cover = attr_value(&html[img_start..img_end], b"src").unwrap_or(b"");
-        }
+        // Both cover and chapter are scoped to the same provider list item.
+        // If the item has no cover, retain the empty value rather than borrowing
+        // an image from a preceding card.
+        let card = list_summary::item_bounds(html, a_start, a_end);
+        let cover = card.and_then(|(start, _)| {
+            let before = &html[start..a_start];
+            let image_start = find_last_subslice(before, b"<img")? + start;
+            let image_end = find_subslice(&html[image_start..a_start], b">")? + image_start + 1;
+            attr_value(&html[image_start..image_end], b"src")
+        }).unwrap_or(b"");
         let mut canonical = [0u8; 512]; let id = if origin == BASE_URL { id } else {
             let Some(stem)=id.strip_suffix(mirror_suffix(origin)) else {continue};
             if stem.is_empty() {continue}
@@ -293,7 +303,33 @@ fn parse_cards(html: &[u8], payload: &mut [u8], c: &mut usize, tag: &[u8], origi
         if written > 0 && !write_bytes(payload, c, b",") {
             return Err("payload overflow");
         }
-        if !write_card_item(payload, c, id, title, cover, tag) {
+        // Read only the same list item's chapter; missing or malformed markup
+        // leaves the legacy card unchanged, including on unsupported hosts.
+        let mut chapter = [0u8; 513];
+        let mut chapter_len = 0;
+        if koma_source_sdk::source_protocol::feature(request, koma_source_sdk::list_info::HOST_FEATURE) {
+            if let Some((_, end)) = card {
+                if let Ok(doc) = host::html_parse(&html[a_end..end]) {
+                    if let Ok(node) = host::html_select(doc, b"p.chapter > a") {
+                        if let Ok(n) = host::html_text(node, &mut chapter) {
+                            if n < chapter.len() {
+                                let text = chapter[..n].trim_ascii();
+                                let offset = text.as_ptr() as usize - chapter.as_ptr() as usize;
+                                chapter_len = text.len();
+                                chapter.copy_within(offset..offset + chapter_len, 0);
+                                let cleaned = list_summary::chapter_text(title, &chapter[..chapter_len]);
+                                let cleaned_offset = cleaned.as_ptr() as usize - chapter.as_ptr() as usize;
+                                chapter_len = cleaned.len();
+                                chapter.copy_within(cleaned_offset..cleaned_offset + chapter_len, 0);
+                            }
+                        }
+                        let _ = host::html_close(node);
+                    }
+                    let _ = host::html_close(doc);
+                }
+            }
+        }
+        if !write_card_item(payload, c, id, title, cover, tag, request, &chapter[..chapter_len]) {
             return Err("payload overflow");
         }
         written += 1;
@@ -316,7 +352,7 @@ fn find_last_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     result
 }
 
-fn write_manga_page_from_url(operation: &str, url: &[u8], page: usize, cookie: Option<&[u8]>, origin: &[u8]) -> u32 {
+fn write_manga_page_from_url(operation: &str, url: &[u8], page: usize, cookie: Option<&[u8]>, origin: &[u8], request: &[u8]) -> u32 {
     let html_len = match fetch_body(url, None, cookie) {
         Ok(n) => n,
         Err(e) => {
@@ -330,7 +366,7 @@ fn write_manga_page_from_url(operation: &str, url: &[u8], page: usize, cookie: O
     if !write_bytes(payload, &mut c, br#"{"items":["#) {
         return write_error(operation, "internal_error", "payload overflow");
     }
-    let written = match parse_cards(html, payload, &mut c, b"mangabz", origin) {
+    let written = match parse_cards(html, payload, &mut c, b"mangabz", origin, request) {
         Ok(count) => count,
         Err(message) => return write_error(operation, "parse_error", message),
     };
@@ -406,7 +442,7 @@ fn run_search(req: &[u8]) -> u32 {
         return write_error("search", "internal_error", "url overflow");
     }
     let url = unsafe { core::slice::from_raw_parts(SCRATCH_A.as_ptr(), c) };
-    write_manga_page_from_url("search", url, page, language_cookie(req), mirror_origin(req))
+    write_manga_page_from_url("search", url, page, language_cookie(req), mirror_origin(req), req)
 }
 
 fn search_single_manga(url: &[u8], id: &[u8], cookie: Option<&[u8]>) -> u32 {
@@ -430,7 +466,7 @@ fn search_single_manga(url: &[u8], id: &[u8], cookie: Option<&[u8]>) -> u32 {
     let payload = payload_buf();
     let mut c = 0usize;
     let ok = write_bytes(payload, &mut c, br#"{"items":["#)
-        && write_card_item(payload, &mut c, id, title, cover, b"mangabz")
+        && write_card_item(payload, &mut c, id, title, cover, b"mangabz", b"", b"")
         && write_bytes(
             payload,
             &mut c,
@@ -1191,7 +1227,7 @@ fn run_manga_list(req: &[u8], op: &str) -> u32 {
         return write_error(op, "internal_error", "url overflow");
     }
     let url = unsafe { core::slice::from_raw_parts(SCRATCH_A.as_ptr(), c) };
-    write_manga_page_from_url(op, url, page, language_cookie(req), mirror_origin(req))
+    write_manga_page_from_url(op, url, page, language_cookie(req), mirror_origin(req), req)
 }
 
 fn run_get_home(_req: &[u8]) -> u32 {

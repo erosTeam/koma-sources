@@ -4,6 +4,24 @@
 
 bilimanga.net 的中文译漫站，能找到《王者天下》《学生会也有洞！》等日漫，还有单独的周荐榜、周鲜花榜和新书榜。
 
+## 0.1.24 栏目、筛选与卡片摘要
+
+分类浏览沿用官网目录。当前移动页的 66 个主题、12 个类别及其余筛选选项按官网
+`data-filter-type` 和 `AsideFilter.js` 的路由参数接入。十组筛选只在支持栏目和查询作用域
+的宿主上展示，并且只用于分类浏览。官网主题最多选四个，当前宿主通用选项缺少选择上限，
+本源使用同一组主题的单选控件。原 Keiyoushi 入口也是单选。
+轻小说改编和已动画化分别固定 `novel=1`、`anime=1`。完结漫画对应原站「完本」的
+`/topfull/postdate/`。月推荐榜、月鲜花榜、收藏榜和新书榜对应[官网排行榜](https://www.bilimanga.net/top.html)
+的月推荐、月鲜花、收藏与新书入口。
+
+列表摘要使用同一张作品卡已有的数据。分类及关键词结果可显示作者、状态、评分、分类和主题。
+已核对的榜单卡片只取作者。同卡的名次和宣传简介不用于摘要，官网榜单未提供最新章。
+摘要由支持 `source_manga_list_info_v1` 的宿主显示，每卡最多三项。旧宿主继续读取原列表字段。
+排序、封面 URL 与身份沿用站点响应，列表不逐本请求详情。
+
+官网图片 GET 需要 `Accept-Language: zh`。列表和详情提供原封面 URL，由现有
+`get_image_request` 补齐公开图片头。保留官网的图片请求类型与作品归属校验。
+
 ## 0.1.15 列表摘要候选
 
 浏览与搜索卡片仅复用站点同卡作者；缺失时保留默认摘要，不增加详情请求。旧宿主字段、身份、封面和详情保持不变。使用保留的热门、最近更新页面回放打包后的 WASM，各 50 张卡片均有作者。旧宿主响应和请求数量不变，实时站点与设备显示未验。
@@ -20,7 +38,7 @@ bilimanga.net 的中文译漫站，能找到《王者天下》《学生会也有
 
 | 行为 | 上游与 Koma 适配 |
 | --- | --- |
-| 浏览与分页 | `BiliManga.getPopularManga`、`getLatestUpdates`、`mangaPageParse`。`get_manga_list` 的 `list` 沿用 11 个热门榜、最新和 10 个分类字段，从 `args.page.cursor` 读页数。榜单按 50 项，分类按真实当前页与尾页。`lightNovel` 复用分类路由的 `novel=1`，与[官网的轻改漫画选项](https://www.bilimanga.net/taglist/1.html)对应。Koma 栏目关掉筛选，关键词走独立搜索，`get_filters` 返回空列表。 |
+| 浏览与分页 | `BiliManga.getPopularManga`、`getLatestUpdates`、`mangaPageParse`。`get_manga_list` 的 `list` 沿用 11 个热门榜、最新和 10 个分类字段，从 `args.page.cursor` 读页数。榜单按 50 项，分类按真实当前页与尾页。`lightNovel` 复用分类路由的 `novel=1`，与[官网的轻改漫画选项](https://www.bilimanga.net/taglist/1.html)对应。分类浏览提供目录筛选，关键词仍走独立搜索。栏目地址和摘要取值见上文。 |
 | 作品地址与关键词搜索 | 同站的作品地址仍直接解析详情。关键词依据 [Keiyoushi 1aba299d](https://github.com/keiyoushi/extensions-source/commit/1aba299dd03549a98d6f4461f6022d1e9adf04c0) 的 `searchDocument` 直接 GET `/search/{关键词}_{页}.html`。收到图片验证码表单时沿用宿主网页验证，支持 HTTP 200 文档因果标识的宿主直接打开本次搜索的验证码页。用户输入验证码后，支持网页就绪声明的宿主看到搜索结果或直接跳转的作品详情，自动关闭并沿原查询重试。旧宿主仍可手动完成。区分普通结果页和精确命中跳转的详情。 |
 | 目录 | `fetchMangaUpdate` 对应 `chapters`。按原分卷、锚点、标题和顺序返回。不按网页标题的总话数补造目录。保留原生成的 `#prev`、`#next` 章节身份。 |
 | 正文 | `ChapterInterceptor`、`getPageList` 对应 `pages`。片段仅是本地跳转指示，第一跳不增加 `night=1`。次跳由网页给出的同书导航解析为 `_2.html`。缺失或非同书导航明确失败，不猜章节号。按官网 `chapterlog.js` 的现行种子公式复原网页阅读顺序：前五页保持原位，之后依网页声明的章节 ID 反转洗牌；保留原始图片地址、重复页与附页。排列结构参考 [上游 PageOrder.kt](https://github.com/keiyoushi/extensions-source/pull/21600/files)，种子参数以官网脚本为准。已实测的桌面浏览提示保留具体原因。书架续读时宿主可能传 `source://` 内部定位串，正文请求只把它当无 URL，不参与作品路由校验；作品身份仍由 `mangaId` 约束。 |

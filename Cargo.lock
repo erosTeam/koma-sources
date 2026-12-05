@@ -1506,7 +1506,7 @@ dependencies = [
 
 [[package]]
 name = "koma_bilimanga_source"
-version = "0.1.23"
+version = "0.1.24"
 dependencies = [
  "dlmalloc",
  "koma_source_sdk",
@@ -3486,7 +3486,7 @@ dependencies = [
 
 [[package]]
 name = "koma_mangabz_source"
-version = "0.1.25"
+version = "0.1.26"
 dependencies = [
  "koma_source_sdk",
 ]
@@ -4967,7 +4967,7 @@ dependencies = [
 
 [[package]]
 name = "koma_webtoons_source"
-version = "0.1.17"
+version = "0.1.18"
 dependencies = [
  "koma_source_sdk",
 ]
@@ -4983,7 +4983,7 @@ dependencies = [
 
 [[package]]
 name = "koma_webtoons_zh_hant_source"
-version = "0.1.22"
+version = "0.1.23"
 dependencies = [
  "koma_source_sdk",
 ]

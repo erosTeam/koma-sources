@@ -35,7 +35,7 @@ static mut SELECT_BUFFER: [u8; 4096] = [0; 4096];
 const SOURCE_INFO: SourceInfo = SourceInfo {
     id: "com.webtoons.koma",
     name: "WEBTOON (English)",
-    version: "0.1.17",
+    version: "0.1.18",
     api_version: "0.2",
     language: "en",
     author: "Koma source contributors",
@@ -388,6 +388,24 @@ fn normalize_url(url: &[u8], output: &mut [u8]) -> Option<usize> {
     Some(c)
 }
 
+// Cover transport only: preserve the CDN, existing escapes, Unicode and query.
+// Website card paths can contain literal spaces; saved covers need this too.
+fn normalize_cover_url(url: &[u8], output: &mut [u8]) -> Option<usize> {
+    let mut absolute = [0u8; 8192];
+    let len = normalize_url(url, &mut absolute)?;
+    let path_start = find_subslice(&absolute[..len], b"://")
+        .and_then(|i| absolute[i+3..len].iter().position(|b| *b == b'/').map(|n| i+3+n))
+        .unwrap_or(len);
+    let mut n = 0;
+    let mut query = false;
+    for (i, &b) in absolute[..len].iter().enumerate() {
+        if i >= path_start && (b == b'?' || b == b'#') { query = true; }
+        let part: &[u8] = if i >= path_start && !query && b == b' ' { b"%20" } else { core::slice::from_ref(&b) };
+        if !append_slice(output, &mut n, part) { return None; }
+    }
+    Some(n)
+}
+
 // Extract the path below /en/ from a source page URL and preserve it verbatim.
 fn route_from_url(url: &[u8]) -> Option<&[u8]> {
     let marker = find_subslice(url, b"/en/")? + 4;
@@ -522,7 +540,7 @@ fn write_search_item(out: &mut [u8], cursor: &mut usize, item: host::HtmlDescrip
     };
     let mut absolute_cover = [0u8; 2048];
     let absolute_cover_len = if cover_len > 0 {
-        normalize_url(&cover[..cover_len], &mut absolute_cover).unwrap_or(0)
+        normalize_cover_url(&cover[..cover_len], &mut absolute_cover).unwrap_or(0)
     } else {
         0
     };
@@ -847,7 +865,7 @@ fn run_get_manga(req: &[u8]) -> u32 {
     let _ = host::html_close(doc);
     let mut absolute_cover = [0u8; 2048];
     let absolute_cover_len = if cover_len > 0 {
-        normalize_url(&cover[..cover_len], &mut absolute_cover).unwrap_or(0)
+        normalize_cover_url(&cover[..cover_len], &mut absolute_cover).unwrap_or(0)
     } else {
         0
     };
@@ -1432,18 +1450,28 @@ fn run_get_image_request(req: &[u8]) -> u32 {
             "expected a WEBTOON manga or page identity",
         );
     };
-    let url = extract_json_string(req, b"url").unwrap_or(b"");
-    if !allowed_image_url(url) {
-        return write_error(
-            "get_image_request",
-            "invalid_image_url",
-            "image host is outside the WEBTOON public image domains",
-        );
+    let raw_url = extract_json_string(req, b"url").unwrap_or(b"");
+    if !allowed_image_url(raw_url) {
+        return write_error("get_image_request", "invalid_image_url", "image host is outside the WEBTOON public image domains");
     }
+    // Page requests retain their original serialization. Only manga-owner
+    // cover requests normalize path spaces, including previously saved URLs.
+    let is_cover = !image_id.starts_with(b"page:webtoons:");
+    let mut decoded_url = [0u8; 8192];
+    let mut transport_url = [0u8; 8192];
+    let transport_len = if is_cover {
+        let url = match koma_source_sdk::plain_text::decode_json_content(raw_url, &mut decoded_url) {
+            Ok(v) => v, Err(_) => return write_error("get_image_request", "invalid_image_url", "invalid image URL"),
+        };
+        match normalize_cover_url(url, &mut transport_url) {
+            Some(n) => n, None => return write_error("get_image_request", "invalid_image_url", "image URL too long"),
+        }
+    } else { 0 };
     let out = payload_buf();
     let mut c = 0;
     if !write_bytes(out, &mut c, br#"{"imageRequest":{"url":""#)
-        || !append_json_unescaped_then_escaped(out, &mut c, url)
+        || !(if is_cover { append_json_escaped(out, &mut c, &transport_url[..transport_len]) }
+            else { append_json_unescaped_then_escaped(out, &mut c, raw_url) })
         || !write_bytes(out, &mut c, br#"","headers":{"Referer":""#)
         || !append_json_escaped(out, &mut c, &referer[..referer_len])
         || !write_bytes(out, &mut c, br#""}}}"#)
@@ -1483,9 +1511,9 @@ fn local_weekday() -> Result<&'static [u8], &'static str> {
 }
 fn run_get_listings(req: &[u8]) -> u32 {
     let value = if clock_supported(req) {
-        br#"{"listings":[{"id":"popular","name":"Popular","supportsPaging":true,"supportsFilters":false},{"id":"latest","name":"Latest","supportsPaging":false,"supportsFilters":false}]}"#.as_slice()
+        br#"{"listings":[{"id":"popular","name":"Popular","supportsPaging":true,"supportsFilters":false},{"id":"latest","name":"Latest","supportsPaging":false,"supportsFilters":false},{"id":"ranking:trending","name":"Trending","supportsPaging":false,"supportsFilters":false},{"id":"ranking:popular","name":"Popular Ranking","supportsPaging":false,"supportsFilters":false}]}"#.as_slice()
     } else {
-        br#"{"listings":[{"id":"popular","name":"Popular","supportsPaging":true,"supportsFilters":false}]}"#.as_slice()
+        br#"{"listings":[{"id":"popular","name":"Popular","supportsPaging":true,"supportsFilters":false},{"id":"ranking:trending","name":"Trending","supportsPaging":false,"supportsFilters":false},{"id":"ranking:popular","name":"Popular Ranking","supportsPaging":false,"supportsFilters":false}]}"#.as_slice()
     };
     payload_buf()[..value.len()].copy_from_slice(value);
     write_success_payload("get_listings",value.len())
@@ -1505,6 +1533,14 @@ fn run_get_manga_list(req: &[u8]) -> u32 {
             let ranking=match page {1=>b"trending".as_slice(),2=>b"popular",3=>b"originals",4=>b"canvas",_=>return write_error("get_manga_list","invalid_cursor","invalid ranking page")};
             if !append_slice(&mut url,&mut u,b"/en/ranking/") || !append_slice(&mut url,&mut u,ranking) { return write_error("get_manga_list","internal_error","URL overflow"); }
             page<4
+        },
+        // Independent ranking entries leave the existing popular ID and its
+        // four-page sequence intact for saved destinations and older clients.
+        b"ranking:trending" | b"ranking:popular" => {
+            if page != 1 { return write_error("get_manga_list", "invalid_cursor", "invalid ranking page"); }
+            let ranking = if listing == b"ranking:trending" { b"trending".as_slice() } else { b"popular".as_slice() };
+            if !append_slice(&mut url, &mut u, b"/en/ranking/") || !append_slice(&mut url, &mut u, ranking) { return write_error("get_manga_list", "internal_error", "URL overflow"); }
+            false
         },
         b"latest"=>{
             if !clock_supported(req) || page!=1 { return write_error("get_manga_list","invalid_cursor","invalid latest page"); }

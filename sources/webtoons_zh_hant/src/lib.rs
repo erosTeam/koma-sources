@@ -736,6 +736,23 @@ fn image_url(s: &[u8]) -> Result<(), &'static str> {
     };
     Ok(())
 }
+// Cover URLs are emitted directly to the host, which can use them without
+// calling image_request. Encode only path spaces; retain UTF-8, existing escapes
+// and the exact query. Viewer page URLs keep their established representation.
+fn cover_url<'a>(src: &[u8], dst: &'a mut [u8]) -> Result<&'a [u8], &'static str> {
+    image_url(src)?;
+    let mut n = 0;
+    let mut in_query = false;
+    for &ch in src {
+        if ch == b'?' { in_query = true; }
+        if ch == b' ' && !in_query {
+            bytes(dst, &mut n, b"%20")?;
+        } else {
+            bytes(dst, &mut n, &[ch])?;
+        }
+    }
+    Ok(&dst[..n])
+}
 // The All page is a preview of both categories. Keep its order; subsequent
 // category pages retain the same MID so BrowseViewModel can deduplicate them.
 #[derive(Clone, Copy)]
@@ -975,7 +992,8 @@ fn list(r: &[u8], search: bool) -> Result<usize, &'static str> {
         };
         let mut s = [0; 8192];
         let s = card.select(b"img")?.attr(b"src", &mut s)?;
-        image_url(s)?;
+        let mut encoded_cover = [0; 24576];
+        let s = cover_url(s, &mut encoded_cover)?;
         if i > 0 {
             bytes(b, &mut n, b",")?
         };
@@ -1095,7 +1113,8 @@ fn detail(r: &[u8]) -> Result<usize, &'static str> {
     let cover = root
         .select(b"head meta[property=\"og:image\"]")?
         .attr(b"content", &mut cover)?;
-    image_url(cover)?;
+    let mut encoded_cover = [0; 24576];
+    let cover = cover_url(cover, &mut encoded_cover)?;
     let genres = Nodes::get(&info, b".genre")?;
     let b = payload_buf();
     let mut n = 0;
@@ -1391,17 +1410,24 @@ fn image_request(r: &[u8]) -> Result<usize, &'static str> {
     let b = payload_buf();
     let mut n = 0;
     bytes(b, &mut n, b"{\"url\":")?;
-    // Serialize literal ASCII spaces only for transport; stored image URI stays unchanged.
     let mut transport = [0; 24576];
-    let mut len = 0;
-    for &ch in url {
-        if ch == b' ' {
-            bytes(&mut transport, &mut len, b"%20")?;
-        } else {
-            bytes(&mut transport, &mut len, &[ch])?;
+    let owner = string(a, b"pageId").or_else(|| string(a, b"sourceImageId"));
+    if owner.is_some_and(|id| id.starts_with(b"manga:webtoons:zh-Hant:")) {
+        // A shelf may retain an older, unescaped cover. Page identities never
+        // enter this branch, so their existing transport behavior is preserved.
+        q(b, &mut n, cover_url(url, &mut transport)?)?;
+    } else {
+        // Preserve the existing viewer image transport behavior.
+        let mut len = 0;
+        for &ch in url {
+            if ch == b' ' {
+                bytes(&mut transport, &mut len, b"%20")?;
+            } else {
+                bytes(&mut transport, &mut len, &[ch])?;
+            }
         }
+        q(b, &mut n, &transport[..len])?;
     }
-    q(b, &mut n, &transport[..len])?;
     bytes(b,&mut n,b",\"headers\":{\"User-Agent\":\"Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:121.0) Gecko/20100101 Firefox/121.0\",\"Referer\":\"https://www.webtoons.com/\",\"Origin\":\"https://www.webtoons.com\"}}")?;
     Ok(n)
 }

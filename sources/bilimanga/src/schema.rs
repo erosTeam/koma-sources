@@ -1,5 +1,9 @@
-// Original upstream option values/order, fixed reference documented in README.
 use super::*;
+
+// Published values follow the site's AsideFilter.js and its public catalogue.
+// Keep the string IDs accepted below so saved selections remain valid.
+pub const BROWSE_FILTERS: &[u8] = include_bytes!("browse_filters.json");
+
 pub const SETTINGS: &str = r##"{"settings":[{"id":"POPULAR_MANGA_DISPLAY","name":"热门漫画显示内容","kind":"select","default":"/top/weekvisit/%d.html","options":[{"value":"/top/monthvisit/%d.html","label":"月点击榜"},{"value":"/top/weekvisit/%d.html","label":"周点击榜"},{"value":"/top/monthvote/%d.html","label":"月推荐榜"},{"value":"/top/weekvote/%d.html","label":"周推荐榜"},{"value":"/top/monthflower/%d.html","label":"月鲜花榜"},{"value":"/top/weekflower/%d.html","label":"周鲜花榜"},{"value":"/top/monthegg/%d.html","label":"月鸡蛋榜"},{"value":"/top/weekegg/%d.html","label":"周鸡蛋榜"},{"value":"/top/postdate/%d.html","label":"最新入库"},{"value":"/top/goodnum/%d.html","label":"收藏榜"},{"value":"/top/newhot/%d.html","label":"新书榜"}]},{"id":"RATE_LIMIT","name":"请求速率限制","kind":"text","default":"10/10","description":"每段时间的请求数／秒数，例如 10/2 表示每 2 秒允许 10 个请求。默认 10/10"},{"id":"DESCRIPTION","name":"作品信息显示偏好","kind":"multiselect","default":["A","B","C"],"options":[{"value":"A","label":"作品公告"},{"value":"B","label":"作品别名"},{"value":"C","label":"跳转链接"}]}]}"##;
 pub fn filter_value<'a>(r: &'a [u8], k: &[u8]) -> R<&'a [u8]> {
     let (default, values): (&[u8], &[&[u8]]) = match k {

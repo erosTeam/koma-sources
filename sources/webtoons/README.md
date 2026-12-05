@@ -33,3 +33,9 @@ Show the genre already present in ranking cards, and keep the author where avail
 固定参考 `949dea252eb8e867b7b40834a26e13088764ff55` 的热门依次请求 trending、popular、originals、canvas 四个榜单，最新按宿主本地星期请求 `/en/originals/{weekday}?sortOrder=UPDATE` 并单页结束；旧宿主没有时钟特性时仅显示热门。2026-11-06 四个榜单官网均 HTTP 200，实际 WASM 与 HTML 桥各解析 30 项，第四页终止；同日星期五最新 162 项、无下一页。热门与最新为独立栏目。支持空词筛选的宿主显示参考的 ALL、Originals、Canvas 搜索分类；旧宿主不显示新筛选。英文官网 love 查询的两类前两页各30项、空关键词 Originals 为空并终止；Canvas 第10页下一按钮指向11，空格关键词 high school 下一页链接也已用实际 WASM 回放。默认 ALL 与正式源在同一原页逐字段一致。既有目录对照回放通过；普通实机和正式发布未验。
 
 章节评论使用原站 WEBTOON Community 的公开章节列表。原版和 CANVAS 根据相应章节 ID 取原站最新顺序，翻页原样传递服务端游标。
+
+### 趋势和热门排行
+
+Trending 和 Popular Ranking 分别读取相应的官网榜单。作品摘要使用榜单卡片上已有的题材等信息。原热门栏目仍按四页顺序浏览，也继续支持此前保存的栏目选择。
+
+封面地址保留 CDN 域名、既有百分号转义、Unicode 和查询串，仅将路径中的空格转为 %20。列表和详情封面共用该处理，历史保存的封面地址在封面请求时也会处理；作品路径和阅读图片沿用原行为。

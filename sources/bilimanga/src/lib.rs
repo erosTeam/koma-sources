@@ -13,6 +13,7 @@ use koma_source_sdk::{
     source::{SourceCapabilities, SourceInfo},
 };
 use koma_source_sdk::source_protocol as protocol;
+mod card_info;
 mod schema;
 mod search_captcha;
 const BASE: &[u8] = b"https://www.bilimanga.net";
@@ -40,7 +41,7 @@ const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {
     listings: true,
     manga_list: true,
     home: false,
-    filters: false,
+    filters: true,
     settings: true,
     image_request: true,
     credentials: false,
@@ -406,15 +407,12 @@ fn body_image(url: &[u8], owner: &[u8], expected_chapter: Option<&[u8]>) -> R<()
     Ok(())
 }
 
-fn write_cover(out: &mut [u8], n: &mut usize, url: &[u8], owner: &[u8], direct_headers: bool) -> R<()> {
+fn write_cover(out: &mut [u8], n: &mut usize, url: &[u8], owner: &[u8]) -> R<()> {
     w(out, n, b"{\"kind\":\"url\",\"url\":")?;
     let mut resolved = [0; 8192];
-    let public_url = public_cover_url(url, owner, &mut resolved);
-    q(out, n, public_url.unwrap_or(url))?;
-    if direct_headers && public_url.is_ok() {
-        write_public_image_headers(out, n)?;
-        w(out, n, b"}")?;
-    }
+    q(out, n, public_cover_url(url, owner, &mut resolved).unwrap_or(url))?;
+    // The public cover header set cannot express Accept-Language: zh, which
+    // the site requires for its image GET. Let get_image_request supply it.
     w(out, n, b"}")
 }
 
@@ -425,7 +423,7 @@ fn write_public_image_headers(out: &mut [u8], n: &mut usize) -> R<()> {
     q(out, n, UA)
 }
 
-fn write_list_card_fields(o: &mut [u8], n: &mut usize, id: &[u8], title: &[u8], cover: &[u8], direct_headers: bool) -> R<()> {
+fn write_list_card_fields(o: &mut [u8], n: &mut usize, id: &[u8], title: &[u8], cover: &[u8]) -> R<()> {
     if title.is_empty() {
         return Err("parse_error");
     };
@@ -436,7 +434,7 @@ fn write_list_card_fields(o: &mut [u8], n: &mut usize, id: &[u8], title: &[u8], 
     w(o, n, b"\",\"title\":")?;
     q(o, n, title)?;
     w(o, n, b",\"cover\":")?;
-    write_cover(o, n, cover, id, direct_headers)?;
+    write_cover(o, n, cover, id)?;
     w(o, n, b",\"contentRating\":\"suggestive\"")
 }
 struct SearchChallenge {
@@ -467,7 +465,9 @@ fn list(r: &[u8], search_challenge: Option<&mut SearchChallenge>) -> R<usize> {
     let mut pn = 0;
     let filters = json_object_member(a, b"filters").unwrap_or(b"{}");
     let listing = extract_json_string(a, b"listingId");
-    if search || matches!(listing, Some(b"filter" | b"lightNovel")) {
+    let is_catalogue = search || matches!(listing, Some(b"filter" | b"lightNovel" | b"anime"));
+    if is_catalogue {
+        // The site applies catalogue options independently of nonempty keyword search.
         w(&mut p, &mut pn, b"/filter/")?;
         for (i, key) in [
             b"sort".as_slice(),
@@ -485,10 +485,9 @@ fn list(r: &[u8], search_challenge: Option<&mut SearchChallenge>) -> R<usize> {
             if i > 0 {
                 w(&mut p, &mut pn, b"_")?
             };
-            let value = if !search && listing == Some(b"lightNovel") && *key == b"novel" {
-                b"1".as_slice()
-            } else {
-                schema::filter_value(filters, key)?
+            let value = match (search, listing, *key) {
+                (false, Some(b"lightNovel"), b"novel") | (false, Some(b"anime"), b"anime") => b"1",
+                _ => schema::filter_value(filters, key)?,
             };
             w(&mut p, &mut pn, value)?
         }
@@ -500,13 +499,17 @@ fn list(r: &[u8], search_challenge: Option<&mut SearchChallenge>) -> R<usize> {
         w(&mut p, &mut pn, schema::filter_value(filters, b"award")?)?;
         w(&mut p, &mut pn, b".html")?;
     } else {
-        w(&mut p, &mut pn, b"/top/")?;
-        let latest = extract_json_string(a, b"listingId") == Some(b"latest");
-        let settings = json_object_member(r, b"settings").unwrap_or(b"{}");
-        let top = if latest {
-            b"lastupdate".as_slice()
-        } else {
-            schema::popular(settings)?
+        // The official 完本 navigation uses /topfull; the other tabs use /top.
+        let prefix = if listing == Some(b"completed") { b"/topfull/".as_slice() } else { b"/top/" };
+        w(&mut p, &mut pn, prefix)?;
+        let top: &[u8] = match listing {
+            Some(b"latest") => b"lastupdate",
+            Some(b"completed") => b"postdate",
+            Some(b"recommendRank") => b"monthvote",
+            Some(b"flowerRank") => b"monthflower",
+            Some(b"favoriteRank") => b"goodnum",
+            Some(b"newTitles") => b"newhot",
+            _ => schema::popular(json_object_member(r, b"settings").unwrap_or(b"{}"))?,
         };
         w(&mut p, &mut pn, top)?;
         w(&mut p, &mut pn, b"/")?;
@@ -514,7 +517,7 @@ fn list(r: &[u8], search_challenge: Option<&mut SearchChallenge>) -> R<usize> {
         w(&mut p, &mut pn, b".html")?;
     }
     let doc = fetch(&p[..pn])?;
-    let kind = if p[..pn].starts_with(b"/filter/") { ListKind::Filter } else { ListKind::Ranked };
+    let kind = if is_catalogue { ListKind::Filter } else { ListKind::Ranked };
     write_manga_list(r, &doc, kind)
 }
 
@@ -522,7 +525,6 @@ enum ListKind { Ranked, Filter, Search }
 fn write_manga_list(r: &[u8], doc: &Node, kind: ListKind) -> R<usize> {
     let cards = Nodes::get(doc, b".book-layout")?;
     let page = request_page_number(r);
-    let direct_headers = protocol::feature(r, b"source_public_cover_user_agent_v1");
     let out = payload_buf();
     let mut n = 0;
     w(out, &mut n, b"{\"items\":[")?;
@@ -539,22 +541,8 @@ fn write_manga_list(r: &[u8], doc: &Node, kind: ListKind) -> R<usize> {
         if i > 0 {
             w(out, &mut n, b",")?
         };
-        write_list_card_fields(out, &mut n, id, title, cover, direct_headers)?;
-        // Author is on the same card; preserve legacy fields and avoid a
-        // per-work detail request. No author means retain host fallback.
-        if protocol::feature(r, koma_source_sdk::list_info::HOST_FEATURE) {
-            if let Ok(author_node) = c.select(b".book-author") {
-                let mut info = [0u8; 513];
-                if let Ok(author) = author_node.text(&mut info) {
-                    let author = trim_ascii(author);
-                    if !author.is_empty() && author != title {
-                        let _ = koma_source_sdk::list_info::append(out, &mut n, r, &[
-                            koma_source_sdk::list_info::ListInfo::Text { text: author, label: None },
-                        ]);
-                    }
-                }
-            }
-        }
+        write_list_card_fields(out, &mut n, id, title, cover)?;
+        card_info::append(out, &mut n, r, &c, title, &kind);
         w(out, &mut n, b"}")?;
     }
     let more = match kind {
@@ -806,7 +794,7 @@ fn write_detail_fields(r: &[u8], id: &[u8], out: &mut [u8], n: &mut usize, d: &N
     w(out, n, b"\",\"title\":")?;
     q(out, n, title)?;
     w(out, n, b",\"cover\":")?;
-    write_cover(out, n, cover, id, protocol::feature(r, b"source_public_cover_user_agent_v1"))?;
+    write_cover(out, n, cover, id)?;
     w(out, n, b",\"authors\":[")?;
     let author = d.select(b".illname").or_else(|_| d.select(b".authorname"));
     if let Ok(a) = author {
@@ -1271,7 +1259,18 @@ fn fixed(op: &str, s: &[u8]) -> u32 {
     write_success_payload(op, s.len())
 }
 fn run_get_listings(_: &[u8]) -> u32 {
-    fixed("get_listings",r#"{"listings":[{"id":"popular","name":"热门漫画","supportsFilters":false},{"id":"latest","name":"最新更新","supportsFilters":false},{"id":"filter","name":"分类浏览","supportsFilters":false},{"id":"lightNovel","name":"轻小说改编","supportsFilters":false}]}"#.as_bytes())
+    fixed("get_listings", r#"{"listings":[
+        {"id":"popular","name":"热门漫画","supportsFilters":false},
+        {"id":"latest","name":"最新更新","supportsFilters":false},
+        {"id":"filter","name":"分类浏览"},
+        {"id":"lightNovel","name":"轻小说改编","supportsFilters":false},
+        {"id":"anime","name":"已动画化","supportsFilters":false},
+        {"id":"completed","name":"完结漫画","supportsFilters":false},
+        {"id":"recommendRank","name":"月推荐榜","supportsFilters":false},
+        {"id":"flowerRank","name":"月鲜花榜","supportsFilters":false},
+        {"id":"favoriteRank","name":"收藏榜","supportsFilters":false},
+        {"id":"newTitles","name":"新书榜","supportsFilters":false}
+    ]}"#.as_bytes())
 }
 fn run_get_home(_: &[u8]) -> u32 {
     write_error("get_home", "not_implemented", "not supported")
@@ -1280,11 +1279,16 @@ fn run_get_filters(r: &[u8]) -> u32 {
     if let Err(code) = protocol::request(r) {
         return write_error("get_filters", code, "invalid request");
     }
-    // Keyword search uses a separate endpoint from the browsable /filter catalog.
-    response_buffer().write_success(
-        "get_filters",
-        br#"{"useSearchForFilters":false,"filters":[]}"#,
-    )
+    // Only show the catalogue controls when the host can hide them for ranked
+    // tabs and nonempty searches, whose endpoints ignore catalogue filters.
+    let filters = if protocol::feature(r, b"source_filter_scope_header_v1")
+        && protocol::feature(r, b"source_listing_filter_scope_v1")
+    {
+        schema::BROWSE_FILTERS
+    } else {
+        br#"{"useSearchForFilters":false,"filters":[]}"#
+    };
+    fixed("get_filters", filters)
 }
 fn run_get_settings(r: &[u8]) -> u32 {
     if !protocol::feature(r, b"source_http_bytes_v1") || !protocol::feature(r, b"source_http_cookie_session_v1") {
@@ -1330,13 +1334,12 @@ fn image_request(r: &[u8]) -> R<usize> {
     w(out, &mut n, b"{\"url\":")?;
     q(out, &mut n, url)?;
     write_public_image_headers(out, &mut n)?;
-    w(out, &mut n, b",\"Accept-Language\":\"zh\",\"Sec-CH-UA\":")?;
-    q(out, &mut n, CHROME_BRANDS)?;
-    w(out, &mut n, br#","Sec-CH-UA-Mobile":"?1","Sec-CH-UA-Platform":"\"Android\"","Sec-Fetch-Mode":"no-cors","Sec-Fetch-Dest":"image","Sec-Fetch-Site":"#)?;
     if is_cover {
-        w(out, &mut n, br#""same-origin""#)?;
+        w(out, &mut n, br#","Accept-Language":"zh""#)?;
     } else {
-        w(out, &mut n, br#""cross-site","Sec-Fetch-Storage-Access":"active""#)?;
+        w(out, &mut n, b",\"Accept-Language\":\"zh\",\"Sec-CH-UA\":")?;
+        q(out, &mut n, CHROME_BRANDS)?;
+        w(out, &mut n, br#","Sec-CH-UA-Mobile":"?1","Sec-CH-UA-Platform":"\"Android\"","Sec-Fetch-Mode":"no-cors","Sec-Fetch-Dest":"image","Sec-Fetch-Site":"cross-site","Sec-Fetch-Storage-Access":"active""#)?;
     }
     w(out, &mut n, b"}}")?;
     #[cfg(feature = "host-body-example")]

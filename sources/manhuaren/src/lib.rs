@@ -9,6 +9,8 @@ use koma_source_sdk::json_utils::{
     append_json_escaped, append_json_unescaped_then_escaped, contains_bytes, find_subslice,
     json_object_member, request_page_number, write_bytes, write_url_encoded, write_usize,
 };
+use koma_source_sdk::list_info::{self, ListInfo};
+use koma_source_sdk::plain_text::decode_json_content;
 use koma_source_sdk::source::{SourceCapabilities, SourceInfo};
 use koma_source_sdk::{FetchError, build_get_request, build_post_request, fetch_error_code};
 
@@ -905,7 +907,71 @@ fn write_tags(payload: &mut [u8], c: &mut usize, tags: &[u8]) -> bool {
     true
 }
 
-fn write_manga_item(payload: &mut [u8], c: &mut usize, obj: &[u8]) -> bool {
+fn append_manga_list_info(
+    payload: &mut [u8],
+    cursor: &mut usize,
+    request: &[u8],
+    author: &[u8],
+    status: usize,
+    theme: &[u8],
+) {
+    if !koma_source_sdk::source_protocol::feature(request, list_info::HOST_FEATURE) {
+        return;
+    }
+
+    let mut author_buffer = [0; 512];
+    let mut theme_buffer = [0; 768];
+    let author = decode_json_content(author, &mut author_buffer).unwrap_or_default();
+    let theme = decode_json_content(theme, &mut theme_buffer).unwrap_or_default();
+
+    let mut tags = [&[][..]; 8];
+    let mut tag_count = 0;
+    for tag in theme
+        .split(|b| matches!(b, b' ' | b',' | b'/' | b'|'))
+        .map(trim_ascii)
+        .filter(|tag| !tag.is_empty() && tag.len() <= 96)
+        .take(tags.len())
+    {
+        tags[tag_count] = tag;
+        tag_count += 1;
+    }
+
+    let mut items = [ListInfo::Text {
+        text: b"",
+        label: None,
+    }; 3];
+    let mut item_count = 0;
+    if !trim_ascii(author).is_empty() {
+        items[item_count] = ListInfo::Text {
+            text: author,
+            label: Some("作者".as_bytes()),
+        };
+        item_count += 1;
+    }
+    let status_label = match status {
+        0 => Some("连载"),
+        1 => Some("完结"),
+        _ => None,
+    };
+    if let Some(text) = status_label {
+        items[item_count] = ListInfo::Text {
+            text: text.as_bytes(),
+            label: None,
+        };
+        item_count += 1;
+    }
+    if tag_count != 0 {
+        items[item_count] = ListInfo::Tags {
+            items: &tags[..tag_count],
+        };
+        item_count += 1;
+    }
+    if item_count != 0 {
+        let _ = list_info::append(payload, cursor, request, &items[..item_count]);
+    }
+}
+
+fn write_manga_item(payload: &mut [u8], c: &mut usize, obj: &[u8], req: &[u8]) -> bool {
     let id_num = extract_json_number(obj, b"mangaId").unwrap_or(b"0");
     let title = extract_json_string(obj, b"mangaName").unwrap_or(b"Unknown");
     let cover = extract_json_string(obj, b"mangaCoverimageUrl").unwrap_or(b"");
@@ -946,7 +1012,11 @@ fn write_manga_item(payload: &mut [u8], c: &mut usize, obj: &[u8]) -> bool {
         } else {
             write_bytes(payload, c, b",") && write_tags(payload, c, theme)
         }
-        && write_bytes(payload, c, b"]}")
+        && write_bytes(payload, c, b"]")
+        && {
+            append_manga_list_info(payload, c, req, author, status_num, theme);
+            write_bytes(payload, c, b"}")
+        }
 }
 
 fn write_manga_items_from_array(
@@ -955,6 +1025,7 @@ fn write_manga_items_from_array(
     key_a: &[u8],
     key_b: Option<&[u8]>,
     page: usize,
+    req: &[u8],
 ) -> u32 {
     if response_has_error(api_json) {
         if extract_json_number(api_json, b"code") == Some(b"40011" as &[u8]) {
@@ -982,7 +1053,7 @@ fn write_manga_items_from_array(
             if written > 0 && !write_bytes(payload, &mut c, b",") {
                 break;
             }
-            if !write_manga_item(payload, &mut c, obj) {
+            if !write_manga_item(payload, &mut c, obj, req) {
                 break;
             }
             written += 1;
@@ -1052,7 +1123,7 @@ fn run_search(req: &[u8]) -> u32 {
             return write_error("search", c, m);
         }
     };
-    write_manga_items_from_array("search", api_json, b"result", Some(b"mangas"), page)
+    write_manga_items_from_array("search", api_json, b"result", Some(b"mangas"), page, req)
 }
 
 fn detail_source_url<'a>(api_json: &'a [u8], manga_id: &[u8]) -> Option<&'a [u8]> {
@@ -1555,7 +1626,7 @@ fn run_category_list(
             return write_error(operation, c, m);
         }
     };
-    write_manga_items_from_array(operation, api_json, b"mangas", None, page)
+    write_manga_items_from_array(operation, api_json, b"mangas", None, page, req)
 }
 
 fn run_get_listings(_req: &[u8]) -> u32 {
@@ -1617,7 +1688,7 @@ fn append_home_section(payload: &mut [u8], c: &mut usize, title: &[u8], sort: &[
                 if written > 0 && !write_bytes(payload, c, b",") {
                     return false;
                 }
-                if !write_manga_item(payload, c, obj) {
+                if !write_manga_item(payload, c, obj, b"") {
                     return false;
                 }
                 written += 1;

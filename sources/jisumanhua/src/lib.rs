@@ -129,16 +129,30 @@ fn card(node: &Node, req: &[u8]) -> Result<Value> {
         row["cover"] = cover(&img.attr("src")?, &id)?;
     }
     // Optional list summary: the listing card carries the latest chapter
-    // (p.chapter > a). The p.zl rating is only a star CSS class with no text
-    // value, so it is not surfaced. Only add the field when the host negotiates
+    // (p.chapter > a); p.zl contains an update time on the latest feed.
+    // Popular feeds only expose an unlabelled star class. Only add fields when the host negotiates
     // the feature; otherwise the item bytes stay unchanged.
     if koma_source_sdk::source_protocol::feature(req, koma_source_sdk::list_info::HOST_FEATURE) {
+        let mut info = Vec::new();
         if let Some(ch) = node.one("p.chapter > a") {
             if let Ok(t) = ch.text() {
                 if !t.is_empty() {
-                    row["listInfo"] = json!([{"type":"text","text":format!("▤ {t}")}]);
+                    info.push(json!({"type":"text","text":format!("▤ {t}")}));
                 }
             }
+        }
+        // The same selector is a rating on popular pages; only the explicit
+        // update label on latest pages establishes that this is a timestamp.
+        if let Some(updated) = node.one("p.zl") {
+            if let Ok(t) = updated.text() {
+                let t = t.trim();
+                if !t.is_empty() && t.ends_with("更新") {
+                    info.push(json!({"type":"text","text":format!("◷ {t}")}));
+                }
+            }
+        }
+        if !info.is_empty() {
+            row["listInfo"] = json!(info);
         }
     }
     Ok(row)

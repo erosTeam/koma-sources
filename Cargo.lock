@@ -2325,7 +2325,7 @@ dependencies = [
 
 [[package]]
 name = "koma_dumanwu_source"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "base64 0.22.1",
  "dlmalloc",
@@ -3177,7 +3177,7 @@ dependencies = [
 
 [[package]]
 name = "koma_jisumanhua_source"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "dlmalloc",
  "koma_source_sdk",
@@ -3298,7 +3298,7 @@ dependencies = [
 
 [[package]]
 name = "koma_komiic_source"
-version = "0.1.32"
+version = "0.1.33"
 dependencies = [
  "base64 0.22.1",
  "dlmalloc",
@@ -3655,7 +3655,7 @@ dependencies = [
 
 [[package]]
 name = "koma_manhuaren_source"
-version = "0.1.19"
+version = "0.1.20"
 dependencies = [
  "koma_source_sdk",
 ]

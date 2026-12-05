@@ -33,3 +33,7 @@
 ## Koma 栏目与关键词搜索
 
 Koma 的 `get_listings` 将上游目录的更新、新作、完结状态上提为栏目，`get_manga_list` 将其映射到原 `sort` 值 1、2、3，复用同一个目录取数方法。关键词搜索走 `getSearchManga`，只传关键词及页偏移，因此 `get_filters` 返回空列表。
+
+## 列表卡片摘要
+
+热门、更新、新作、完结和关键词搜索共用 `write_manga_items_from_array`，摘要只消费当前 API 数组对象。原有 `mangaAuthor`、`mangaIsOver` 和 `mangaTheme` 分别提供作者、状态和题材；协商 `source_manga_list_info_v1` 后把作者、状态、题材拆成独立摘要项，题材保持 tags，既有 `authors`、`status`、`sourceTags` 不变。官网首页的更新条目虽展示相对日期和最新章，但目前没有把这些字段映射到列表 API 的同卡 JSON 字段；在拿到热门、更新、搜索同一作品的原始 API 响应并确认字段前不显示日期或章节，也不请求作品详情。

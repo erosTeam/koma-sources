@@ -1,6 +1,6 @@
 //! Directory requests, including parameters from older clients.
-use super::{gql_body_buf, json_object_member, strict_json};
-use koma_source_sdk::json_utils::{append_json_escaped, write_bytes, write_usize};
+use super::{card_summary, gql_body_buf, json_object_member, strict_json};
+use koma_source_sdk::json_utils::{write_bytes, write_usize};
 
 const POPULAR: &[u8] = super::QUERY_POPULAR;
 const LATEST: &[u8] = b"query recentUpdate($pagination: Pagination!) { comics: recentUpdate(pagination: $pagination) { id title description status imageUrl authors { id name } categories { id name } } }";
@@ -34,7 +34,7 @@ fn category_array(raw: &[u8]) -> Result<usize, ()> {
 }
 // Requests always use provider PAGE_SIZE=30; App's limit=20 is a hint and
 // cursor numbers refer to provider pages. Nonempty keyword search stays separate.
-pub fn build_list(req:&[u8],page:usize)->Result<usize,()> {
+pub fn build_list(req:&[u8],page:usize,enhanced:bool)->Result<usize,()> {
     let args=json_object_member(req,b"args").unwrap_or(req);
     let listing=scalar(args,b"listingId")?;
     let latest=match listing {b""|b"popular"|b"listing:popular"=>false,b"latest"|b"listing:latest"=>true,_=>return Err(())};
@@ -49,7 +49,7 @@ pub fn build_list(req:&[u8],page:usize)->Result<usize,()> {
     let query=if filtered{FILTERED}else if latest{LATEST}else{POPULAR};
     let order: &[u8]=if !sort.is_empty(){sort}else if filtered||latest{b"DATE_UPDATED"}else{b"MONTH_VIEWS"};
     let dst=gql_body_buf();let mut n=0;let offset=page.checked_sub(1).and_then(|v|v.checked_mul(30)).ok_or(())?;
-    if !(write_bytes(dst,&mut n,br#"{"query":""#) && append_json_escaped(dst,&mut n,query)
+    if !(write_bytes(dst,&mut n,br#"{"query":""#) && card_summary::append_query(dst,&mut n,query,enhanced)
       && write_bytes(dst,&mut n,br#"","variables":{"pagination":{"offset":"#) && write_usize(dst,&mut n,offset)
       && write_bytes(dst,&mut n,br#","orderBy":""#) && write_bytes(dst,&mut n,order)
       && write_bytes(dst,&mut n,br#"","status":""#) && write_bytes(dst,&mut n,status)

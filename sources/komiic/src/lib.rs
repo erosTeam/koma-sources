@@ -8,6 +8,7 @@ static ALLOCATOR: dlmalloc::GlobalDlmalloc = dlmalloc::GlobalDlmalloc;
 #[path = "../strict_json.rs"]
 mod strict_json;
 mod browse;
+mod card_summary;
 mod recommendations;
 mod session;
 mod comments;
@@ -246,11 +247,11 @@ fn post_graphql_with_session(req: &[u8], body: &[u8], image_ticket: bool) -> Res
     Ok(body)
 }
 
-fn build_search_body(query: &[u8], page: usize) -> Option<usize> {
+fn build_search_body(query: &[u8], page: usize, enhanced: bool) -> Option<usize> {
     let dst = gql_body_buf();
     let mut c = 0usize;
     write_bytes(dst, &mut c, br#"{"query":""#).then_some(())?;
-    append_json_escaped(dst, &mut c, QUERY_SEARCH).then_some(())?;
+    card_summary::append_query(dst, &mut c, QUERY_SEARCH, enhanced).then_some(())?;
     write_bytes(dst, &mut c, br#"","variables":{"keyword":""#).then_some(())?;
     append_json_escaped(dst, &mut c, query).then_some(())?;
     write_bytes(dst, &mut c, br#"","pagination":{"offset":"#).then_some(())?;
@@ -466,7 +467,10 @@ fn write_manga_card(payload: &mut [u8], c: &mut usize, obj: &[u8], req: &[u8]) -
                 _ => true,
             }
         } else { true }
-        && write_bytes(payload, c, b"}")
+        && {
+            card_summary::append(payload, c, obj, req, status);
+            write_bytes(payload, c, b"}")
+        }
 }
 
 fn normalize_status(status: &[u8]) -> &'static [u8] {
@@ -542,16 +546,12 @@ fn run_search(req: &[u8]) -> u32 {
         return run_popular_list("search", req);
     }
     let page = koma_source_sdk::json_utils::request_page_number(req);
-    let body_len = match build_search_body(query, page) {
-        Some(v) => v,
+    let api_json = match card_summary::fetch(req, |enhanced| build_search_body(query, page, enhanced)) {
+        Some(Ok(v)) => v,
         None => return write_error("search", "internal_error", "body overflow"),
-    };
-    let body = &gql_body_buf()[..body_len];
-    let api_json = match post_graphql(req, body) {
-        Ok(v) => v,
-        Err(e) => {
-            let (c, m) = fetch_error_code(e);
-            return write_error("search", c, m);
+        Some(Err(e)) => {
+            let (code, message) = fetch_error_code(e);
+            return write_error("search", code, message);
         }
     };
     write_manga_list_page("search", api_json, 20, Some(page), true, req)
@@ -559,16 +559,12 @@ fn run_search(req: &[u8]) -> u32 {
 
 fn run_popular_list(operation: &str, req: &[u8]) -> u32 {
     let page = koma_source_sdk::json_utils::request_page_number(req);
-    let body_len = match browse::build_list(req, page) {
-        Ok(v) => v,
-        Err(()) => return write_error(operation, "invalid_request", "invalid listing or filters"),
-    };
-    let body = &gql_body_buf()[..body_len];
-    let api_json = match post_graphql(req, body) {
-        Ok(v) => v,
-        Err(e) => {
-            let (c, m) = fetch_error_code(e);
-            return write_error(operation, c, m);
+    let api_json = match card_summary::fetch(req, |enhanced| browse::build_list(req, page, enhanced).ok()) {
+        Some(Ok(v)) => v,
+        None => return write_error(operation, "invalid_request", "invalid listing or filters"),
+        Some(Err(e)) => {
+            let (code, message) = fetch_error_code(e);
+            return write_error(operation, code, message);
         }
     };
     write_manga_list(operation, api_json, page, req)

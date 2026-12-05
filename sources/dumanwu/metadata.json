@@ -1,6 +1,6 @@
 {
-  "version": "0.1.7",
-  "supportsFilters": false,
+  "version": "0.1.8",
+  "supportsFilters": true,
   "localizedDescriptions": {
     "zh-Hans": "专注中文国产网络漫画的连载站点，主打《万渣朝凰》《我家大师兄脑子有坑》《我真没想重生啊》等热门网文改编与玄幻重生作品。",
     "zh-Hant": "專注中文國產網路漫畫的連載站點，主打《萬渣朝凰》《我家大師兄腦子有坑》《我真沒想重生啊》等熱門網文改編與玄幻重生作品。",

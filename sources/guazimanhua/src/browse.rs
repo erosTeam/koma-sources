@@ -54,6 +54,17 @@ fn join(out: &mut [u8], first: &[u8], second: &[u8]) -> usize {
     }
 }
 
+fn catalog_fields(meta: &[u8]) -> (&[u8], &[u8], Option<&'static [u8]>) {
+    let text = core::str::from_utf8(meta).unwrap_or_default();
+    if let Some(tags) = text.strip_prefix("· ") {
+        return (b"", tags.as_bytes(), None);
+    }
+    match text.split_once(" · ") {
+        Some((author, tags)) => (author.as_bytes(), tags.as_bytes(), Some("作者".as_bytes())),
+        None => (meta, b"", None),
+    }
+}
+
 fn append_info(
     card: HtmlDescriptor,
     layout: Cards,
@@ -67,11 +78,18 @@ fn append_info(
     let mut third = [0; 512];
     let mut value = [0; 128];
     let mut extra = [0; 128];
+    let mut first_label = None;
     let rows = match layout {
         Cards::Catalog => {
-            // Category results interleave author and tags in a single text node.
-            // Keep the site's summary intact when it has no typed author field.
+            // The site puts the author first, or leaves that segment blank.
             let meta = child_text(card, b"div.meta", &mut first).unwrap_or(b"");
+            let (author, tags, author_label) = catalog_fields(meta);
+            first_label = author_label;
+            let tags = if !status_text.is_empty() && matches!(tags, ONGOING | COMPLETE) {
+                b""
+            } else {
+                tags
+            };
             let score = child_text(card, b"a.cover-wrap .score", &mut value).unwrap_or(b"");
             let mut len = 0;
             if !score.is_empty() {
@@ -79,7 +97,7 @@ fn append_info(
                 write_bytes(&mut extra, &mut len, score);
             }
             let len = join(&mut second, status_text, &extra[..len]);
-            [meta, &second[..len], b""]
+            [author, tags, &second[..len]]
         }
         Cards::Updates => {
             let chapter = child_text(card, b"p a", &mut first).unwrap_or(b"");
@@ -107,9 +125,13 @@ fn append_info(
     };
     let mut entries = [ListInfo::Text { text: b"", label: None }; 3];
     let mut count = 0;
-    for row in rows {
+    let mut decoded = [[0; 512]; 3];
+    for (i, (row, buffer)) in rows.into_iter().zip(&mut decoded).enumerate() {
         if !row.is_empty() {
-            entries[count] = ListInfo::Text { text: row, label: None };
+            entries[count] = ListInfo::Text {
+                text: guazi_display_text(row, buffer),
+                label: if i == 0 { first_label } else { None },
+            };
             count += 1;
         }
     }
@@ -154,7 +176,7 @@ pub(super) fn write_cards(
             && write_bytes(out, n, br#"{"id":"guazi:manga:"#)
             && write_bytes(out, n, id)
             && write_bytes(out, n, br#"","title":"#)
-            && quoted(out, n, name)
+            && quoted_guazi_display_text(out, n, name)
             && write_cover(out, n, req, image)
             && write_bytes(out, n, br#","authors":[],"status":"#)
             && quoted(out, n, status_id)

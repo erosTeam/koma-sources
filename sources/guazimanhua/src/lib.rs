@@ -261,6 +261,26 @@ fn quoted(out: &mut [u8], n: &mut usize, b: &[u8]) -> bool {
 // These Guazi display fields can contain numeric character references even
 // after the DOM has decoded the page's outer escaping. Decode one more pass
 // only for these fields, leaving the text used for chapter ordinals untouched.
+fn encode_guazi_display_entities(out: &mut [u8], n: &mut usize, mut text: &[u8]) -> bool {
+    // The site sometimes stores a year as &#40YYYY&#41. Delimit the paired
+    // parenthesis so the HTML parser does not read the year as part of a code point.
+    while let Some(i) = text.windows(12).position(|part| {
+        part.starts_with(b"&#40") && part[4..8].iter().all(u8::is_ascii_digit)
+            && part.ends_with(b"&#41")
+    }) {
+        if !(append_json_escaped(out, n, &text[..i])
+            && write_bytes(out, n, b"(")
+            && write_bytes(out, n, &text[i + 4..i + 8])
+            && write_bytes(out, n, b")"))
+        {
+            return false;
+        }
+        text = &text[i + 12..];
+        text = text.strip_prefix(b";").unwrap_or(text);
+    }
+    append_json_escaped(out, n, text)
+}
+
 fn quoted_guazi_display_text(out: &mut [u8], n: &mut usize, text: &[u8]) -> bool {
     if !text.windows(2).any(|pair| pair == b"&#") {
         return quoted(out, n, text);
@@ -268,7 +288,7 @@ fn quoted_guazi_display_text(out: &mut [u8], n: &mut usize, text: &[u8]) -> bool
     let raw = scratch_a();
     let mut raw_len = 0;
     let start = *n;
-    if append_json_escaped(raw, &mut raw_len, text)
+    if encode_guazi_display_entities(raw, &mut raw_len, text)
         && write_bytes(out, n, b"\"")
         && koma_source_sdk::plain_text::append_entity_decoded_json_content(out, n, &raw[..raw_len])
         && write_bytes(out, n, b"\"")
@@ -494,7 +514,7 @@ fn run_get_manga(req: &[u8]) -> u32 {
     let ok = write_bytes(out, &mut n, br#"{"manga":{"id":"guazi:manga:"#)
         && write_bytes(out, &mut n, id)
         && write_bytes(out, &mut n, br#"","title":"#)
-        && quoted(out, &mut n, t)
+        && quoted_guazi_display_text(out, &mut n, t)
         && write_cover(out, &mut n, req, u)
         && write_bytes(out, &mut n, br#","description":"#)
         && quoted(out, &mut n, de)
@@ -655,7 +675,7 @@ fn run_get_chapters(req: &[u8]) -> ChapterResult<'static, (&'static str, &'stati
             return Err(("internal_error", "chapter ID overflow"));
         }
         let mut decoded = [0u8; 4096];
-        let display_title = chapter_display_text(title, &mut decoded);
+        let display_title = guazi_display_text(title, &mut decoded);
         let mut chapter = Chapter::new(&chapter_id[..chapter_id_len], &manga[..manga_len], display_title);
         // Keep long catalogs under the runtime response limit. IDs are
         // bounded above, and JSON escaping can use at most six bytes per
@@ -685,7 +705,7 @@ fn run_get_chapters(req: &[u8]) -> ChapterResult<'static, (&'static str, &'stati
     catalog.finish(ChapterPage::Complete).map_err(sdk_error)
 }
 
-fn chapter_display_text<'a>(text: &'a [u8], decoded: &'a mut [u8]) -> &'a [u8] {
+fn guazi_display_text<'a>(text: &'a [u8], decoded: &'a mut [u8]) -> &'a [u8] {
     if !text.windows(2).any(|pair| pair == b"&#") {
         return text;
     }

@@ -3694,7 +3694,7 @@ dependencies = [
 
 [[package]]
 name = "koma_manwamanhua_source"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "dlmalloc",
  "koma_source_sdk",
@@ -5208,7 +5208,7 @@ dependencies = [
 
 [[package]]
 name = "koma_zaimanhua_source"
-version = "0.1.20"
+version = "0.1.21"
 dependencies = [
  "koma_source_sdk",
 ]

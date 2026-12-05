@@ -14,6 +14,12 @@
 
 热门、最近更新、搜索、详情、目录、正文和图片请求沿用原源实现。搜索将请求 JSON 字符串解码后再编码为站点查询，保留用户输入的引号、反斜杠和 Unicode。 支持搜索作用域筛选的宿主默认按关键词搜索；“启用ID跳转”仅在显式勾选且输入正整数时查询作品ID，旧宿主保留自动识别数字及失败回退。目录完整数组、写入失败传播、PC 二次请求前的原章节快照、直接 JSON 成员解析及原分页规则保持。章节 language 不从未声明字段猜补。正文继续先检查 `canRead`；权限不足不返回正文或评论，不绕过账户与等级限制。原 ID、页序、默认图片选择、请求 UA、Platform 和超时保持。
 
+## 漫画分类和列表摘要
+
+原站移动版分类页调用 `comic/filter/classify` 取得题材、读者群、进度及地域，按更新或人气调用 `comic/filter/list`。分类词表固定在 `src/catalogue_filters.json`，与网页选项顺序及 ID 对应。支持浏览筛选与栏目筛选范围的 Koma 在 `get_listings` 显示独立「漫画分类」，`get_filters` 提供选项，`get_manga_list` 仅在该栏目使用对应筛选并按 `totalNum` 续页。默认按更新排序。最近更新和排行榜的原入口各自读取原列表。
+
+`get_manga_list` 与关键词搜索共用卡片解析，从同一条原站记录读取作者、连载状态、`last_update_chapter_name` 及题材。吐槽榜的 `chapter_name` 属于入榜章节，可能早于最新一话。支持列表摘要的宿主读取 `listInfo`。
+
 ## 章末吐槽页
 
 设置键为 `COMMENTS`，默认 `false`，标题沿固定 Keiyoushi 参考“章末吐槽页”。宿主必须同时声明 `text_page_image_v1`、`text_page_image_zaimanhua_comments_v1` 与 `source_text_page_request_v1`，源才显示和消费此项；缺能力时，即使保存过 `true` 也不请求评论、不输出文字页。

@@ -192,6 +192,13 @@ fn card(row: &Value) -> Result<Value> {
             .filter(|v| !v.is_empty())
             .collect::<Vec<_>>());
     }
+    // The site's response uses 1 for ongoing and 0 for completed. Its
+    // category filter uses the opposite values, independently of this field.
+    item["status"] = json!(match row["status"].as_i64() {
+        Some(1) => "ongoing",
+        Some(0) => "completed",
+        _ => "unknown",
+    });
     Ok(item)
 }
 fn work(input: &Value, id: &str) -> Result<Value> {
@@ -204,11 +211,6 @@ fn work(input: &Value, id: &str) -> Result<Value> {
         description.push_str(&format!("\n\n别名：{}", text(alias)));
     }
     item["description"] = json!(description.trim());
-    item["status"] = json!(match row["status"].as_i64() {
-        Some(1) => "ongoing",
-        Some(0) => "completed",
-        _ => "unknown",
-    });
     if let Some(area) = row["areaId"].as_i64().and_then(|id| match id {
         2 => Some("韩漫"),
         3 => Some("日漫"),

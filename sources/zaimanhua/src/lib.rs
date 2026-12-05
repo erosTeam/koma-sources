@@ -9,6 +9,7 @@ use koma_source_sdk::json_utils::{
     append_json_escaped, append_json_unescaped_then_escaped, contains_bytes,
     find_subslice, json_object_member, request_page_number, write_bytes, write_url_encoded, write_usize,
 };
+use koma_source_sdk::list_info::{self, ListInfo};
 use koma_source_sdk::source::{SourceCapabilities, SourceInfo};
 
 const API_URL: &[u8] = b"https://v4api.zaimanhua.com/app/v1";
@@ -290,8 +291,70 @@ fn write_cover(payload: &mut [u8], cursor: &mut usize, url: &[u8]) -> bool {
         && write_bytes(payload, cursor, b"}")
 }
 
+fn card_text<'a>(item: &[u8], key: &[u8], buffer: &'a mut [u8]) -> Option<&'a str> {
+    let raw = extract_json_string(item, key)?;
+    let decoded = koma_source_sdk::plain_text::decode_json_content(raw, buffer).ok()?;
+    let text = core::str::from_utf8(decoded).ok()?.trim();
+    (!text.is_empty()).then_some(text)
+}
+
+fn append_card_info(request: &[u8], item: &[u8], payload: &mut [u8], cursor: &mut usize) {
+    if !koma_source_sdk::source_protocol::feature(request, list_info::HOST_FEATURE) {
+        return;
+    }
+
+    let mut entries = [ListInfo::Text { text: b"", label: None }; 3];
+    let mut count = 0;
+    let mut author_buffer = [0; 512];
+    let mut creator = [0; 512];
+    let mut creator_len = 0;
+    if let Some(author) = card_text(item, b"authors", &mut author_buffer) {
+        let _ = write_bytes(&mut creator, &mut creator_len, author.as_bytes());
+    }
+    // Preserve the author/status line shown by the host's legacy fallback.
+    let status = match parse_status_byte(extract_json_string(item, b"status").unwrap_or(b"")) {
+        b"ongoing" => "连载中".as_bytes(),
+        b"completed" => "已完结".as_bytes(),
+        _ => b"",
+    };
+    let separator = if creator_len == 0 { b"".as_slice() } else { " · ".as_bytes() };
+    if !status.is_empty() && creator_len + separator.len() + status.len() <= creator.len() {
+        let _ = write_bytes(&mut creator, &mut creator_len, separator);
+        let _ = write_bytes(&mut creator, &mut creator_len, status);
+    }
+    if creator_len != 0 {
+        entries[count] = ListInfo::Text { text: &creator[..creator_len], label: None };
+        count += 1;
+    }
+
+    let mut chapter_buffer = [0; 512];
+    // The chapter on the comment ranking can be older than the latest chapter.
+    if let Some(chapter) = card_text(item, b"last_update_chapter_name", &mut chapter_buffer) {
+        entries[count] = ListInfo::Text { text: chapter.as_bytes(), label: None };
+        count += 1;
+    }
+
+    let mut types_buffer = [0; 1024];
+    let mut tags = [b"".as_slice(); 8];
+    if let Some(types) = card_text(item, b"types", &mut types_buffer) {
+        let mut tag_count = 0;
+        for tag in types.split([',', '/']).map(str::trim)
+            .filter(|tag| !tag.is_empty() && tag.len() <= 96).take(tags.len()) {
+            tags[tag_count] = tag.as_bytes();
+            tag_count += 1;
+        }
+        if tag_count != 0 {
+            entries[count] = ListInfo::Tags { items: &tags[..tag_count] };
+            count += 1;
+        }
+    }
+    if count != 0 {
+        let _ = list_info::append(payload, cursor, request, &entries[..count]);
+    }
+}
+
 // mode 0: search metadata; 1: listing; 2: the existing Home ten-item summary.
-fn append_cards(operation:&str, items:&[u8], payload:&mut[u8], c:&mut usize, mode:u8) -> Result<usize,u32> {
+fn append_cards(operation:&str, req:&[u8], items:&[u8], payload:&mut[u8], c:&mut usize, mode:u8) -> Result<usize,u32> {
     let mut pos=0; let mut written=0;
     loop {
         let obj=match next_checked_object(items,&mut pos) {
@@ -322,7 +385,9 @@ fn append_cards(operation:&str, items:&[u8], payload:&mut[u8], c:&mut usize, mod
                     if !format_authors_to_payload(payload,c,tags) { return Err(write_error(operation,"internal_error","overflow")); }
                 } else if !write_bytes(payload,c,br#""zaimanhua""#) { return Err(write_error(operation,"internal_error","overflow")); }
             } else if !write_bytes(payload,c,br#""zaimanhua""#) { return Err(write_error(operation,"internal_error","overflow")); }
-            if !write_bytes(payload,c,b"]}") { return Err(write_error(operation,"internal_error","overflow")); }
+            if !write_bytes(payload,c,b"]") { return Err(write_error(operation,"internal_error","overflow")); }
+            append_card_info(req, obj, payload, c);
+            if !write_bytes(payload,c,b"}") { return Err(write_error(operation,"internal_error","overflow")); }
         }
         written+=1;
     }
@@ -480,7 +545,7 @@ fn run_search(req: &[u8]) -> u32 {
     }
 
     let items_data = match items_array { Some(items)=>items, None=>return write_error("search","parse_error","missing list array") };
-    let written = match append_cards("search",items_data,payload,&mut c,0) { Ok(count)=>count,Err(error)=>return error };
+    let written = match append_cards("search",req,items_data,payload,&mut c,0) { Ok(count)=>count,Err(error)=>return error };
 
     // Pagination
     let total = extract_json_number(data_obj, b"total")
@@ -1162,7 +1227,7 @@ fn run_get_pages(req: &[u8]) -> u32 {
     write_success_payload("get_pages", c)
 }
 
-fn run_get_listings(_req: &[u8]) -> u32 {
+fn run_get_listings(req: &[u8]) -> u32 {
     let payload = payload_buf();
     let mut c = 0usize;
     // Build listings JSON with Chinese labels (UTF-8)
@@ -1174,7 +1239,10 @@ fn run_get_listings(_req: &[u8]) -> u32 {
         && write_bytes(payload, &mut c, &[0xe8, 0xae, 0xa2, 0xe9, 0x98, 0x85, 0xe6, 0x8e, 0x92, 0xe8, 0xa1, 0x8c]) // 订阅排行
         && write_bytes(payload, &mut c, br#""},{"id":"comment_rank","supportsFilters":false,"name":""#)
         && write_bytes(payload, &mut c, &[0xe5, 0x90, 0x90, 0xe6, 0xa7, 0xbd, 0xe6, 0x8e, 0x92, 0xe8, 0xa1, 0x8c]) // 吐槽排行
-        && write_bytes(payload, &mut c, br#""}]}"#);
+        && write_bytes(payload, &mut c, br#""}"#)
+        && (!catalogue_supported(req) ||
+            write_bytes(payload, &mut c, r#",{"id":"catalogue","name":"漫画分类"}"#.as_bytes()))
+        && write_bytes(payload, &mut c, b"]}");
     if !ok {
         return write_error("get_listings", "internal_error", "overflow");
     }
@@ -1185,17 +1253,26 @@ fn run_get_listings(_req: &[u8]) -> u32 {
 fn browse_filters_supported(r: &[u8]) -> bool {
     json_object_member(r,b"hostFeatures").map(|v|v.trim_ascii()).map_or(false,|v|v.starts_with(b"[") && v.ends_with(b"]") && v[1..v.len()-1].split(|b|*b==b',').any(|p|p.trim_ascii()==br#""source_filter_scope_header_v1""#))
 }
+fn catalogue_supported(req: &[u8]) -> bool {
+    browse_filters_supported(req)
+        && koma_source_sdk::source_protocol::feature(req, b"source_listing_filter_scope_v1")
+}
+
 fn filter_value<'a>(f: &'a [u8], key: &[u8]) -> Option<&'a [u8]> {
     json_object_member(f,key).and_then(|v| v.strip_prefix(b"\"")?.strip_suffix(b"\""))
 }
 fn run_get_manga_list(req: &[u8]) -> u32 {
     let listing_id = extract_json_string(req, b"listingId").unwrap_or(b"latest");
     let page_num = request_page_number(req);
+    let catalogue = listing_id == b"catalogue" && catalogue_supported(req);
     let filters=if browse_filters_supported(req) {json_object_member(req,b"args").and_then(|a|json_object_member(a,b"filters")).unwrap_or(b"{}")} else {b"{}"};
     let keys=[b"by_time".as_slice(),b"rank_type",b"sortType",b"status",b"cate",b"zone",b"theme"];
     let chosen=keys.iter().any(|k|filter_value(filters,k).is_some());
-    let time=filter_value(filters,b"by_time").filter(|v|matches!(*v,b"0"|b"1"|b"2"|b"3"));
-    let category=chosen && time.is_none();
+    // The official catalogue defaults to updates and applies only its own
+    // filters. Previously supported request shapes keep their original routes.
+    let time = filter_value(filters, b"by_time")
+        .filter(|v| !catalogue && matches!(*v, b"0" | b"1" | b"2" | b"3"));
+    let category = catalogue || (chosen && time.is_none());
 
 
     let url_buf = scratch_a();
@@ -1258,7 +1335,7 @@ fn run_get_manga_list(req: &[u8]) -> u32 {
     }
 
     let items=match list_content(api_json) { Some(items)=>items,None=>return write_error("get_manga_list","parse_error","missing list array") };
-    let written=match append_cards("get_manga_list",items,payload,&mut c,1) { Ok(count)=>count,Err(error)=>return error };
+    let written=match append_cards("get_manga_list",req,items,payload,&mut c,1) { Ok(count)=>count,Err(error)=>return error };
 
     // Actual rank responses have ten rows; updates use the twenty-row page.
     let page_size = if category || (time.is_none() && listing_id == b"latest") { DEFAULT_PAGE_SIZE } else { 10 };
@@ -1272,7 +1349,7 @@ fn run_get_manga_list(req: &[u8]) -> u32 {
     write_success_payload("get_manga_list", c)
 }
 
-fn run_get_home(_req: &[u8]) -> u32 {
+fn run_get_home(req: &[u8]) -> u32 {
     let payload=payload_buf(); let mut c=0;
     if !write_bytes(payload,&mut c,b"{\"sections\":[") { return write_error("get_home","internal_error","overflow"); }
     for (section,(url,title)) in [
@@ -1284,7 +1361,7 @@ fn run_get_home(_req: &[u8]) -> u32 {
         let ok=(section==0||write_bytes(payload,&mut c,b",")) && write_bytes(payload,&mut c,b"{\"title\":\"")
             && append_json_escaped(payload,&mut c,title.as_bytes()) && write_bytes(payload,&mut c,b"\",\"items\":[");
         if !ok { return write_error("get_home","internal_error","overflow"); }
-        if let Err(error)=append_cards("get_home",items,payload,&mut c,2) { return error; }
+        if let Err(error)=append_cards("get_home",req,items,payload,&mut c,2) { return error; }
         if !write_bytes(payload,&mut c,b"]}") { return write_error("get_home","internal_error","overflow"); }
     }
     if !write_bytes(payload,&mut c,b"]}") { return write_error("get_home","internal_error","overflow"); }
@@ -1292,7 +1369,9 @@ fn run_get_home(_req: &[u8]) -> u32 {
 }
 
 fn run_get_filters(req: &[u8]) -> u32 {
-    let schema = if browse_filters_supported(req) {
+    let schema = if catalogue_supported(req) {
+        include_bytes!("catalogue_filters.json").as_slice()
+    } else if browse_filters_supported(req) {
         r#"{"useSearchForFilters":false,"filters":[{"id":"search_by_id","name":"启用ID跳转（搜索纯数字时）","type":"check","scope":"search","default":false}]}"#.as_bytes()
     } else {
         br#"{"useSearchForFilters":false,"filters":[]}"#.as_slice()

@@ -14,4 +14,4 @@
 
 [上游固定模块](https://github.com/keiyoushi/extensions-source/tree/f1d882a93ef34a33dc4f4467753ad5f99eab43f4/src/zh/manwamanhua)
 
-本次版本 0.1.4 的简介参考[站点资料](https://manwacn.cc/)。宿主按栏目 ID 恢复浏览位置，普通栏目请求不携带筛选；搜索筛选仅用于有关键词的入口。
+本次版本 0.1.4 的简介参考[站点资料](https://manwacn.cc/)。宿主按栏目 ID 恢复浏览位置，普通栏目请求不携带筛选；搜索筛选仅用于有关键词的入口。 列表和详情复用同一条目状态映射。回包中 1 为连载，0 为完结，与筛选表单所提交的值方向相反。

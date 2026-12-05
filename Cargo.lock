@@ -1621,7 +1621,7 @@ dependencies = [
 
 [[package]]
 name = "koma_budingmanhua_source"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "dlmalloc",
  "koma_source_sdk",
@@ -3165,7 +3165,7 @@ dependencies = [
 
 [[package]]
 name = "koma_jinmantiantang_source"
-version = "0.1.17"
+version = "0.1.18"
 dependencies = [
  "aes",
  "base64 0.22.1",

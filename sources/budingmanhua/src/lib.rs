@@ -22,12 +22,33 @@ impl SourceSite {
     fn dispatch(&self, operation: &str, request: &[u8]) -> port_support::Result<serde_json::Value> {
         // The shared adapter only applies these filters on category feeds.
         // Keep its requests intact and omit those controls for this source.
+        // The mobile category bar exposes these area links. Keep the
+        // existing default feed and search intact, and route each area through
+        // the shared adapter's existing validated category parameters.
+        if operation == "get_manga_list" {
+            let mut input = port_support::input(request)?;
+            let area = match input["args"]["listingId"].as_str().unwrap_or("") {
+                "area:3" => Some("3"),
+                "area:2" => Some("2"),
+                "area:1" => Some("1"),
+                _ => None,
+            };
+            if let Some(area) = area {
+                input["args"]["filters"] = serde_json::json!({"area": area});
+                let encoded = serde_json::to_vec(&input).map_err(|_| "internal_error")?;
+                return self.0.dispatch(operation, &encoded);
+            }
+        }
         let mut result = self.0.dispatch(operation, request)?;
         match operation {
             "get_listings" => {
                 if let Some(listings) = result["listings"].as_array_mut() {
-                    for listing in listings {
+                    for listing in listings.iter_mut() {
                         listing["supportsFilters"] = serde_json::Value::Bool(false);
+                    }
+                    for (id, name) in [("3", "韩漫"), ("2", "日漫"), ("1", "国漫")] {
+                        listings.push(serde_json::json!({"id":alloc::format!("area:{id}"), "name":name,
+                            "supportsPaging":true, "supportsFilters":false}));
                     }
                 }
             }

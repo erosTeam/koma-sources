@@ -10,6 +10,7 @@ use koma_source_sdk::json_utils::{
     append_json_escaped, extract_json_string, find_subslice, json_object_member, write_bytes,
     write_url_encoded, write_usize,
 };
+use koma_source_sdk::list_info::{self, ListInfo};
 use koma_source_sdk::source::{SourceCapabilities, SourceInfo};
 use koma_source_sdk::{build_get_request, decode_json_body_into, fetch_error_code, FetchError};
 
@@ -327,6 +328,28 @@ fn build_url_with_path(path: &[u8]) -> Option<usize> {
         .then_some(c)
 }
 
+fn append_card_summary(payload: &mut [u8], c: &mut usize, card: host::HtmlDescriptor, req: &[u8]) {
+    if !koma_source_sdk::source_protocol::feature(req, list_info::HOST_FEATURE) {
+        return;
+    }
+    let mut chapter_buf = [0; 512];
+    let Some(chapter) = select_text(card, b".comic-card__chapter", &mut chapter_buf)
+        .filter(|chapter| !chapter.is_empty())
+    else {
+        return;
+    };
+    let chapter = chapter.strip_prefix("更至 ".as_bytes()).unwrap_or(chapter);
+    let mut line = [0; 512];
+    let mut len = 0;
+    if !chapter.is_empty()
+        && write_bytes(&mut line, &mut len, "▤ ".as_bytes())
+        && write_bytes(&mut line, &mut len, chapter)
+    {
+        let entries = [ListInfo::Text { text: &line[..len], label: None }];
+        let _ = list_info::append(payload, c, req, &entries);
+    }
+}
+
 fn write_manga_item(
     payload: &mut [u8],
     c: &mut usize,
@@ -334,6 +357,8 @@ fn write_manga_item(
     title: &[u8],
     cover: &[u8],
     written: usize,
+    card: host::HtmlDescriptor,
+    req: &[u8],
 ) -> bool {
     (written == 0 || write_bytes(payload, c, b","))
         && write_bytes(payload, c, br#"{"id":""#)
@@ -342,10 +367,11 @@ fn write_manga_item(
         && append_json_escaped(payload, c, title)
         && write_bytes(payload, c, br#"","cover":{"kind":"url","url":""#)
         && write_json_url(payload, c, cover)
-        && write_bytes(payload, c, br#""},"authors":[],"status":"unknown","contentRating":"safe","description":"","sourceTags":["mh1234"]}"#)
+        && write_bytes(payload, c, br#""},"authors":[],"status":"unknown","contentRating":"safe","description":"","sourceTags":["mh1234"]"#)
+        && { append_card_summary(payload, c, card, req); write_bytes(payload, c, b"}") }
 }
 
-fn parse_list(html: &[u8], operation: &str, page: usize, route: &[u8]) -> u32 {
+fn parse_list(html: &[u8], operation: &str, page: usize, route: &[u8], req: &[u8]) -> u32 {
     let document = match html_parse(html) {
         Ok(d) => OwnedDescriptor(d),
         Err(_) => return write_error(operation, "parse_error", "html_parse failed"),
@@ -393,7 +419,7 @@ fn parse_list(html: &[u8], operation: &str, page: usize, route: &[u8]) -> u32 {
             else {
                 return write_error(operation, "parse_error", "manga cover missing");
             };
-            if !write_manga_item(payload, &mut c, path, title, cover, written) {
+            if !write_manga_item(payload, &mut c, path, title, cover, written, d, req) {
                 return write_error(operation, "internal_error", "payload overflow");
             }
             written += 1;
@@ -450,7 +476,7 @@ fn parse_list(html: &[u8], operation: &str, page: usize, route: &[u8]) -> u32 {
     write_success_payload(operation, c)
 }
 
-fn fetch_list(operation: &str, route: &[u8], page: usize) -> u32 {
+fn fetch_list(operation: &str, route: &[u8], page: usize, req: &[u8]) -> u32 {
     let mut c = 0;
     if !write_bytes(scratch_a(), &mut c, BASE_URL)
         || !write_bytes(scratch_a(), &mut c, route)
@@ -472,7 +498,7 @@ fn fetch_list(operation: &str, route: &[u8], page: usize) -> u32 {
     let html = unsafe {
         core::slice::from_raw_parts(core::ptr::addr_of!(BODY_BUF).cast::<u8>(), html_len)
     };
-    parse_list(html, operation, page, route)
+    parse_list(html, operation, page, route, req)
 }
 
 // Reference applies category filters only to empty-query discovery; textual searches ignore them.
@@ -505,14 +531,14 @@ fn run_search(req: &[u8]) -> u32 {
     let mut route = [0; 3072];
     if trim_ascii(query).is_empty() {
         return match filtered_route(req, b"hits", &mut route) {
-            Ok(Some(n)) => fetch_list("search", &route[..n], page),
-            Ok(None) => fetch_list("search", b"/category/order/hits", page),
+            Ok(Some(n)) => fetch_list("search", &route[..n], page, req),
+            Ok(None) => fetch_list("search", b"/category/order/hits", page, req),
             Err(()) => write_error("search", "invalid_request", "invalid filters"),
         };
     }
     let mut n = 0;
     if !write_bytes(&mut route, &mut n, b"/search/") || !write_url_encoded(&mut route, &mut n, query) { return write_error("search", "invalid_request", "query too long"); }
-    fetch_list("search", &route[..n], page)
+    fetch_list("search", &route[..n], page, req)
 }
 fn run_get_manga_list(req: &[u8]) -> u32 {
     let Some(page) = page_number(req) else { return write_error("get_manga_list", "invalid_request", "invalid page cursor"); };
@@ -524,8 +550,8 @@ fn run_get_manga_list(req: &[u8]) -> u32 {
     };
     let mut filtered = [0; 256];
     match filtered_route(req, sort, &mut filtered) {
-        Ok(Some(n)) => fetch_list("get_manga_list", &filtered[..n], page),
-        Ok(None) => fetch_list("get_manga_list", route, page),
+        Ok(Some(n)) => fetch_list("get_manga_list", &filtered[..n], page, req),
+        Ok(None) => fetch_list("get_manga_list", route, page, req),
         Err(()) => write_error("get_manga_list", "invalid_request", "invalid filters"),
     }
 }

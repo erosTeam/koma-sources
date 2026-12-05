@@ -194,13 +194,77 @@ fn clean_comment_text(raw: &str) -> String {
     lines.join("\n")
 }
 
+fn comment_id(node: &Node) -> R<String> {
+    node.attr("data-id")?
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| E::from("parse_error"))
+}
+
+fn comment_row(node: &Node, id: String) -> R<Value> {
+    let author = node
+        .one(".plName")
+        .map(|n| n.text())
+        .transpose()?
+        .unwrap_or_default();
+    let content = clean_comment_text(&node.required(".plText")?.whole()?);
+    let mut row = json!({"id":id,"author":author,"content":content});
+    if let Some(time_node) = node.one(".plTime") {
+        let created = time_node.text()?;
+        if !created.is_empty() {
+            row["createdAt"] = json!(created);
+        }
+    }
+    Ok(row)
+}
+
+fn replies(node: &Node) -> R<Vec<(String, Node)>> {
+    // The site's toggle swaps previews for the complete list already in the
+    // same root-page response. With no toggle, the preview is the entire list.
+    let Some(list) = node
+        .one(".plReplies .plReFull")
+        .or_else(|| node.one(".plReplies .plReHot"))
+    else {
+        return Ok(Vec::new());
+    };
+    let mut seen = BTreeSet::new();
+    let mut replies = Vec::new();
+    for reply in list.all("div.plRe")? {
+        let id = comment_id(&reply)?;
+        if seen.insert(id.clone()) {
+            replies.push((id, reply));
+        }
+    }
+    Ok(replies)
+}
+
 pub(super) fn get(r: &[u8], v: &Value) -> R<Value> {
     let request = comments::request(r).map_err(E::from)?;
     if request.chapter_id.is_some() {
         return Err("unsupported_operation".into());
     }
     let aid = positive_manga_id(v)?;
-    let page = parse_page(request.cursor)?;
+    let threaded = protocol::feature(r, b"source_comment_replies_v1");
+    let (page, parent) = match v["args"].get("parentCommentId") {
+        None => (parse_page(request.cursor)?, None),
+        Some(_) if !threaded => return Err("host_feature_required".into()),
+        Some(value) => {
+            if request.cursor.is_some() {
+                return Err("invalid_request".into());
+            }
+            // This site has no independent parent GET. The ID delivered to the
+            // host locates the root in the same work and provider page.
+            let (page, parent) = value
+                .as_str()
+                .and_then(|s| s.strip_prefix("thread:"))
+                .and_then(|s| s.split_once(':'))
+                .filter(|(work, _)| *work == aid)
+                .and_then(|(_, s)| s.split_once(':'))
+                .filter(|(_, id)| digits(id) && !id.starts_with('0'))
+                .ok_or_else(|| E::from("invalid_request"))?;
+            (parse_page(Some(page.as_bytes()))?, Some(parent))
+        }
+    };
     if host::check_cancel() {
         return Err("cancelled".into());
     }
@@ -247,33 +311,49 @@ pub(super) fn get(r: &[u8], v: &Value) -> R<Value> {
         if host::check_cancel() {
             return Err("cancelled".into());
         }
-        let id = item
-            .attr("data-id")?
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-            .ok_or_else(|| E::from("parse_error"))?;
+        let id = comment_id(item)?;
+        if let Some(parent) = parent {
+            if id != parent {
+                continue;
+            }
+            for (id, reply) in replies(item)? {
+                if host::check_cancel() {
+                    return Err("cancelled".into());
+                }
+                let mut row = comment_row(&reply, id)?;
+                if let Some(to) = reply
+                    .one(".plReTo")
+                    .map(|n| n.text())
+                    .transpose()?
+                    .filter(|s| !s.is_empty())
+                {
+                    row["content"] = json!(format!(
+                        "{to}：{}",
+                        row["content"].as_str().unwrap_or_default()
+                    ));
+                }
+                items.push(row);
+            }
+            return Ok(json!({"items":items}));
+        }
         if !seen.insert(id.clone()) {
             continue;
         }
-        let author = item
-            .one(".plName")
-            .map(|n| n.text())
-            .transpose()?
-            .unwrap_or_default();
-        let content_node = item.required(".plText")?;
-        let content = clean_comment_text(&content_node.whole()?);
-        let mut row = json!({
-            "id": id,
-            "author": author,
-            "content": content,
-        });
-        if let Some(time_node) = item.one(".plTime") {
-            let created = time_node.text()?;
-            if !created.is_empty() {
-                row["createdAt"] = json!(created);
+        let mut row = comment_row(item, id.clone())?;
+        if threaded && digits(&id) && !id.starts_with('0') {
+            row["id"] = json!(format!("thread:{aid}:{page}:{id}"));
+            let count = replies(item)?.len();
+            if count > 0 {
+                row["replyCount"] = json!(count);
             }
         }
         items.push(row);
+    }
+    if parent.is_some() {
+        return Err(E {
+            code: "parse_error",
+            message: "评论所在页已变化，请重新打开评论列表。".to_string(),
+        });
     }
     let mut result = json!({ "items": items });
     if !items.is_empty() && raw_count >= 10 {

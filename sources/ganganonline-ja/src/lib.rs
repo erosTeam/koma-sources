@@ -135,7 +135,21 @@ fn cover_url(raw: &str) -> Result<Url> {
     Ok(url)
 }
 
-fn work_card(row: &Value, id: u32, title: &str) -> Result<Value> {
+fn short_card_text(raw: &str) -> Option<String> {
+    let mut text = String::new();
+    for word in raw.split_whitespace() {
+        if !text.is_empty() {
+            text.push(' ');
+        }
+        text.push_str(word);
+        if text.len() > 512 || text.chars().count() > 160 {
+            return None;
+        }
+    }
+    (!text.is_empty()).then_some(text)
+}
+
+fn work_card(row: &Value, id: u32, title: &str, request: Option<&[u8]>) -> Result<Value> {
     let cover = row["imageUrl"]
         .as_str()
         .filter(|url| !url.is_empty())
@@ -145,13 +159,36 @@ fn work_card(row: &Value, id: u32, title: &str) -> Result<Value> {
         || json!({"kind":"none"}),
         |url| json!({"kind":"url","url":url.as_str(),"headers":{}}),
     );
-    Ok(
-        json!({"id":format!("{WORK_ID}{id}"),"url":format!("{SITE}/title/{id}"),
-        "title":title,"language":LANGUAGE,"contentRating":"safe","cover":cover}),
-    )
+    let mut card = json!({"id":format!("{WORK_ID}{id}"),"url":format!("{SITE}/title/{id}"),
+        "title":title,"language":LANGUAGE,"contentRating":"safe","cover":cover});
+    if request.is_some_and(|req| {
+        koma_source_sdk::source_protocol::feature(req, koma_source_sdk::list_info::HOST_FEATURE)
+    }) {
+        let mut info = Vec::new();
+        if let Some(updated) = row["updated"]
+            .as_str()
+            .filter(|value| !value.trim().is_empty() && value.len() <= 508)
+        {
+            info.push(json!({"type":"text","text":format!("◷ {updated}")}));
+        }
+        if let Some(description) = row["description"].as_str().and_then(short_card_text) {
+            if description != title {
+                info.push(json!({"type":"text","text":description}));
+            }
+        }
+        if !info.is_empty() {
+            card["listInfo"] = json!(info);
+        }
+    }
+    Ok(card)
 }
 
-fn append_cards(rows: &Value, seen: &mut BTreeSet<u32>, cards: &mut Vec<Value>) -> Result<()> {
+fn append_cards(
+    rows: &Value,
+    seen: &mut BTreeSet<u32>,
+    cards: &mut Vec<Value>,
+    request: &[u8],
+) -> Result<()> {
     for row in rows.as_array().ok_or("parse_error")? {
         if row["isNovel"].as_bool() == Some(true) {
             continue;
@@ -166,12 +203,12 @@ fn append_cards(rows: &Value, seen: &mut BTreeSet<u32>, cards: &mut Vec<Value>) 
             .or_else(|| row["name"].as_str())
             .filter(|title| !title.is_empty())
             .ok_or("parse_error")?;
-        cards.push(work_card(row, id, title)?);
+        cards.push(work_card(row, id, title, Some(request))?);
     }
     Ok(())
 }
 
-fn catalog(path: &str, query: Option<&str>) -> Result<Value> {
+fn catalog(path: &str, query: Option<&str>, request: &[u8]) -> Result<Value> {
     let data = next_data(path, query)?;
     let mut seen = BTreeSet::new();
     let mut cards = Vec::new();
@@ -185,29 +222,31 @@ fn catalog(path: &str, query: Option<&str>) -> Result<Value> {
                 .map(|item| &item["titleSection"])
                 .find(|item| item["header"] == "今日の更新作品")
                 .ok_or("parse_error")?;
-            append_cards(&section["titles"], &mut seen, &mut cards)?;
+            append_cards(&section["titles"], &mut seen, &mut cards, request)?;
         }
         "/rensai" | "/finish" => {
             for section in data["titleSections"].as_array().ok_or("parse_error")? {
-                append_cards(&section["titles"], &mut seen, &mut cards)?;
+                append_cards(&section["titles"], &mut seen, &mut cards, request)?;
             }
         }
         "/search/result" => {
             for section in data["sections"].as_array().ok_or("parse_error")? {
-                append_cards(&section["titleLinks"], &mut seen, &mut cards)?;
+                append_cards(&section["titleLinks"], &mut seen, &mut cards, request)?;
             }
         }
-        "/pixiv" => append_cards(&data["ganganTitles"], &mut seen, &mut cards)?,
+        "/pixiv" => append_cards(&data["ganganTitles"], &mut seen, &mut cards, request)?,
         "/ga" => {
             append_cards(
                 &data["ongoingTitleSection"]["titles"],
                 &mut seen,
                 &mut cards,
+                request,
             )?;
             append_cards(
                 &data["finishedTitleSection"]["titles"],
                 &mut seen,
                 &mut cards,
+                request,
             )?;
         }
         _ => return Err("invalid_request"),
@@ -222,7 +261,7 @@ fn unpaged(args: &Value) -> Result<()> {
         .ok_or("invalid_request")
 }
 
-fn browse(args: &Value, search: bool) -> Result<Value> {
+fn browse(args: &Value, search: bool, request: &[u8]) -> Result<Value> {
     unpaged(args)?;
     if search {
         match &args["query"] {
@@ -230,21 +269,21 @@ fn browse(args: &Value, search: bool) -> Result<Value> {
             Value::String(query) if query.len() <= 512 => {
                 let query = query.trim();
                 if !query.is_empty() {
-                    return catalog("/search/result", Some(query));
+                    return catalog("/search/result", Some(query), request);
                 }
             }
             _ => return Err("invalid_request"),
         }
     } else {
         match &args["listingId"] {
-            Value::String(id) if id == "latest" => return catalog("/", None),
+            Value::String(id) if id == "latest" => return catalog("/", None, request),
             Value::String(id) if id == "popular" => {}
             Value::String(id) => {
                 let (_, path) = CATEGORIES
                     .iter()
                     .find(|(key, _)| *key == id.as_str())
                     .ok_or("invalid_request")?;
-                return catalog(path, None);
+                return catalog(path, None, request);
             }
             Value::Null => {}
             _ => return Err("invalid_request"),
@@ -259,7 +298,7 @@ fn browse(args: &Value, search: bool) -> Result<Value> {
         .iter()
         .find(|(id, _)| *id == category)
         .ok_or("invalid_request")?;
-    catalog(path, None)
+    catalog(path, None, request)
 }
 
 fn detail(id: u32) -> Result<Value> {
@@ -397,11 +436,11 @@ fn call(req: &[u8], op: &str, action: impl FnOnce(&Value) -> Result<Value>) -> u
 }
 
 fn run_get_manga_list(req: &[u8]) -> u32 {
-    call(req, "get_manga_list", |args| browse(args, false))
+    call(req, "get_manga_list", |args| browse(args, false, req))
 }
 
 fn run_search(req: &[u8]) -> u32 {
-    call(req, "search", |args| browse(args, true))
+    call(req, "search", |args| browse(args, true, req))
 }
 
 fn run_get_manga(req: &[u8]) -> u32 {
@@ -409,7 +448,7 @@ fn run_get_manga(req: &[u8]) -> u32 {
         let id = work_id(&args["mangaId"])?;
         let detail = detail(id)?;
         let title = detail["titleName"].as_str().ok_or("parse_error")?;
-        let mut work = work_card(&detail, id, title)?;
+        let mut work = work_card(&detail, id, title, None)?;
         work["description"] = detail["description"].clone();
         if let Some(author) = detail["author"].as_str().filter(|s| !s.is_empty()) {
             work["authors"] = json!([author]);

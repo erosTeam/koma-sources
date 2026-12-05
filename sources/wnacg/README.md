@@ -1,5 +1,11 @@
 # 紳士漫畫 (WNACG)
 
+## 作品評論樓內回覆
+
+站點的 `statics/comment/comment.js` 展開 `.plReToggle` 時直接切換該父帖中的 `.plReHot` 與 `.plReFull`。作品 `408483` 首頁的父帖 `51165` 預覽兩條，完整區依序提供 `51285`、`52547`、`52574`。同作品第二頁的 `49903` 只有單條預覽，該預覽即完整回覆。源優先讀完整區，按站內 ID 去重，保留原站 `.plReTo` 所示的回覆對象。
+
+Koma 的 `SourceCommentsService` 展開時沿 `get_comments` 傳入 `parentCommentId`。協商 `source_comment_replies_v1` 後，頂層 ID 帶作品、站點頁碼和父帖 ID，供源按原鏡像重讀該頁，僅回傳該父帖的嵌入回覆。回覆由網頁一次下發。熱門排序變動使父帖離開原頁時，重新開啟評論列表即可取得目前位置。舊宿主沿用原頂層 ID 和數字游標。
+
 ## 0.1.11 上游备用域名同步
 
 固定 Keiyoushi `582615a352e38380378cb3f3c3001b0fa7897fe9` 的 WNACG v9，行为更新来自 `2137e8222cfc5163e5296a9e78ae7f480fecf78d`。`session::release_mirrors` 读取官网 `https://wnacglink.com/` 的 `window.__INITIAL_CONFIG__.sites[].url`，保留原顺序，追加官网遗漏的 wn01.cfd 与 wnacg.com；不执行 JavaScript。`Context::network` 仍每宿主进程发现一次，解析/网络失败保留上次有效镜像，取消不提交。保留上游六个后备域，并把官网当前已确认的 pagewn.shop、wncomic.shop 放在其前，避免发现失败时与包默认入口不一致；这些随包域名也用于历史图片网址的身份兼容。URL令牌选择及默认首项迁移沿原逻辑。

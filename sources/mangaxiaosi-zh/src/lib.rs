@@ -533,6 +533,8 @@ fn image_path(v: &[u8]) -> R<&[u8]> {
         // Current reference mirror returns this exact origin; work/chapter ownership remains mandatory.
         .or_else(|| v.strip_prefix(b"https://www.jjmhw11.top/static/upload/book/"))
         .or_else(|| v.strip_prefix(b"https://www.jjmhw12.top/static/upload/book/"))
+        // Public site responses now serve the same work-scoped paths from this origin.
+        .or_else(|| v.strip_prefix(b"https://www.jjmhw13.one/static/upload/book/"))
         .ok_or("image host")?;
     if p.is_empty()
         || p.len() > 900
@@ -561,7 +563,7 @@ fn title<'a>(d: HtmlDescriptor, s: &[u8], b: &'a mut [u8]) -> R<&'a [u8]> {
         Ok(x)
     }
 }
-fn emit_card(out: &mut [u8], n: &mut usize, d: HtmlDescriptor, rank: bool, origin: &[u8]) -> R<usize> {
+fn emit_card(out: &mut [u8], n: &mut usize, d: HtmlDescriptor, rank: bool, origin: &[u8], r: &[u8]) -> R<usize> {
     let mut hb = [0; 256];
     let id = href_id(
         sa(
@@ -604,7 +606,25 @@ fn emit_card(out: &mut [u8], n: &mut usize, d: HtmlDescriptor, rank: bool, origi
     q(out, n, t)?;
     bytes(out, n, b",\"cover\":{\"kind\":\"url\",\"url\":")?;
     q(out, n, cv)?;
-    bytes(out, n, b"},\"contentRating\":\"unknown\"}")?;
+    bytes(out, n, b"},\"contentRating\":\"unknown\"")?;
+    // Only use the current rank card; latest/search cards do not carry these fields.
+    if rank {
+        let mut author_buf = [0u8; 1024];
+        let mut tag_buf = [0u8; 1024];
+        let author = st(d, b".author a, .zl a", &mut author_buf).unwrap_or(b"");
+        let tag = st(d, b".mh-label a", &mut tag_buf).unwrap_or(b"");
+        use koma_source_sdk::list_info::{append, ListInfo};
+        if !author.is_empty() && !tag.is_empty() {
+            let tags = [tag];
+            let _ = append(out, n, r, &[ListInfo::Text { text: author, label: None }, ListInfo::Tags { items: &tags }]);
+        } else if !author.is_empty() {
+            let _ = append(out, n, r, &[ListInfo::Text { text: author, label: None }]);
+        } else if !tag.is_empty() {
+            let tags = [tag];
+            let _ = append(out, n, r, &[ListInfo::Tags { items: &tags }]);
+        }
+    }
+    bytes(out, n, b"}")?;
     number(id).ok_or("identity")
 }
 fn first_page(r: &[u8]) -> R<()> {
@@ -639,11 +659,13 @@ fn list(r: &[u8], search: bool) -> R<usize> {
     // Existing rank filters remain attached to rank; reference latest is separate.
     let latest = !search && listing_scope_supported(r) && text(a, b"listingId")? == b"listing:latest";
     let f = if !search && !latest && filter_feature(r) {member(a,b"filters")?.unwrap_or(b"{}")} else {b"{}"};
-    let filtered = member(f,b"tag")?.is_some() || member(f,b"area")?.is_some() || member(f,b"status")?.is_some();
+    let listing_id = if search { b"".as_slice() } else { text(a, b"listingId")? };
+    let status_listing = listing_id == b"listing:ongoing" || listing_id == b"listing:completed";
+    let filtered = status_listing || member(f,b"tag")?.is_some() || member(f,b"area")?.is_some() || member(f,b"status")?.is_some();
     let mut tb=[0u8;256];let mut ab=[0u8;64];let mut sb=[0u8;64];
     let tag=selected(f,b"tag",&mut tb,"全部".as_bytes())?;
     let area=selected(f,b"area",&mut ab,b"-1")?;
-    let status=selected(f,b"status",&mut sb,b"-1")?;
+    let status=if listing_id == b"listing:ongoing" { b"0".as_slice() } else if listing_id == b"listing:completed" { b"1".as_slice() } else { selected(f,b"status",&mut sb,b"-1")? };
     let mut page=1;
     if filtered {
         if let Some(p)=member(a,b"page")? { if p!=b"null" { if let Some(c)=member(p,b"cursor")? {if c!=b"null" && quoted(c)?!=b"" {let mut b=[0;32];page=number(uq(c,&mut b)?).ok_or("invalid filter cursor")?;if page<2 || page>10000 {return Err("invalid filter cursor");}}}}}
@@ -675,7 +697,7 @@ fn list(r: &[u8], search: bool) -> R<usize> {
             return Err("query capacity");
         }
     } else {
-        if !latest && text(args(r)?, b"listingId")? != b"listing:popular" {return Err("listing identity");}
+        if !latest && ![b"listing:popular".as_slice(), b"listing:new", b"listing:month", b"listing:finished", b"listing:recommend", b"listing:ongoing", b"listing:completed"].contains(&text(args(r)?, b"listingId")?) {return Err("listing identity");}
         bytes(&mut ub,&mut un,origin)?;
         if latest {
             bytes(&mut ub, &mut un, b"/update?page=")?;
@@ -692,10 +714,18 @@ fn list(r: &[u8], search: bool) -> R<usize> {
     let mut sections_owner: Option<All> = None;
     if !search && !filtered && !latest {
         let sections = All::new(doc.0, b".mh-list.col3.top-cat > li")?;
+        let rank_name: &[u8] = match text(a, b"listingId")? {
+            b"listing:popular" => "总榜".as_bytes(),
+            b"listing:new" => "新书榜".as_bytes(),
+            b"listing:month" => "月榜".as_bytes(),
+            b"listing:finished" => "完结榜".as_bytes(),
+            b"listing:recommend" => "推荐".as_bytes(),
+            _ => return Err("listing identity"),
+        };
         for i in 0..sections.len {
             let mut b = [0; 256];
             let name = title(sections.at(i), b".title", &mut b)?;
-            if name == "人气榜".as_bytes() || name == "总榜".as_bytes() {
+            if name == rank_name || (rank_name == "总榜".as_bytes() && name == "人气榜".as_bytes()) {
                 if section.is_some() {
                     return Err("ambiguous rank");
                 };
@@ -750,7 +780,7 @@ fn list(r: &[u8], search: bool) -> R<usize> {
         if i > 0 {
             bytes(out, &mut n, b",")?
         };
-        let id = emit_card(out, &mut n, cards.at(i), !search && !filtered && !latest, origin)?;
+        let id = emit_card(out, &mut n, cards.at(i), !search && !filtered && !latest, origin, r)?;
         if seen[..i].contains(&id) {
             return Err("listing duplicate");
         };
@@ -1079,9 +1109,9 @@ fn run_get_image_request(r: &[u8]) -> u32 {
 }
 fn run_get_listings(r: &[u8]) -> u32 {
     let s = if listing_scope_supported(r) {
-        r#"{"listings":[{"id":"listing:popular","name":"人气榜","kind":"popular","supportsPaging":false,"supportsFilters":false},{"id":"listing:latest","name":"最近更新","kind":"latest","supportsPaging":true,"supportsFilters":false}]}"#
+        r#"{"listings":[{"id":"listing:popular","name":"人气榜","kind":"popular","supportsPaging":false,"supportsFilters":false},{"id":"listing:latest","name":"最近更新","kind":"latest","supportsPaging":true,"supportsFilters":false},{"id":"listing:new","name":"新书榜","supportsPaging":false,"supportsFilters":false},{"id":"listing:month","name":"月榜","supportsPaging":false,"supportsFilters":false},{"id":"listing:finished","name":"完结榜","supportsPaging":false,"supportsFilters":false},{"id":"listing:recommend","name":"推荐","supportsPaging":false,"supportsFilters":false},{"id":"listing:ongoing","name":"连载","supportsPaging":true,"supportsFilters":false},{"id":"listing:completed","name":"完结","supportsPaging":true,"supportsFilters":false}]}"#
     } else {
-        r#"{"listings":[{"id":"listing:popular","name":"人气榜","kind":"popular","supportsPaging":false,"supportsFilters":false}]}"#
+        r#"{"listings":[{"id":"listing:popular","name":"人气榜","kind":"popular","supportsPaging":false,"supportsFilters":false},{"id":"listing:new","name":"新书榜","supportsPaging":false,"supportsFilters":false},{"id":"listing:month","name":"月榜","supportsPaging":false,"supportsFilters":false},{"id":"listing:finished","name":"完结榜","supportsPaging":false,"supportsFilters":false},{"id":"listing:recommend","name":"推荐","supportsPaging":false,"supportsFilters":false},{"id":"listing:ongoing","name":"连载","supportsPaging":true,"supportsFilters":false},{"id":"listing:completed","name":"完结","supportsPaging":true,"supportsFilters":false}]}"#
     }.as_bytes();
     payload_buf()[..s.len()].copy_from_slice(s);
     write_success_payload("get_listings", s.len())

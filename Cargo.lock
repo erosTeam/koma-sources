@@ -2601,7 +2601,7 @@ dependencies = [
 
 [[package]]
 name = "koma_ganganonline_ja_source"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "dlmalloc",
  "koma_source_sdk",
@@ -3603,7 +3603,7 @@ dependencies = [
 
 [[package]]
 name = "koma_mangaxiaosi_zh_source"
-version = "0.1.16"
+version = "0.1.17"
 dependencies = [
  "koma_source_sdk",
 ]
@@ -3764,7 +3764,7 @@ dependencies = [
 
 [[package]]
 name = "koma_mh1234_source"
-version = "0.1.22"
+version = "0.1.23"
 dependencies = [
  "koma_source_sdk",
 ]
@@ -5029,7 +5029,7 @@ dependencies = [
 
 [[package]]
 name = "koma_wnacg_source"
-version = "0.1.17"
+version = "0.1.18"
 dependencies = [
  "dlmalloc",
  "koma_source_sdk",

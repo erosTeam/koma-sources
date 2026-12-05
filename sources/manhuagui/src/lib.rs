@@ -653,18 +653,16 @@ fn image_url<'a>(node: &Node, out: &'a mut [u8]) -> Result<&'a [u8], &'static st
         absolute(node.attr(b"data-src", &mut a)?, out)
     }
 }
-// Accept older clients' browse filter requests without advertising a browse funnel.
-// Text search and the default listing sort keep their original routes.
+fn browse_filters_supported(r: &[u8]) -> bool {
+    koma_source_sdk::source_protocol::feature(r, b"source_filter_scope_header_v1")
+        && koma_source_sdk::source_protocol::feature(r, b"source_listing_filter_scope_v1")
+}
+// Browse filters are opt-in by host capability. Search remains on /s/<query>,
+// and an unset sort continues to follow each listing's original default.
 fn filters_enabled(r: &[u8]) -> bool {
-    json_object_member(r, b"hostFeatures")
-        .map(trim_ascii)
-        .map_or(false, |f| {
-            f.starts_with(b"[")
-                && f.ends_with(b"]")
-                && f[1..f.len() - 1]
-                    .split(|b| *b == b',')
-                    .any(|v| trim_ascii(v) == b"\"source_filter_scope_header_v1\"")
-        })
+    // Keep the original consumer gate: older scope-aware callers may submit
+    // browse values even when they do not advertise listing filter controls.
+    koma_source_sdk::source_protocol::feature(r, b"source_filter_scope_header_v1")
 }
 fn filter_value<'a>(f: &'a [u8], key: &[u8]) -> Option<&'a [u8]> {
     json_object_member(f, key).and_then(|v| v.strip_prefix(b"\"")?.strip_suffix(b"\""))
@@ -1422,16 +1420,25 @@ fn run_get_image_request(r: &[u8]) -> u32 {
     unsafe { LAST_HTTP_STATUS = 0 };
     execute("get_image_request", image_request(r))
 }
-fn run_get_listings(_: &[u8]) -> u32 {
-    let data=r#"{"listings":[{"id":"popular","name":"热门","supportsPaging":true,"supportsFilters":false},{"id":"latest","name":"最近更新","supportsPaging":true,"supportsFilters":false}]}"#.as_bytes();
+fn run_get_listings(r: &[u8]) -> u32 {
+    let data = if browse_filters_supported(r) {
+        r#"{"listings":[{"id":"popular","name":"热门","supportsPaging":true,"supportsFilters":true},{"id":"latest","name":"最近更新","supportsPaging":true,"supportsFilters":true}]}"#.as_bytes()
+    } else {
+        r#"{"listings":[{"id":"popular","name":"热门","supportsPaging":true,"supportsFilters":false},{"id":"latest","name":"最近更新","supportsPaging":true,"supportsFilters":false}]}"#.as_bytes()
+    };
     payload_buf()[..data.len()].copy_from_slice(data);
     write_success_payload("get_listings", data.len())
 }
 fn run_get_home(_: &[u8]) -> u32 {
     write_error("get_home", "not_implemented", "not supported")
 }
-fn run_get_filters(_: &[u8]) -> u32 {
-    let data = br#"{"useSearchForFilters":false,"filters":[]}"#;
+fn run_get_filters(r: &[u8]) -> u32 {
+    const FILTER_SCHEMA: &[u8] = include_bytes!("filters.json");
+    let data = if browse_filters_supported(r) {
+        FILTER_SCHEMA
+    } else {
+        br#"{"useSearchForFilters":false,"filters":[]}"#
+    };
     payload_buf()[..data.len()].copy_from_slice(data);
     write_success_payload("get_filters", data.len())
 }

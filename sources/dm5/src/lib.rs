@@ -10,6 +10,7 @@ use koma_source_sdk::json_utils::{
     write_bytes, write_url_encoded, write_usize, request_page_number, json_object_member,
     append_json_unescaped_then_escaped, JsonArrayIter,
 };
+use koma_source_sdk::list_info::{self, ListInfo};
 use koma_source_sdk::source::{SourceCapabilities, SourceInfo};
 use koma_source_sdk::{FetchError, build_get_request, fetch_error_code};
 
@@ -183,16 +184,22 @@ fn write_card_item(
 
 // Read the cover only from this title's original card parent. A nearby image
 // outside the li (for example the hidden search-empty image) is not a cover.
-fn card_cover<'a>(html: &'a [u8], title_at: usize, id: &[u8]) -> Option<&'a [u8]> {
+fn original_card<'a>(html: &'a [u8], title_at: usize, id: &[u8]) -> Option<&'a [u8]> {
     let start = find_last_subslice(&html[..title_at], b"<li>")?;
     let end = start + find_subslice(&html[start..], b"</li>")?;
-    if title_at >= end { return None; }
+    if title_at >= end {
+        return None;
+    }
     let card = &html[start..end];
     if !contains_bytes(card, b"class=\"mh-item mh-card-wrap\"")
         || extract_attr_after(card, b"class=\"manga-info\"", b"uk")? != id
     {
         return None;
     }
+    Some(card)
+}
+
+fn card_cover(card: &[u8]) -> Option<&[u8]> {
     let marker = b"class=\"mh-cover\"";
     let at = find_subslice(card, marker)?;
     if contains_bytes(&card[at + marker.len()..], marker) { return None; }
@@ -204,14 +211,93 @@ fn card_cover<'a>(html: &'a [u8], title_at: usize, id: &[u8]) -> Option<&'a [u8]
     if cover.is_empty() { None } else { Some(cover) }
 }
 
-fn parse_cards(html: &[u8], payload: &mut [u8], c: &mut usize, tag: &[u8]) -> Result<usize, &'static str> {
-    parse_cards_with_limit(html, payload, c, tag, usize::MAX)
+fn card_text<'a>(card: host::HtmlDescriptor, selector: &[u8], buffer: &'a mut [u8]) -> Option<&'a str> {
+    let node = DirectoryDocument(host::html_select(card, selector).ok()?);
+    let len = host::html_text(node.0, buffer).ok()?;
+    let text = core::str::from_utf8(buffer.get(..len)?).ok()?.trim();
+    (!text.is_empty()).then_some(text)
 }
 
-fn parse_cards_with_limit(html: &[u8], payload: &mut [u8], c: &mut usize, tag: &[u8], limit: usize) -> Result<usize, &'static str> {
+// The official card tooltip draws star-ts and splits au into name/link pairs.
+// Read these fields from the validated title's own card, along with its visible
+// chapter and update time, so no detail request is needed.
+fn append_card_info(card: &[u8], request: &[u8], output: &mut [u8], cursor: &mut usize) {
+    let Ok(document) = host::html_parse(card) else { return; };
+    let document = DirectoryDocument(document);
+    let mut entries = [ListInfo::Text { text: b"", label: None }; 3];
+    let mut used = 0;
+
+    let mut names = [0; 512];
+    let mut name_len = 0;
+    let mut score = None;
+    if let Ok(node) = host::html_select(document.0, b".manga-info") {
+        let node = DirectoryDocument(node);
+        let mut authors = [0; 4096];
+        if let Ok(len) = host::html_attr(node.0, b"au", &mut authors) {
+            if let Some(raw) = authors.get(..len).and_then(|v| core::str::from_utf8(v).ok()) {
+                for name in raw.split(',').filter_map(|entry| entry.split('-').next()).map(str::trim).filter(|name| !name.is_empty()) {
+                    let separator = if name_len == 0 { b"".as_slice() } else { "、".as_bytes() };
+                    if name_len + separator.len() + name.len() > names.len() {
+                        break;
+                    }
+                    let _ = write_bytes(&mut names, &mut name_len, separator);
+                    let _ = write_bytes(&mut names, &mut name_len, name.as_bytes());
+                }
+            }
+        }
+        let mut stars = [0; 3];
+        if host::html_attr(node.0, b"ts", &mut stars) == Ok(1) && matches!(stars[0], b'1'..=b'5') {
+            score = Some(stars[0]);
+        }
+    }
+    if name_len > 0 {
+        entries[used] = ListInfo::Text { text: &names[..name_len], label: None };
+        used += 1;
+    }
+
+    let mut chapter_buffer = [0; 512];
+    let mut chapter_line = [0; 512];
+    if let Some(chapter) = card_text(document.0, b"p.chapter > a", &mut chapter_buffer) {
+        let mut len = 0;
+        if write_bytes(&mut chapter_line, &mut len, "▤ ".as_bytes())
+            && write_bytes(&mut chapter_line, &mut len, chapter.as_bytes())
+        {
+            entries[used] = ListInfo::Text { text: &chapter_line[..len], label: None };
+            used += 1;
+        }
+    }
+
+    let mut metrics = [0; 160];
+    let mut len = 0;
+    if let Some(stars) = score {
+        let _ = write_bytes(&mut metrics, &mut len, "★ ".as_bytes());
+        let _ = write_bytes(&mut metrics, &mut len, &[stars, b'/', b'5']);
+    }
+    let mut time_buffer = [0; 128];
+    if let Some(updated) = card_text(document.0, b"p.zl", &mut time_buffer).and_then(|text| text.strip_suffix("更新")) {
+        let separator = if len == 0 { b"".as_slice() } else { " · ".as_bytes() };
+        let _ = write_bytes(&mut metrics, &mut len, separator);
+        let _ = write_bytes(&mut metrics, &mut len, "◷ ".as_bytes());
+        let _ = write_bytes(&mut metrics, &mut len, updated.trim().as_bytes());
+    }
+    if len > 0 {
+        entries[used] = ListInfo::Text { text: &metrics[..len], label: None };
+        used += 1;
+    }
+    if used > 0 {
+        let _ = list_info::append(output, cursor, request, &entries[..used]);
+    }
+}
+
+fn parse_cards(html: &[u8], payload: &mut [u8], c: &mut usize, tag: &[u8], req: &[u8]) -> Result<usize, &'static str> {
+    parse_cards_with_limit(html, payload, c, tag, usize::MAX, req)
+}
+
+fn parse_cards_with_limit(html: &[u8], payload: &mut [u8], c: &mut usize, tag: &[u8], limit: usize, req: &[u8]) -> Result<usize, &'static str> {
     let mut pos = 0usize;
     let mut written = 0usize;
     let mut last_id = b"" as &[u8];
+    let include_list_info = koma_source_sdk::source_protocol::feature(req, list_info::HOST_FEATURE);
     loop {
         let rel = match find_subslice(&html[pos..], b"<a ") {
             Some(v) => v,
@@ -239,12 +325,18 @@ fn parse_cards_with_limit(html: &[u8], payload: &mut [u8], c: &mut usize, tag: &
             Some(v) => v,
             None => continue,
         };
-        let cover = card_cover(html, a_start, id).unwrap_or(b"");
+        let card = original_card(html, a_start, id);
+        let cover = card.and_then(card_cover).unwrap_or(b"");
         if written > 0 && !write_bytes(payload, c, b",") {
             return Err("payload overflow");
         }
         if !write_card_item(payload, c, id, title, cover, tag) {
             return Err("payload overflow");
+        }
+        if let Some(card) = card.filter(|_| include_list_info) {
+            *c -= 1; // Reopen this item for the optional field.
+            append_card_info(card, req, payload, c);
+            if !write_bytes(payload, c, b"}") { return Err("payload overflow"); }
         }
         last_id = id;
         written += 1;
@@ -269,10 +361,10 @@ fn find_last_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 }
 
 fn write_manga_page_from_url(operation: &str, url: &[u8]) -> u32 {
-    write_manga_page_from_url_at(operation, url, None)
+    write_manga_page_from_url_at(operation, url, None, b"{}")
 }
 
-fn write_manga_page_from_url_at(operation: &str, url: &[u8], search_page: Option<usize>) -> u32 {
+fn write_manga_page_from_url_at(operation: &str, url: &[u8], search_page: Option<usize>, req: &[u8]) -> u32 {
     let html_len = match fetch_body(url, None) {
         Ok(n) => n,
         Err(e) => {
@@ -294,7 +386,7 @@ fn write_manga_page_from_url_at(operation: &str, url: &[u8], search_page: Option
     if !write_bytes(payload, &mut c, br#"{"items":["#) {
         return write_error(operation, "internal_error", "payload overflow");
     }
-    let written = match parse_cards(html, payload, &mut c, b"dm5") {
+    let written = match parse_cards(html, payload, &mut c, b"dm5", req) {
         Ok(count) => count,
         Err(message) => return write_error(operation, "parse_error", message),
     };
@@ -371,7 +463,7 @@ fn run_search(req: &[u8]) -> u32 {
         return write_error("search", "internal_error", "url overflow");
     }
     let url = unsafe { core::slice::from_raw_parts(SCRATCH_A.as_ptr(), c) };
-    write_manga_page_from_url_at("search", url, Some(page))
+    write_manga_page_from_url_at("search", url, Some(page), req)
 }
 
 fn search_single_manga(url: &[u8], id: &[u8]) -> u32 {
@@ -1674,7 +1766,7 @@ fn run_get_manga_list(req: &[u8]) -> u32 {
     if !(write_bytes(payload, &mut c, br#"{"listingId":""#) && write_bytes(payload, &mut c, listing.id()) && write_bytes(payload, &mut c, br#"","items":["#)) {
         return write_error("get_manga_list", "internal_error", "payload overflow");
     }
-    if let Err(message) = parse_cards(html, payload, &mut c, b"dm5") {
+    if let Err(message) = parse_cards(html, payload, &mut c, b"dm5", req) {
         return write_error("get_manga_list", "parse_error", message);
     }
     let cursor_len = match directory_next(html, listing, current, http_req_buf()) {

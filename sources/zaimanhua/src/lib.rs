@@ -328,10 +328,16 @@ fn append_card_info(request: &[u8], item: &[u8], payload: &mut [u8], cursor: &mu
     }
 
     let mut chapter_buffer = [0; 512];
+    let mut chapter_line = [0; 512];
     // The chapter on the comment ranking can be older than the latest chapter.
     if let Some(chapter) = card_text(item, b"last_update_chapter_name", &mut chapter_buffer) {
-        entries[count] = ListInfo::Text { text: chapter.as_bytes(), label: None };
-        count += 1;
+        let mut length = 0;
+        if write_bytes(&mut chapter_line, &mut length, "▤ ".as_bytes())
+            && write_bytes(&mut chapter_line, &mut length, chapter.as_bytes())
+        {
+            entries[count] = ListInfo::Text { text: &chapter_line[..length], label: None };
+            count += 1;
+        }
     }
 
     let mut types_buffer = [0; 1024];

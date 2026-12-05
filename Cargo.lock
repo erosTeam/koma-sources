@@ -2254,7 +2254,7 @@ dependencies = [
 
 [[package]]
 name = "koma_dm5_source"
-version = "0.1.39"
+version = "0.1.40"
 dependencies = [
  "koma_source_sdk",
 ]
@@ -3187,7 +3187,7 @@ dependencies = [
 
 [[package]]
 name = "koma_jiuermanhua_source"
-version = "0.1.19"
+version = "0.1.20"
 dependencies = [
  "koma_source_sdk",
 ]
@@ -5208,7 +5208,7 @@ dependencies = [
 
 [[package]]
 name = "koma_zaimanhua_source"
-version = "0.1.21"
+version = "0.1.22"
 dependencies = [
  "koma_source_sdk",
 ]

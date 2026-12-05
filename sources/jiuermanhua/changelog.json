@@ -1,0 +1,8 @@
+{
+  "sourceId": "com.jiuermanhua.koma",
+  "releases": {
+    "0.1.20": [
+      "列表卡片显示原站提供的作者、连载状态、题材和最新章节。"
+    ]
+  }
+}

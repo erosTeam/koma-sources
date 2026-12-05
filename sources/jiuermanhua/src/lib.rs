@@ -10,6 +10,7 @@ use koma_source_sdk::json_utils::{
     append_json_escaped, append_json_unescaped_then_escaped,
     extract_json_string, find_subslice, json_object_member, write_bytes, write_url_encoded, write_usize,
 };
+use koma_source_sdk::list_info::{self, ListInfo};
 use koma_source_sdk::plain_text::decode_json_content;
 use koma_source_sdk::source::{SourceCapabilities, SourceInfo};
 use koma_source_sdk::{
@@ -239,10 +240,91 @@ fn write_manga_item(
         && append_json_escaped(payload, c, title)
         && write_bytes(payload, c, br#"","cover":{"kind":"url","url":""#)
         && write_json_url(payload, c, cover)
-        && write_bytes(payload, c, br#""},"authors":[],"status":"unknown","contentRating":"unknown","description":"","sourceTags":["jiuermanhua"]}"#)
+        && write_bytes(payload, c, br#""},"authors":[],"status":"unknown","contentRating":"unknown","description":"","sourceTags":["jiuermanhua"]"#)
 }
 
-fn parse_list(html: &[u8], operation: &str, page: usize) -> u32 {
+fn append_card_info(item: host::HtmlDescriptor, output: &mut [u8], cursor: &mut usize, request: &[u8]) {
+    let mut descriptors = [0u8; 32];
+    let count = html_select_all(item.raw(), b".comic_list_det > p", &mut descriptors);
+    if count <= 0 {
+        return;
+    }
+
+    let mut author = [0; 512];
+    let mut status = [0; 64];
+    let mut chapter = [0; 512];
+    let mut types = [0; 768];
+    let (mut author_len, mut status_len, mut chapter_len, mut types_len) = (0, 0, 0, 0);
+    for descriptor in descriptors.chunks_exact(4).take(count as usize) {
+        let raw = i32::from_le_bytes([descriptor[0], descriptor[1], descriptor[2], descriptor[3]]);
+        if raw < 0 {
+            continue;
+        }
+        let node = OwnedDescriptor(host::HtmlDescriptor::from_raw(raw));
+        let mut buffer = [0; 1024];
+        let Some(line) = text_into(node.0, &mut buffer).and_then(|v| core::str::from_utf8(v).ok()) else {
+            continue;
+        };
+        let Some((label, value)) = line.split_once('：') else {
+            continue;
+        };
+        let (target, written): (&mut [u8], &mut usize) = match label.trim() {
+            "作者" => (&mut author, &mut author_len),
+            "状态" => (&mut status, &mut status_len),
+            "最新" => (&mut chapter, &mut chapter_len),
+            "类型" => (&mut types, &mut types_len),
+            _ => continue,
+        };
+        let value = value.trim().as_bytes();
+        if target.len() >= value.len() && !value.is_empty() {
+            target[..value.len()].copy_from_slice(value);
+            *written = value.len();
+        }
+    }
+
+    let mut entries = [ListInfo::Text { text: b"", label: None }; 3];
+    let mut used = 0;
+    if status_len != 0 {
+        let delimiter = if author_len == 0 { b"".as_slice() } else { " · ".as_bytes() };
+        if author_len + delimiter.len() + status_len <= author.len() {
+            let _ = write_bytes(&mut author, &mut author_len, delimiter);
+            let _ = write_bytes(&mut author, &mut author_len, &status[..status_len]);
+        }
+    }
+    if author_len != 0 {
+        entries[used] = ListInfo::Text { text: &author[..author_len], label: None };
+        used += 1;
+    }
+    let mut chapter_line = [0; 512];
+    let mut chapter_line_len = 0;
+    let title = &chapter[..chapter_len];
+    // A card may expose a chapter label whose number was left blank.
+    if !title.is_empty()
+        && !["第话".as_bytes(), "第話".as_bytes(), "第回".as_bytes(), "第章".as_bytes()].contains(&title)
+        && write_bytes(&mut chapter_line, &mut chapter_line_len, "▤ ".as_bytes())
+        && write_bytes(&mut chapter_line, &mut chapter_line_len, title)
+    {
+        entries[used] = ListInfo::Text { text: &chapter_line[..chapter_line_len], label: None };
+        used += 1;
+    }
+    let mut tags = [b"".as_slice(); 8];
+    if let Ok(text) = core::str::from_utf8(&types[..types_len]) {
+        let mut tag_count = 0;
+        for tag in text.split('/').map(|tag| tag.trim().strip_prefix('#').unwrap_or(tag.trim()).trim()).filter(|s| !s.is_empty() && s.len() <= 96).take(tags.len()) {
+            tags[tag_count] = tag.as_bytes();
+            tag_count += 1;
+        }
+        if tag_count != 0 {
+            entries[used] = ListInfo::Tags { items: &tags[..tag_count] };
+            used += 1;
+        }
+    }
+    if used != 0 {
+        let _ = list_info::append(output, cursor, request, &entries[..used]);
+    }
+}
+
+fn parse_list(html: &[u8], operation: &str, page: usize, request: &[u8]) -> u32 {
     // A bare self-redirect is not an empty search result and needs recovery.
     if html.len() < 2048 && find_subslice(html, b"window.location.href").is_some() {
         return write_error(operation, "parse_error", "site returned redirect script");
@@ -264,6 +346,7 @@ fn parse_list(html: &[u8], operation: &str, page: usize) -> u32 {
     let total = if count > 0 { count as usize } else { 0 };
     let total = if total > 500 { 500 } else { total };
     let mut written = 0usize;
+    let list_info_supported = feature(request, list_info::HOST_FEATURE);
 
     for i in 0..total {
         let offset = i * 4;
@@ -330,6 +413,14 @@ fn parse_list(html: &[u8], operation: &str, page: usize) -> u32 {
                     let _ = html_close(item_desc);
                     break;
                 }
+                if list_info_supported {
+                    // Desktop lists expose these fields on the same work card.
+                    append_card_info(item_desc, payload, &mut c, request);
+                }
+                if !write_bytes(payload, &mut c, b"}") {
+                    let _ = html_close(item_desc);
+                    return write_error(operation, "internal_error", "payload overflow");
+                }
                 written += 1;
             }
         }
@@ -394,7 +485,7 @@ fn run_search(req: &[u8]) -> u32 {
         }
     };
     let html = unsafe { core::slice::from_raw_parts(BODY_BUF.as_ptr(), html_len) };
-    parse_list(html, "search", page)
+    parse_list(html, "search", page, req)
 }
 
 // Only current browse filters alter the prior popular route; search stays independent.
@@ -441,7 +532,7 @@ fn run_get_manga_list(req: &[u8]) -> u32 {
         }
     };
     let html = unsafe { core::slice::from_raw_parts(BODY_BUF.as_ptr(), html_len) };
-    parse_list(html, "get_manga_list", page)
+    parse_list(html, "get_manga_list", page, req)
 }
 
 fn select_text<'a>(

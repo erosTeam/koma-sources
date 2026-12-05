@@ -32,6 +32,12 @@ Android CookieManager 的清 Cookie 动作不是普通可保存设置，本源�
 章节列表容器内含嵌套封面和信息 div；以完整匹配容器为界，保留原章节身份、顺序与显式排序，结构缺失、未闭合或无法识别时仍失败。仅无目录且本作品详情主栏明确显示站点不再提供该作品时返回 `not_found`；核作品路径及名称，不扫描推荐区，也不让警告覆盖有效目录。
 
 
+## 列表章节信息对照
+
+[上游 DM5 多源实现](https://github.com/keiyoushi/extensions-source/blob/main/lib-multisrc/dm5/src/eu/kanade/tachiyomi/multisrc/dm5/Dm5.kt) 的热门和最新分别请求 `/manhua-list-p{page}/`、`/manhua-list-s2-p{page}/`，共用卡片读取标题、链接和封面；搜索使用 `/search`。本源保留既有列表、搜索、ID 和分页行为，协商 `source_manga_list_info_v1` 后，才从同一作品 `<li>` 内 `p.chapter > a` 读取原站显示的最新章节文字；卡片身份无法确认或文字不可用时省略增强，不增加请求。最新栏目同一位置的评分行是更新时间，`star-4` 和 `ts=4` 表示星级，未转换为十分制；作者和星级暂不加入列表信息。
+
+2026-12-06 使用现场热门 HTML 和实际最新栏目 HTML 对照当前原址源码编译的 WASM：两栏各 70 张卡片，章节文字逐项一致；不协商能力的响应与改前一致，开启能力后去掉 `listInfo` 的响应与旧输出一致，各栏均为一次 HTTP 请求。普通搜索共用此解析路径，非对应卡片的链接不附加章节。以上为本地 WASM 响应验证，尚非发布包或真机验收。
+
 ## Mihon 恢复
 
 上游动漫屋扩展把作品和章节链接去掉站点前缀保存，原章节 `/m{cid}/` 对应本源章节 ID `chapter:{work}:{cid}:{pages}` 的第 3 段。双方正文使用同一章节的站点图片顺序，章末评论在正文之后。Koma 按目录实际图片数校验页码。参考 [Mihon 动漫屋扩展](https://github.com/keiyoushi/extensions-source/blob/main/src/zh/dm5/src/eu/kanade/tachiyomi/extension/zh/dm5/Dm5.kt) 的 `chapterListParse` 和 `getPageList`。
@@ -71,3 +77,5 @@ static-provider-dm5-chapters.json，候选结果另记static-*，不替代真机
 章序、邻章函数及反向显示投影，get_pages代表回归独立记录。原件同响应回放
 与最终包代表性真实HTTP均保留于Koma审计static-expanded/及static-final-packages.json。
 这些结果不冒充设备安装、图片解码或普通App UI验收。
+
+列表摘要读取原站卡片中的作者及最新章节，评分采用卡片悬浮提示的 1 至 5 星。最近更新栏目还显示同卡的更新时间。字段缺失时省略，无需额外请求作品详情。

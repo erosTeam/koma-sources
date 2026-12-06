@@ -16,6 +16,7 @@ use koma_source_sdk::source_protocol as protocol;
 mod card_info;
 mod schema;
 mod search_captcha;
+mod reader_rule;
 const BASE: &[u8] = b"https://www.bilimanga.net";
 // This is Mihon's default mobile browser profile. Its global UA can be customized
 // by its user; the Koma source uses the verified default with matching client hints.
@@ -299,6 +300,7 @@ fn result(op: &str, r: R<usize>) -> u32 {
                 "rate_limit" => "请求过于频繁，请稍后重试",
                 "challenge_required" => "网站要求完成验证，请先打开网页",
                 "chapter_unavailable" => "网页没有提供正文图片，可能受访问权限限制，请在网页确认",
+                "reader_order_unavailable" => "网页未提供可读取的图片顺序，请重试或打开原网页",
                 "chapter_navigation_missing" => {
                     "章节跳转信息不完整，请更新目录后重试或打开原网页"
                 }
@@ -1100,37 +1102,76 @@ fn navigation_target<'a>(body: &'a [u8], marker: &[u8], mid: &[u8]) -> R<&'a [u8
     valid_chapter(&body[start..end], mid).map_err(|_| "chapter_navigation_missing")
 }
 
-fn restore_reader_order(images: &mut [i32], body: &[u8]) -> R<()> {
-    const FIXED_PAGES: usize = 5;
-    let Some(tail) = images.get_mut(FIXED_PAGES..) else {
-        return Ok(());
-    };
-    if tail.len() < 2 {
-        return Ok(());
+fn reader_script_url<'a>(d: &Node, out: &'a mut [u8]) -> R<&'a [u8]> {
+    const SCRIPT: &[u8] = b"/themes/mobile/js/chapterlog.js";
+    const ERROR: &str = "reader_order_unavailable";
+    let script = d.select(b"script[src*='/themes/mobile/js/chapterlog.js']").map_err(|_| ERROR)?;
+    let mut url = [0; 1024];
+    let src = script.attr(b"src", &mut url).map_err(|_| ERROR)?;
+    let src = src.strip_prefix(BASE).unwrap_or(src);
+    let version = src.strip_prefix(SCRIPT).ok_or(ERROR)?;
+    if !version.is_empty() {
+        let version = version.strip_prefix(b"?v=").ok_or(ERROR)?;
+        if version.is_empty() || !version.iter().all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(c)) {
+            return Err(ERROR);
+        }
     }
+    absolute(src, out).map_err(|_| ERROR)
+}
 
-    let params_start = find_subslice(body, b"ReadParams=").ok_or("parse_error")?;
+fn reader_chapter_seed(body: &[u8]) -> R<u64> {
+    const ERROR: &str = "reader_order_unavailable";
+    let params_start = find_subslice(body, b"ReadParams=").ok_or(ERROR)? + b"ReadParams=".len();
     let params = &body[params_start..];
-    let params = &params[..find_subslice(params, b"</script>").unwrap_or(params.len())];
+    let params = &params[..find_subslice(params, b"</script>").ok_or(ERROR)?];
     let key = b"chapterid:'";
-    let seed_start = find_subslice(params, key).ok_or("parse_error")? + key.len();
-    let seed = params[seed_start..].split(|byte| *byte == b'\'').next().unwrap_or_default();
-    let chapter_id = positive(seed).map_err(|_| "parse_error")? as u64;
+    let start = find_subslice(params, key).ok_or(ERROR)? + key.len();
+    let chapter_id = params[start..].split(|byte| *byte == b'\'').next().ok_or(ERROR)?;
+    positive(chapter_id).map(|value| value as u64).map_err(|_| ERROR)
+}
 
-    // The website leaves the first five images alone and shuffles the rest by
-    // chapter ID. Invert those swaps before assigning the page IDs and indices.
-    // Use the seed from the site's chapterlog.js (ab-4f0c72ac850f7efe436249ae).
-    // The older Keiyoushi parameters place the same pictures at different indices.
-    let mut swaps = [0u16; 8192];
-    let mut state = chapter_id * 689 + 149;
-    for i in (1..tail.len()).rev() {
-        state = (state * 9302 + 49397) % 233280;
-        swaps[i] = (state * (i as u64 + 1) / 233280) as u16;
+fn restore_reader_order(images: &mut [i32], d: &Node, chapter_id: u64, reader_path: &[u8]) -> R<()> {
+    const ERROR: &str = "reader_order_unavailable";
+    let mut url_buf = [0; 1024];
+    let url = reader_script_url(d, &mut url_buf)?;
+    let mut referer = [0; 2048];
+    let referer = absolute(reader_path, &mut referer)?;
+    let headers = [
+        Header { name: b"User-Agent", value: UA },
+        Header { name: b"Referer", value: referer },
+        Header { name: b"Accept", value: b"*/*" },
+        // The mobile page's script inherits the same site's public language
+        // and night-mode preference used by its chapter document requests.
+        Header { name: b"Accept-Language", value: b"zh" },
+        Header { name: b"Cookie", value: b"night=1" },
+        Header { name: b"Sec-Fetch-Site", value: b"same-origin" },
+        Header { name: b"Sec-Fetch-Mode", value: b"no-cors" },
+        Header { name: b"Sec-Fetch-Dest", value: b"script" },
+    ];
+    let mut spec = RequestSpec::get(url);
+    spec.headers = &headers;
+    spec.final_url = true;
+    let request = spec.encode(http_req_buf())?;
+    let response = match send_http(request.as_json()) {
+        Ok(response) => response,
+        Err("forbidden") => {
+            let version = url.splitn(2, |b| *b == b'?').nth(1)
+                .and_then(|query| query.strip_prefix(b"v="))
+                .and_then(reader_rule::known_version)
+                .ok_or(ERROR)?;
+            return version.restore(images, chapter_id);
+        }
+        Err(error) => return Err(error),
+    };
+    let mut effective_url = [0; 1024];
+    if response.final_url(&mut effective_url)?.is_some_and(|value| value != url) {
+        return Err(ERROR);
     }
-    for (i, &j) in swaps[..tail.len()].iter().enumerate().skip(1) {
-        tail.swap(i, usize::from(j));
-    }
-    Ok(())
+    // The chapter HTML has already been parsed. Only the rule file, bounded
+    // to a small response, is needed for the rest of get_pages.
+    let script = &mut body_buf()[..64 * 1024];
+    let size = response.decode_body_into(script).map_err(|_| ERROR)?;
+    reader_rule::parse(&script[..size])?.restore(images, chapter_id)
 }
 
 fn pages(r: &[u8]) -> R<usize> {
@@ -1177,7 +1218,10 @@ fn pages(r: &[u8]) -> R<usize> {
         }
         return Err("parse_error");
     }
-    restore_reader_order(&mut images.ids[..images.n], body)?;
+    if images.n > 1 {
+        let seed = reader_chapter_seed(body)?;
+        restore_reader_order(&mut images.ids[..images.n], &d, seed, reader_path)?;
+    }
     let out = payload_buf();
     let mut n = 0;
     w(out, &mut n, b"{\"pages\":[")?;

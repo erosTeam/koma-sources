@@ -155,7 +155,15 @@ fn direct_path(raw: &str) -> Result<String> {
         .0;
     work(reference)
 }
-fn listings() -> Value {
+fn scoped(req: &[u8]) -> bool {
+    koma_source_sdk::source_protocol::feature(req, b"source_listing_filter_scope_v1")
+        && koma_source_sdk::source_protocol::feature(req, b"source_filter_scope_header_v1")
+}
+
+fn listings(req: &[u8]) -> Value {
+    if scoped(req) {
+        return port::listing_list(true, true, true);
+    }
     let mut output = port::listing_list(true, true, false);
     if let Some(listings) = output["listings"].as_array_mut() {
         for (kind, choices) in [
@@ -249,13 +257,79 @@ fn listing(req: &[u8], args: &Value, search: bool) -> Result<Value> {
         if let Some(cover) = row["BigPic"].as_str().filter(|cover| !cover.is_empty()) {
             item["cover"] = json!({"kind":"url","url":port::absolute(BASE,cover)?.as_str()});
         }
-        item["authors"] = row["Author"].clone();
+        let authors: Vec<&str> = row["Author"]
+            .as_array()
+            .map(|values| {
+                values
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty())
+                    .collect()
+            })
+            .unwrap_or_default();
+        item["authors"] = json!(authors);
         item["tags"] = row["TagList"].clone();
         item["status"] = json!(match row["Status"].as_str() {
             Some("连载中") => "ongoing",
             Some("已完结") => "completed",
             _ => "unknown",
         });
+        // listInfo replaces the host's fallback; emit it only when data exists.
+        if koma_source_sdk::source_protocol::feature(req, koma_source_sdk::list_info::HOST_FEATURE)
+        {
+            let mut info = Vec::new();
+            let chapter = row["LastPartShowName"].as_str().unwrap_or("").trim();
+            let chapter = if chapter.is_empty() {
+                row["LastUpdateInfo"].as_str().unwrap_or("").trim()
+            } else {
+                chapter
+            };
+            if !chapter.is_empty() && chapter.len() <= 508 {
+                info.push(json!({"type":"text","text":format!("▤ {chapter}")}));
+            }
+            let date = row["LastPartTime"].as_str().unwrap_or("").trim();
+            let status = match row["Status"].as_str() {
+                Some("连载中") => "连载中",
+                Some("已完结") => "已完结",
+                _ => "",
+            };
+            let summary = if !date.is_empty() && date.len() <= 480 {
+                if status.is_empty() {
+                    format!("◷ {date}")
+                } else {
+                    format!("◷ {date} · {status}")
+                }
+            } else {
+                status.to_string()
+            };
+            if !summary.is_empty() {
+                info.push(json!({"type":"text","text":summary}));
+            }
+            let tags: Vec<&str> = row["TagList"]
+                .as_array()
+                .map(|values| {
+                    values
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::trim)
+                        .filter(|tag| !tag.is_empty() && tag.len() <= 96)
+                        .take(8)
+                        .collect()
+                })
+                .unwrap_or_default();
+            if !tags.is_empty() {
+                info.push(json!({"type":"tags","items":tags}));
+            } else {
+                let author = authors.join(" / ");
+                if !author.is_empty() && author.len() <= 512 {
+                    info.push(json!({"type":"text","text":author}));
+                }
+            }
+            if !info.is_empty() {
+                item["listInfo"] = json!(info);
+            }
+        }
         items.push(item);
     }
     Ok(port::items(
@@ -375,8 +449,14 @@ fn dispatch(op: &str, req: &[u8]) -> Result<Value> {
     let input = port::input(req)?;
     let args = &input["args"];
     match op {
-        "get_listings" => Ok(listings()),
-        "get_filters" => Ok(json!({"filters":[],"useSearchForFilters":false})),
+        "get_listings" => Ok(listings(req)),
+        "get_filters" => Ok(json!({"filters": if scoped(req) { vec![
+            port::select("sort", "排序", "browse", SORT),
+            port::select("status", "状态", "browse", STATUS),
+            port::select("genre", "题材", "browse", GENRE),
+            port::select("reader", "读者", "browse", READER),
+            port::select("area", "地区", "browse", AREA),
+        ] } else { Vec::new() }, "useSearchForFilters":false})),
         "get_manga_list" => listing(req, args, false),
         "search" => listing(req, args, true),
         "get_manga" => Ok(

@@ -1,0 +1,8 @@
+{
+  "sourceId": "com.creativecomic.koma",
+  "releases": {
+    "0.1.6": [
+      "新增題材篩選、閱讀排行及列表資訊。"
+    ]
+  }
+}

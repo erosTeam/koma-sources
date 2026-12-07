@@ -1,0 +1,8 @@
+{
+  "sourceId": "com.rumanhua.koma",
+  "releases": {
+    "0.1.8": [
+      "增加原站榜单与分类，并在列表显示最新章节。"
+    ]
+  }
+}

@@ -10,7 +10,7 @@ CCC 追漫台從台灣的數位典藏和《CCC 創作集》起步，把在地歷
 
 | 上游行为 | Koma 入口与实现 |
 | --- | --- |
-| 热门、最新和站内关键词搜索 | `get_listings` → `get_manga_list`；`search` 传原词和 `category=all`。`list` 读取 `args.page.cursor`、保留 24/12 条页长、`class=2` 及点赞/更新时间排序，用 `total` 判末页。没有上游独立首页、设置或筛选。 |
+| 热门、最新和站内关键词搜索 | `get_listings` → `get_manga_list`；`search` 传原词和 `category=all`。`list` 读取 `args.page.cursor`、保留 24/12 条页长、`class=2` 及点赞/更新时间排序，用 `total` 判末页。上游没有独立首页或筛选；0.1.6 在宿主协商后以官方 `/book/type` 的题材和 `/book` 排序参数扩展浏览，`get_filters` 声明选项，`list` 消费并保留原有搜索路径。旧宿主保留原栏目与空筛选。列表字段直接取同次响应，不增加请求。 |
 | 作品标题、封面、作者、简介、类型与标签、完成状态 | `get_manga` → `details` 调 `/book/{id}/info`；详情来源链接进入官网 `/zh/book/{id}/content`。 |
 | 目录反转、显示卷名及章节名、日期、可读标志 | `get_chapters` → `catalog`，按上游倒转返回 `ChapterResponse::ordered`；锁定以四个原站字段判定并传入 `Chapter.locked`。标题沿用 Mihon 的锁形前缀，保证目录当前即可识别受限章节。 |
 | 匿名免费阅读 | `get_pages` → `pages` 先从该作品目录校验章节归属及匿名可读，保留 `proportion` 页序。`get_image_request` → `image` 从官网签发只用于该图的参数，并由随包 `koma_ccc_page_processor` 还原站点下发的正文。签发参数只在字节阶段请求中，页表及图片 URL 均无密钥。宿主缺少 `source_required_image_decode_wasm_v1` 时返回不兼容；封面仍是普通 URL。 |

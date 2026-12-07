@@ -47,6 +47,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
 const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {
     listings: true,
     manga_list: true,
+    filters: true,
     image_request: true,
     ..SourceCapabilities::CORE
 };
@@ -172,6 +173,32 @@ fn id_arg(args: &Value, name: &str) -> Result<u64> {
         .ok_or("invalid_request")
 }
 
+const TYPES: &[(&str, &str)] = &[
+    ("all", "全部"),
+    ("2", "劇情"),
+    ("6", "愛情"),
+    ("5", "青春成長"),
+    ("3", "幽默搞笑"),
+    ("10", "歷史古裝"),
+    ("7", "奇幻架空"),
+    ("4", "溫馨療癒"),
+    ("9", "冒險動作"),
+    ("8", "恐怖驚悚"),
+    ("12", "新感覺推薦"),
+    ("11", "推理懸疑"),
+    ("13", "活動"),
+];
+const SORTS: &[(&str, &str)] = &[
+    ("", "跟隨欄目"),
+    ("like_count", "按讚數"),
+    ("updated_at", "更新時間"),
+    ("read_count", "閱讀數"),
+];
+fn scoped(request: &[u8]) -> bool {
+    source_protocol::feature(request, b"source_listing_filter_scope_v1")
+        && source_protocol::feature(request, b"source_filter_scope_header_v1")
+}
+
 fn card(row: &Value, id: u64) -> Result<Value> {
     let title = row["name"].as_str().ok_or("parse_error")?;
     let mut manga = json!({"id":id.to_string(),"title":title,"language":"zh-Hant",
@@ -179,10 +206,47 @@ fn card(row: &Value, id: u64) -> Result<Value> {
     if let Some(cover) = row["image1"].as_str().filter(|cover| !cover.is_empty()) {
         manga["cover"] = json!({"kind":"url","url":port::absolute(WEB, cover)?.as_str()});
     }
+    let mut authors = Vec::new();
+    if let Some(rows) = row["author"].as_array() {
+        for author in rows {
+            let name = author["name"]
+                .as_str()
+                .filter(|s| !s.trim().is_empty())
+                .or_else(|| author["nickname"].as_str())
+                .unwrap_or("")
+                .trim();
+            if !name.is_empty() && !authors.contains(&name) {
+                authors.push(name);
+            }
+        }
+    }
+    if !authors.is_empty() {
+        manga["authors"] = json!(authors);
+    }
+    if let Some(tag) = row["type"]["name"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        manga["tags"] = json!([tag]);
+    }
+    if let Some(desc) = row["brief"]
+        .as_str()
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| row["description"].as_str().filter(|s| !s.trim().is_empty()))
+    {
+        manga["description"] = json!(desc);
+    }
     Ok(manga)
 }
 
-fn list(args: &Value, page: usize, search: bool, member: Option<&MemberSession>) -> Result<Value> {
+fn list(
+    args: &Value,
+    page: usize,
+    search: bool,
+    member: Option<&MemberSession>,
+    request: &[u8],
+) -> Result<Value> {
     let page_size = if search { 12 } else { 24 };
     let sort = if search {
         "updated_at"
@@ -190,8 +254,20 @@ fn list(args: &Value, page: usize, search: bool, member: Option<&MemberSession>)
         match args["listingId"].as_str() {
             Some("popular") => "like_count",
             Some("latest") => "updated_at",
+            Some("read") if scoped(request) => "read_count",
             _ => return Err("invalid_request"),
         }
+    };
+    let (kind, sort) = if !search && scoped(request) {
+        let kind = if args["filters"]["type"].as_str() == Some("") {
+            ""
+        } else {
+            port::filter(args, "type", TYPES)?
+        };
+        let selected = port::filter(args, "sort", SORTS)?;
+        (kind, if selected.is_empty() { sort } else { selected })
+    } else {
+        ("", sort)
     };
     let mut url = port::absolute(API, "/book")?;
     {
@@ -205,6 +281,9 @@ fn list(args: &Value, page: usize, search: bool, member: Option<&MemberSession>)
                 .append_pair("category", "all");
         }
         query.append_pair("sort_by", sort).append_pair("class", "2");
+        if !kind.is_empty() && kind != "all" {
+            query.append_pair("type", kind);
+        }
     }
     let data = api(url.as_str(), member)?;
     let total = data["total"].as_u64().ok_or("parse_error")?;
@@ -212,7 +291,69 @@ fn list(args: &Value, page: usize, search: bool, member: Option<&MemberSession>)
         .as_array()
         .ok_or("parse_error")?
         .iter()
-        .map(|row| card(row, row["id"].as_u64().ok_or("parse_error")?))
+        .map(|row| {
+            let mut manga = card(row, row["id"].as_u64().ok_or("parse_error")?)?;
+            if source_protocol::feature(request, koma_source_sdk::list_info::HOST_FEATURE) {
+                let mut info = Vec::new();
+                if let Some(authors) = manga["authors"].as_array() {
+                    let text = authors
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .collect::<Vec<_>>()
+                        .join("、");
+                    if !text.is_empty() && text.len() <= 512 {
+                        info.push(json!({"type":"text","text":text}));
+                    }
+                }
+                // Keep the author fallback when listInfo replaces host summaries.
+                let date = row["updated_at"]
+                    .as_str()
+                    .and_then(|s| s.get(..10))
+                    .filter(|d| {
+                        let b = d.as_bytes();
+                        b.len() == 10
+                            && b[4] == b'-'
+                            && b[7] == b'-'
+                            && b.iter()
+                                .enumerate()
+                                .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
+                            && {
+                                let year = d[0..4].parse::<u16>().unwrap_or(0);
+                                let month = d[5..7].parse::<u8>().unwrap_or(0);
+                                let day = d[8..10].parse::<u8>().unwrap_or(0);
+                                let days = match month {
+                                    1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+                                    4 | 6 | 9 | 11 => 30,
+                                    2 if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) => {
+                                        29
+                                    }
+                                    2 => 28,
+                                    _ => 0,
+                                };
+                                year > 0 && day > 0 && day <= days
+                            }
+                    });
+                let likes = row["like_count"].as_u64();
+                let summary = match (likes, date) {
+                    (Some(n), Some(d)) => format!("♥ {n} · ◷ {d}"),
+                    (Some(n), None) => format!("♥ {n}"),
+                    (None, Some(d)) => format!("◷ {d}"),
+                    _ => String::new(),
+                };
+                if !summary.is_empty() {
+                    info.push(json!({"type":"text","text":summary}));
+                }
+                if let Some(tag) = manga["tags"][0].as_str().filter(|s| {
+                    s.len() <= 96 && !info.iter().any(|entry| entry["text"].as_str() == Some(*s))
+                }) {
+                    info.push(json!({"type":"tags","items":[tag]}));
+                }
+                if !info.is_empty() {
+                    manga["listInfo"] = json!(info);
+                }
+            }
+            Ok(manga)
+        })
         .collect::<Result<Vec<_>>>()?;
     let next = (total > (page as u64).saturating_mul(page_size)).then(|| page + 1);
     Ok(port::items(items, next))
@@ -400,14 +541,24 @@ fn run(op: &str, request: &[u8]) -> u32 {
                 request_page_number(request),
                 true,
                 member_session(request, false)?.as_ref(),
+                request,
             ),
             "get_manga_list" => list(
                 args,
                 request_page_number(request),
                 false,
                 member_session(request, false)?.as_ref(),
+                request,
             ),
-            "get_listings" => Ok(port::listing_list(true, true, false)),
+            "get_listings" => if scoped(request) { Ok(json!({"listings":[
+                {"id":"popular","name":"熱門按讚","supportsPaging":true,"supportsFilters":true},
+                {"id":"latest","name":"最新更新","supportsPaging":true,"supportsFilters":true},
+                {"id":"read","name":"閱讀排行","supportsPaging":true,"supportsFilters":true}]})) } else { Ok(port::listing_list(true, true, false)) },
+            "get_filters" => if scoped(request) {
+                let mut kind = port::select("type", "題材", "browse", TYPES);
+                kind["default"] = json!("all");
+                Ok(json!({"filters":[kind, port::select("sort", "排序", "browse", SORTS)],"useSearchForFilters":false}))
+            } else { Ok(json!({"filters":[],"useSearchForFilters":false})) },
             "get_manga" => details(args, member_session(request, false)?.as_ref()),
             "get_pages" => pages(args, request),
             "get_image_request" => image(&input, request),

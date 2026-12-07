@@ -1,6 +1,6 @@
 {
-  "version": "0.1.15",
-  "supportsFilters": false,
+  "version": "0.1.16",
+  "supportsFilters": true,
   "localizedDescriptions": {
     "zh-Hans": "G站漫画收录国产网络漫画及日本、韩国漫画的中文译本，题材涵盖校园喜剧、恋爱、玄幻与热血动作。",
     "zh-Hant": "G站漫畫收錄國產網路漫畫及日本、韓國漫畫的中文譯本，題材涵蓋校園喜劇、戀愛、玄幻與熱血動作。",

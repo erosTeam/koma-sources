@@ -17,7 +17,7 @@ fn selected_base(r: &[u8]) -> &'static [u8] {
 const SOURCE_INFO: SourceInfo = SourceInfo {
     id: "org.goda.koma",
     name: "GoDa漫画",
-    version: "0.1.14",
+    version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
     author: "Koma",
@@ -693,7 +693,7 @@ fn cover_url<'a>(s: &[u8], o: &'a mut [u8]) -> Result<&'a [u8], &'static str> {
 }
 fn category_filters_supported(request: &[u8]) -> bool {
     use koma_source_sdk::source_protocol::feature;
-    feature(request, b"source_filter_fetching_v1")
+    feature(request, b"source_filter_scope_header_v1")
         && feature(request, b"source_listing_filter_scope_v1")
 }
 
@@ -701,22 +701,29 @@ fn is_category_route(route: &[u8]) -> bool {
     if route == b"/manga" {
         return true;
     }
-    route.strip_prefix(b"/manga-genre/")
+    route
+        .strip_prefix(b"/manga-genre/")
         .or_else(|| route.strip_prefix(b"/manga-tag/"))
-        .is_some_and(|slug| !slug.is_empty() && slug.len() <= 96
-            && slug.iter().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')))
+        .is_some_and(|slug| {
+            !slug.is_empty()
+                && slug.len() <= 96
+                && slug
+                    .iter()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        })
 }
 
 fn append_browse_route(
     request: &[u8],
     route: &mut [u8],
     size: &mut usize,
+    default: &'static [u8],
 ) -> Result<(), &'static str> {
     let category = category_filters_supported(request)
         .then(|| json_object_member(args(request), b"filters"))
         .flatten()
         .and_then(|filters| string(filters, b"category"))
-        .unwrap_or(b"popular");
+        .unwrap_or(default);
     let path: &[u8] = if category == b"popular" {
         b"/hots"
     } else if is_category_route(category) {
@@ -745,7 +752,10 @@ fn list(r: &[u8], search: bool) -> Result<usize, &'static str> {
         bytes(&mut route, &mut n, b"?page=")?
     } else {
         match string(args(r), b"listingId").unwrap_or(b"popular") {
-            b"popular" => append_browse_route(r, &mut route, &mut n)?,
+            b"popular" => append_browse_route(r, &mut route, &mut n, b"popular")?,
+            b"category" if category_filters_supported(r) => {
+                append_browse_route(r, &mut route, &mut n, b"/manga")?
+            }
             b"latest" => bytes(&mut route, &mut n, b"/newss/page/")?,
             _ => return Err("unknown listing"),
         }
@@ -1215,8 +1225,12 @@ fn run_get_chapters(r: &[u8]) -> u32 {
 fn run_get_pages(r: &[u8]) -> u32 {
     execute("get_pages", pages(r))
 }
-fn run_get_listings(_: &[u8]) -> u32 {
-    let listings = br#"{"listings":[{"id":"popular","name":"Popular","supportsFilters":false},{"id":"latest","name":"Latest","supportsFilters":false}]}"#;
+fn run_get_listings(r: &[u8]) -> u32 {
+    let listings: &[u8] = if category_filters_supported(r) {
+        r#"{"listings":[{"id":"popular","name":"热门","supportsPaging":true,"supportsFilters":false},{"id":"latest","name":"最近更新","supportsPaging":true,"supportsFilters":false},{"id":"category","name":"漫画分类","supportsPaging":true,"supportsFilters":true}]}"#.as_bytes()
+    } else {
+        br#"{"listings":[{"id":"popular","name":"Popular","supportsFilters":false},{"id":"latest","name":"Latest","supportsFilters":false}]}"#
+    };
     payload_buf()[..listings.len()].copy_from_slice(listings);
     write_success_payload("get_listings", listings.len())
 }
@@ -1224,9 +1238,13 @@ fn run_get_home(_: &[u8]) -> u32 {
     write_error("get_home", "not_implemented", "not supported")
 }
 
-fn run_get_filters(_: &[u8]) -> u32 {
+fn run_get_filters(r: &[u8]) -> u32 {
     // These site filters only apply to category feeds.
-    let schema = br#"{"useSearchForFilters":false,"filters":[]}"#;
+    let schema: &[u8] = if category_filters_supported(r) {
+        r#"{"useSearchForFilters":false,"filters":[{"id":"category","name":"分类","type":"select","scope":"browse","default":"/manga","options":[{"value":"/manga","label":"全部"},{"value":"/manga-genre/cn","label":"国漫"},{"value":"/manga-genre/jp","label":"日漫"},{"value":"/manga-genre/kr","label":"韩漫"},{"value":"/manga-genre/ou-mei","label":"欧美"},{"value":"/manga-genre/qita","label":"其他"},{"value":"/manga-genre/hots","label":"热门"},{"value":"/manga-tag/rexue","label":"热血"},{"value":"/manga-tag/xuanhuan","label":"玄幻"},{"value":"/manga-tag/chuanyue","label":"穿越"},{"value":"/manga-tag/zhongsheng","label":"重生"},{"value":"/manga-tag/xitong","label":"系统"},{"value":"/manga-tag/doushi","label":"都市"},{"value":"/manga-tag/lianai","label":"恋爱"},{"value":"/manga-tag/chunai","label":"纯爱"},{"value":"/manga-tag/gufeng","label":"古风"},{"value":"/manga-tag/qihuan","label":"奇幻"},{"value":"/manga-tag/mohuan","label":"魔幻"},{"value":"/manga-tag/maoxian","label":"冒险"},{"value":"/manga-tag/fuchou","label":"复仇"},{"value":"/manga-tag/nixi","label":"逆袭"},{"value":"/manga-tag/danvzhu","label":"大女主"},{"value":"/manga-tag/nvshen","label":"女神"},{"value":"/manga-tag/yineng","label":"异能"},{"value":"/manga-tag/xiuxian","label":"修仙"},{"value":"/manga-tag/zhandou","label":"战斗"},{"value":"/manga-tag/juqing","label":"剧情"},{"value":"/manga-tag/xuanyi","label":"悬疑"},{"value":"/manga-tag/tuili","label":"推理"},{"value":"/manga-tag/lingyi","label":"灵异"},{"value":"/manga-tag/mori","label":"末日"},{"value":"/manga-tag/kehuan","label":"科幻"},{"value":"/manga-tag/qingchun","label":"青春"},{"value":"/manga-tag/zhiyu","label":"治愈"},{"value":"/manga-tag/zhaixiang","label":"宅向"},{"value":"/manga-tag/lieqi","label":"猎奇"},{"value":"/manga-tag/yixing","label":"异形"}]}]}"#.as_bytes()
+    } else {
+        br#"{"useSearchForFilters":false,"filters":[]}"#
+    };
     payload_buf()[..schema.len()].copy_from_slice(schema);
     write_success_payload("get_filters", schema.len())
 }

@@ -621,3 +621,5 @@ fn chapter_failure(code: &str) -> u32 {
 }
 koma_source_sdk::koma_source_exports!("creativecomic", typed_chapters, chapter_failure);
 koma_source_sdk::koma_source_authentication_exports!("creativecomic");
+mod comments;
+koma_source_sdk::koma_source_comments_export!(comments::run);

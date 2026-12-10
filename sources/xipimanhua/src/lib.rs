@@ -10,8 +10,10 @@ use alloc::{
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use koma_source_sdk::{
     chapters::{Chapter, ChapterOrder, ChapterResponse, ChapterResult},
+    host,
     json_utils::request_page_number,
     source::{SourceCapabilities, SourceInfo},
+    source_protocol::feature,
 };
 use serde_json::{json, Value};
 use url::Url;
@@ -105,6 +107,18 @@ fn parts(hid: &str) -> Result<(String, String, &str)> {
         suffix,
     ))
 }
+// Older hosts continue to use the original endpoint when a clock is unavailable.
+fn freshness_key(request: &[u8]) -> Option<String> {
+    if !feature(request, b"source_private_session_v1") {
+        return None;
+    }
+    let clock = br#"{"type":"private_session","version":1,"op":"clock"}"#;
+    let out = http_out();
+    let size = host::http_request(clock, out).ok()?;
+    let response: Value = serde_json::from_slice(out.get(..size)?).ok()?;
+    response["nowMs"].as_str()?.parse::<u64>().ok().map(|ms| ms.to_string())
+}
+
 fn api(path: &str, query: &[(&str, &str)]) -> Result<Value> {
     let mut url = port::absolute(API, path)?;
     url.query_pairs_mut().extend_pairs(query.iter().copied());
@@ -143,9 +157,30 @@ fn manga(id: &str, row: &Value, details: bool) -> Result<Value> {
                 .filter_map(|name| name["name"].as_str().map(str::trim))
         };
         item["authors"] = json!(named("authors").collect::<Vec<_>>());
+        let mut tags = BTreeSet::new();
         item["tags"] = json!(named("categories")
             .chain(named("genres"))
+            .chain(named("tags"))
+            .filter(|name| !name.is_empty() && tags.insert(*name))
             .collect::<Vec<_>>());
+        let mut aliases = BTreeSet::new();
+        let alternate_titles: Vec<_> = row["alt_titles"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::trim)
+            .filter(|alias| !alias.is_empty() && *alias != title.trim() && aliases.insert(*alias))
+            .collect();
+        if !alternate_titles.is_empty() {
+            let description = row["description"].as_str().unwrap_or("").trim_end();
+            let aliases = alternate_titles.join(" · ");
+            item["description"] = json!(if description.is_empty() {
+                format!("別名：{aliases}")
+            } else {
+                format!("{description}\n\n別名：{aliases}")
+            });
+        }
         item["status"] = json!(match row["status"].as_str() {
             Some("ongoing") => "ongoing",
             Some("completed") => "completed",
@@ -252,6 +287,10 @@ fn list(input: &Value, request: &[u8], search: bool) -> Result<Value> {
                 query.push((key, selected));
             }
         }
+        let freshness = if sort == "popular" { None } else { freshness_key(request) };
+        if let Some(value) = freshness.as_deref() {
+            query.push(("_", value));
+        }
         api("v1/mangas", &query)?
     };
     let include_summary = koma_source_sdk::source_protocol::feature(
@@ -331,16 +370,19 @@ fn run_get_chapters(request: &[u8]) -> ChapterResult<'static, &'static str> {
     let mut rows = Vec::new();
     let mut seen = BTreeSet::new();
     let mut page = 1usize;
+    let freshness = freshness_key(request);
     loop {
-        let data = api(
-            "v1/manga/chapters",
-            &[
-                ("mid", id),
-                ("page", &page.to_string()),
-                ("per_page", "50"),
-                ("order", "desc"),
-            ],
-        )?;
+        let page_param = page.to_string();
+        let mut query = vec![
+            ("mid", id),
+            ("page", page_param.as_str()),
+            ("per_page", "50"),
+            ("order", "desc"),
+        ];
+        if let Some(value) = freshness.as_deref() {
+            query.push(("_", value));
+        }
+        let data = api("v1/manga/chapters", &query)?;
         let items = data["items"].as_array().ok_or("parse_error")?;
         for row in items {
             let hid = row["hid"].as_str().ok_or("parse_error")?;

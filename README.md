@@ -7,7 +7,7 @@
 持续更新订阅地址：
 
 ~~~text
-https://github.com/honjow/koma-sources/releases/latest/download/index.json
+https://github.com/erosTeam/koma-sources/releases/latest/download/index.json
 ~~~
 
 ## 在 Koma 中使用
@@ -15,13 +15,13 @@ https://github.com/honjow/koma-sources/releases/latest/download/index.json
 1. **添加订阅**：打开 Koma 的“浏览”，点右上角“书源管理”，再点右上角四点菜单中的“订阅地址”。在订阅地址页点右上角添加，粘贴上面的地址并保存。可以添加多个订阅；名称可自行填写，留空时使用订阅提供的名称。
 2. **安装或更新**：返回书源管理，选择需要的书源安装。下拉书源管理页面可检查更新；有更新的书源会集中显示在顶部，可分别更新。Koma 也会在后台检查，发现更新时在“浏览”显示角标。
 3. **管理订阅**：在“订阅地址”页可编辑、复制或移除已添加的地址；订阅提供项目主页时，也可从对应菜单打开。
-4. **本地导入**：也可以在 [最新发行版](https://github.com/honjow/koma-sources/releases/latest) 下载单个 .koma 文件，在 Koma 的书源管理右上角四点菜单中选择“本地导入”，通过文件选择器导入。
+4. **本地导入**：也可以在 [最新发行版](https://github.com/erosTeam/koma-sources/releases/latest) 下载单个 .koma 文件，在 Koma 的书源管理右上角四点菜单中选择“本地导入”，通过文件选择器导入。
 
-书源更新会通过 GitHub Actions 增量发布至[最新发行版](https://github.com/honjow/koma-sources/releases/latest)。订阅请使用上面的固定地址，让 App 读取最新完成的发行。
+书源更新会通过 GitHub Actions 增量发布至[最新发行版](https://github.com/erosTeam/koma-sources/releases/latest)。订阅请使用上面的固定地址，让 App 读取最新完成的发行。
 
-[index.json](https://github.com/honjow/koma-sources/releases/latest/download/index.json) 是 Koma 可安装源列表；[catalogue.json](https://github.com/honjow/koma-sources/releases/latest/download/catalogue.json) 是完整生产源目录。包和图标与索引位于同一发行目录，条目中的 pkg、icon 使用相对路径。
+[index.json](https://github.com/erosTeam/koma-sources/releases/latest/download/index.json) 是 Koma 可安装源列表；[catalogue.json](https://github.com/erosTeam/koma-sources/releases/latest/download/catalogue.json) 是完整生产源目录。包和图标与索引位于同一发行目录，条目中的 pkg、icon 使用相对路径。
 
-含许可证和署名的 `*-delivery.zip` 单独发布到[书源归档](https://github.com/honjow/koma-sources/releases/tag/source-delivery-archives)。在 Koma 中安装请下载订阅发行版里的 `.koma`。
+含许可证和署名的 `*-delivery.zip` 单独发布到[书源归档](https://github.com/erosTeam/koma-sources/releases/tag/source-delivery-archives)。在 Koma 中安装请下载订阅发行版里的 `.koma`。
 
 同目录可选的 `repo.json` 使用 `{"meta":{"name":"订阅名","website":"https://项目页"}}` 提供订阅信息；两个字段均可省略，website 为 HTTP(S) 地址。它独立于数组格式的安装索引，旧客户端无需读取即可继续安装和更新。
 
@@ -30,7 +30,7 @@ https://github.com/honjow/koma-sources/releases/latest/download/index.json
 书源和图片插件使用独立的订阅地址；在同一个“订阅地址”入口添加后，Koma 会自动识别并分组。图片插件目录地址：
 
 ~~~text
-https://github.com/honjow/koma-sources/releases/download/image-plugins-v1/index.json
+https://github.com/erosTeam/koma-sources/releases/download/image-plugins-v1/index.json
 ~~~
 
 添加订阅后，在图片插件管理中选择并安装插件；添加目录本身不会安装插件。插件可以配置和卸载，新处理算法通过外部 WASM 插件提供。“去除包子漫画横幅”插件可去除同款顶部及底部横幅。
@@ -41,7 +41,7 @@ https://github.com/honjow/koma-sources/releases/download/image-plugins-v1/index.
 
 ### 订阅加载失败
 
-先确认地址与上方完全一致，并检查设备能否访问 GitHub。地址尚未保存时，可在添加或编辑对话框中重试；已保存的订阅可返回书源管理页下拉检查。也可从[发行记录](https://github.com/honjow/koma-sources/releases)打开对应版本确认资产是否存在。
+先确认地址与上方完全一致，并检查设备能否访问 GitHub。地址尚未保存时，可在添加或编辑对话框中重试；已保存的订阅可返回书源管理页下拉检查。也可从[发行记录](https://github.com/erosTeam/koma-sources/releases)打开对应版本确认资产是否存在。
 
 ### 检查更新没有反应
 
@@ -49,11 +49,11 @@ https://github.com/honjow/koma-sources/releases/download/image-plugins-v1/index.
 
 ### 书源能安装，但打不开或没有内容
 
-请在[源库 Issues](https://github.com/honjow/koma-sources/issues)反馈源名、操作步骤和页面提示。
+请在[源库 Issues](https://github.com/erosTeam/koma-sources/issues)反馈源名、操作步骤和页面提示。
 
 ### 如何反馈问题
 
-请在[源库 Issues](https://github.com/honjow/koma-sources/issues)提交，并写明：
+请在[源库 Issues](https://github.com/erosTeam/koma-sources/issues)提交，并写明：
 
 - 源名和索引中显示的版本；
 - 可重复的操作步骤；

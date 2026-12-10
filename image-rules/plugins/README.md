@@ -25,4 +25,4 @@ python3 image-rules/generate_plugins.py --output /tmp/koma-image-plugin-candidat
 
 发布工作流 `.github/workflows/image-plugins.yml` 手动启动，使用固定的非 latest `image-plugins-v1` Release；先上传内容寻址的 WASM 和包清单，再更新索引。旧 `image-rules-v1` 目录和资产独立保留。
 
-默认插件订阅：`https://github.com/honjow/koma-sources/releases/download/image-plugins-v1/index.json`。反色开发示例独立订阅：`https://github.com/honjow/koma-sources/releases/download/image-plugins-v1/example-index.json`；其 `amount` 为 0–100，默认 100，0 保留原图，100 完全反色，中间值按比例混合，alpha 不变。
+默认插件订阅：`https://github.com/erosTeam/koma-sources/releases/download/image-plugins-v1/index.json`。反色开发示例独立订阅：`https://github.com/erosTeam/koma-sources/releases/download/image-plugins-v1/example-index.json`；其 `amount` 为 0–100，默认 100，0 保留原图，100 完全反色，中间值按比例混合，alpha 不变。

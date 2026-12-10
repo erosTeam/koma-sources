@@ -1,0 +1,8 @@
+{
+  "sourceId": "com.ikmmh.zh.koma",
+  "releases": {
+    "0.1.11": [
+      "适配原站更新后的章节图片请求。"
+    ]
+  }
+}

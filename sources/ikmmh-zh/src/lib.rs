@@ -5,6 +5,7 @@ use koma_source_sdk::{
     host,
     json_utils::*,
     source::{SourceCapabilities, SourceInfo},
+    source_protocol::feature,
 };
 type E = &'static str;
 type R<T> = Result<T, E>;
@@ -464,7 +465,12 @@ fn headers(b: &mut [u8], n: &mut usize) -> R<()> {
     bytes(b, n, b",\"Accept-Language\":\"zh-CN,zh;q=0.9\",\"Accept\":")?;
     q(b, n, ACCEPT)
 }
-fn fetch_body(url: &[u8], form: Option<&[u8]>) -> R<usize> {
+fn fetch_response(
+    url: &[u8],
+    form: Option<&[u8]>,
+    chapter_url: Option<&[u8]>,
+    response_headers: bool,
+) -> R<&'static [u8]> {
     if host::check_cancel() {
         return Err("cancelled");
     };
@@ -480,15 +486,19 @@ fn fetch_body(url: &[u8], form: Option<&[u8]>) -> R<usize> {
     bytes(b, &mut n, b",\"headers\":")?;
     headers(b, &mut n)?;
     if let Some(f) = form {
-        bytes(
-            b,
-            &mut n,
-            b",\"Content-Type\":\"application/x-www-form-urlencoded\"},\"bodyBase64\":",
-        )?;
+        bytes(b, &mut n, b",\"Content-Type\":\"application/x-www-form-urlencoded\"")?;
+        if let Some(url) = chapter_url {
+            bytes(b, &mut n, b",\"Referer\":")?;
+            q(b, &mut n, url)?;
+        }
+        bytes(b, &mut n, b"},\"bodyBase64\":")?;
         q(b, &mut n, f)?
     } else {
         bytes(b, &mut n, b"}")?
     };
+    if response_headers {
+        bytes(b, &mut n, b",\"responseMetadata\":{\"headers\":true}")?;
+    }
     bytes(
         b,
         &mut n,
@@ -517,6 +527,9 @@ fn fetch_body(url: &[u8], form: Option<&[u8]>) -> R<usize> {
     if !(200..300).contains(&status) {
         return Err("HTTP status");
     };
+    Ok(env)
+}
+fn decode_body(env: &[u8]) -> R<usize> {
     let n = koma_source_sdk::decode_json_body_into(env, body_buf()).map_err(|_| "body decode")?;
     if n >= MAX {
         return Err("body capacity");
@@ -524,8 +537,11 @@ fn fetch_body(url: &[u8], form: Option<&[u8]>) -> R<usize> {
     core::str::from_utf8(&body_buf()[..n]).map_err(|_| "body UTF8")?;
     Ok(n)
 }
+fn fetch_body(url: &[u8]) -> R<usize> {
+    decode_body(fetch_response(url, None, None, false)?)
+}
 fn fetch(url: &[u8]) -> R<Owned> {
-    let n = fetch_body(url, None)?;
+    let n = fetch_body(url)?;
     Ok(Owned(
         host::html_parse(&body_buf()[..n]).map_err(|_| "HTML parse")?,
     ))
@@ -737,13 +753,13 @@ fn catalogue(w: &[u8]) -> R<usize> {
         ],
         &mut u,
     )?;
-    let n = fetch_body(url, None)?;
+    let n = fetch_body(url)?;
     valid_json(&body_buf()[..n])?;
     unsafe { DATA[..n].copy_from_slice(&body_buf()[..n]) };
     let s = unsafe { &DATA[..n] };
-    if text(s, b"totalPage")? != b"1" {
+    if member(s, b"totalPage")?.map(num).transpose()?.is_some_and(|total| total != 1) {
         return Err("incomplete catalogue");
-    };
+    }
     let mut it = array(required(s, b"length")?)?;
     let mut count = 0;
     let mut seen = [0usize; 4096];
@@ -825,7 +841,15 @@ fn detail(r: &[u8], chapters: bool) -> R<usize> {
             q(out, &mut z, make(&[b"ikch:zh:", w, b":", c], &mut ib)?)?;
             bytes(out, &mut z, b",\"title\":")?;
             q(out, &mut z, title)?;
-            bytes(out, &mut z, b",\"chapterNumber\":null}")?;
+            let chapter_number = member(v, b"num")?
+                .filter(|raw| matches!(raw.first(), Some(b'0'..=b'9')))
+                .filter(|raw| core::str::from_utf8(raw).ok()
+                    .and_then(|number| number.parse::<f64>().ok())
+                    .is_some_and(f64::is_finite))
+                .unwrap_or(b"null");
+            bytes(out, &mut z, b",\"chapterNumber\":")?;
+            bytes(out, &mut z, chapter_number)?;
+            bytes(out, &mut z, b"}")?;
             i += 1
         }
         bytes(out, &mut z, b"]}")?;
@@ -873,8 +897,26 @@ fn detail(r: &[u8], chapters: bool) -> R<usize> {
         Ok(n)
     }
 }
-fn batch(w: &[u8], c: &[u8], offset: usize) -> R<usize> {
-    let mut form = [0; 256];
+// The chapter document grants the site's own page-list token. Keep it bound to
+// this chapter request and only send it back to the same origin.
+fn chapter_token<'a>(chapter_url: &[u8], out: &'a mut [u8]) -> R<&'a [u8]> {
+    let env = fetch_response(chapter_url, None, None, true)?;
+    let headers = member(env, b"headers")?.ok_or("chapter_token_missing")?;
+    let raw = member(headers, b"x-mk-ctok")?.ok_or("chapter_token_missing")?;
+    let mut values = array(raw)?;
+    let first = values.next()?.ok_or("chapter_token_missing")?;
+    if values.next()?.is_some() {
+        return Err("chapter_token_missing");
+    }
+    let token = uq(first, out)?;
+    if token.is_empty() || token.iter().any(|byte| !byte.is_ascii_graphic()) {
+        return Err("chapter_token_missing");
+    }
+    Ok(token)
+}
+
+fn batch(w: &[u8], c: &[u8], offset: usize, reader: Option<(&[u8], &[u8])>) -> R<usize> {
+    let mut form = [0; 3328];
     let mut n = 0;
     bytes(&mut form, &mut n, b"id=")?;
     bytes(&mut form, &mut n, c)?;
@@ -883,30 +925,62 @@ fn batch(w: &[u8], c: &[u8], offset: usize) -> R<usize> {
     bytes(&mut form, &mut n, b"&offset=")?;
     wn(&mut form, &mut n, offset)?;
     bytes(&mut form, &mut n, b"&limit=10")?;
-    let z = fetch_body(
+    if let Some((_, token)) = reader {
+        bytes(&mut form, &mut n, b"&ctok=")?;
+        const HEX: &[u8] = b"0123456789ABCDEF";
+        for &byte in token {
+            if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+                bytes(&mut form, &mut n, &[byte])?;
+            } else {
+                bytes(&mut form, &mut n, &[b'%', HEX[(byte >> 4) as usize], HEX[(byte & 15) as usize]])?;
+            }
+        }
+    }
+    let z = decode_body(fetch_response(
         b"https://ymcdnyfqdapp.ikmmh.com/api/comic/read/pics",
         Some(&form[..n]),
-    )?;
+        reader.map(|(url, _)| url),
+        false,
+    )?)?;
     valid_json(&body_buf()[..z])?;
     let s = &body_buf()[..z];
-    if num(required(s, b"code")?)? != 1 {
-        return Err("page permission");
-    };
+    if let Some(code) = member(s, b"code")? {
+        if num(code)? != 1 {
+            return Err("page permission");
+        }
+    }
     let d = required(s, b"data")?;
     let total = num(required(d, b"total")?)?;
     if total == 0
         || total > 1000
-        || num(required(d, b"offset")?)? != offset
-        || num(required(d, b"limit")?)? != 10
+        || member(d, b"offset")?.map(num).transpose()?.is_some_and(|value| value != offset)
+        || member(d, b"limit")?.map(num).transpose()?.is_some_and(|value| value != 10)
         || offset >= total
     {
         return Err("page metadata");
     };
     Ok(z)
 }
+fn reader_request<'a>(
+    request: &[u8],
+    work: &[u8],
+    chapter: &[u8],
+    url_buf: &'a mut [u8],
+    token_buf: &'a mut [u8],
+) -> R<Option<(&'a [u8], &'a [u8])>> {
+    if !feature(request, b"source_http_headers_v1") {
+        return Ok(None);
+    }
+    let url = make(&[WEB, b"/chapter/", work, b"/", chapter, b".html"], url_buf)?;
+    Ok(Some((url, chapter_token(url, token_buf)?)))
+}
+
 fn pages(r: &[u8]) -> R<usize> {
     let (w, c) = cid(r)?;
     member_chapter(w, c)?;
+    let mut chapter_buf = [0; 128];
+    let mut token_buf = [0; 1024];
+    let reader = reader_request(r, w, c, &mut chapter_buf, &mut token_buf)?;
     let out = payload_buf();
     let mut n = 0;
     bytes(out, &mut n, b"{\"pages\":[")?;
@@ -914,7 +988,7 @@ fn pages(r: &[u8]) -> R<usize> {
     let mut total = 0;
     let mut seen = [0usize; 1000];
     while offset == 0 || offset < total {
-        let z = batch(w, c, offset)?;
+        let z = batch(w, c, offset, reader)?;
         let s = &body_buf()[..z];
         let d = required(s, b"data")?;
         let t = num(required(d, b"total")?)?;
@@ -929,8 +1003,8 @@ fn pages(r: &[u8]) -> R<usize> {
             if offset >= total || offset >= 1000 {
                 return Err("page count");
             };
-            let pid = num(required(v, b"id")?)?;
-            if pid == 0 || seen[..offset].contains(&pid) {
+            let pid = member(v, b"id")?.map(num).transpose()?.unwrap_or(0);
+            if pid != 0 && seen[..offset].contains(&pid) {
                 return Err("page identity duplicate");
             };
             seen[offset] = pid;
@@ -1001,7 +1075,10 @@ fn image_request(r: &[u8]) -> R<usize> {
         };
         member_chapter(w, c)?;
         let offset = index / 10 * 10;
-        let z = batch(w, c, offset)?;
+        let mut chapter_buf = [0; 128];
+        let mut token_buf = [0; 1024];
+        let reader = reader_request(r, w, c, &mut chapter_buf, &mut token_buf)?;
+        let z = batch(w, c, offset, reader)?;
         let s = &body_buf()[..z];
         let d = required(s, b"data")?;
         let total = num(required(d, b"total")?)?;
@@ -1018,8 +1095,8 @@ fn image_request(r: &[u8]) -> R<usize> {
             if i - offset >= 10 {
                 return Err("batch capacity");
             };
-            let p = num(required(v, b"id")?)?;
-            if p == 0 || seen[..i - offset].contains(&p) {
+            let p = member(v, b"id")?.map(num).transpose()?.unwrap_or(0);
+            if p != 0 && seen[..i - offset].contains(&p) {
                 return Err("batch duplicate");
             };
             seen[i - offset] = p;
@@ -1036,7 +1113,7 @@ fn image_request(r: &[u8]) -> R<usize> {
             urls[i - offset][..u.len()].copy_from_slice(u);
             lengths[i - offset] = u.len();
             if i == index {
-                if p != pid || u != url {
+                if (p != 0 && pid != 0 && p != pid) || u != url {
                     return Err("image ownership");
                 };
                 matched = true
@@ -1065,6 +1142,11 @@ fn execute(op: &str, r: R<usize>) -> u32 {
             "Provider restricts access from the current region",
         ),
         Err("permission_denied") => write_error(op, "permission_denied", "HTTP 403"),
+        Err("chapter_token_missing") => write_error(
+            op,
+            "chapter_token_missing",
+            "未获取到章节令牌，请重试",
+        ),
         Err(e) => write_error(op, "source_contract_error", e),
     }
 }

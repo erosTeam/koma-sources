@@ -370,6 +370,21 @@ fn node_cover_uri(node: HtmlDescriptor, request: &[u8], slug: &[u8], out: &mut [
         .then_some(cursor)
 }
 
+fn append_authors(payload: &mut [u8], cursor: &mut usize, text: Option<&[u8]>) -> bool {
+    let authors = text.and_then(|value| core::str::from_utf8(value).ok()).unwrap_or("");
+    let mut separator = false;
+    // Commas delimit credits on Baozi. Keep slashes inside creator names.
+    for author in authors.split([',', '，', '、']).map(str::trim).filter(|name| !name.is_empty()) {
+        if !(write_bytes(payload, cursor, if separator { b",\"" } else { b"\"" })
+            && append_json_escaped(payload, cursor, author.as_bytes())
+            && write_bytes(payload, cursor, b"\"")) {
+            return false;
+        }
+        separator = true;
+    }
+    true
+}
+
 fn append_card(payload: &mut [u8], cursor: &mut usize, node: HtmlDescriptor,
     request: &[u8], complete: bool, separator: bool) -> Result<bool, ()> {
     let poster = match html_select(node, b".comics-card__poster") {
@@ -399,6 +414,19 @@ fn append_card(payload: &mut [u8], cursor: &mut usize, node: HtmlDescriptor,
     let Some(slug_len) = slug_len else { return Ok(false); };
     let mut cover = [0u8; 4096];
     let cover_len = node_cover_uri(poster.0, request, &slug[..slug_len], &mut cover).ok_or(())?;
+    let include_list_info = koma_source_sdk::source_protocol::feature(request, koma_source_sdk::list_info::HOST_FEATURE);
+    let mut author_buf = [0u8; 513];
+    let credit = if complete || include_list_info {
+        let node = html_select(node, b".comics-card__info > small.tags").ok().map(OwnedDescriptor);
+        node.as_ref().and_then(|node| text_into(node.0, &mut author_buf))
+            .filter(|value| value.len() < 513).map(trim_ascii)
+            .filter(|value| !value.is_empty() && *value != title && !contains_bytes(value, b"{{"))
+    } else { None };
+    // The same slot holds the most recent chapter on homepage cards.
+    let latest_chapter = credit.and_then(|value| {
+        value.strip_prefix("更新至".as_bytes()).or_else(|| value.strip_prefix("更新到".as_bytes()))
+    });
+    let authors = credit.filter(|_| latest_chapter.is_none());
     let ok = (!separator || write_bytes(payload, cursor, b","))
         && write_bytes(payload, cursor, br#"{"id":"manga:"#)
         && append_json_escaped(payload, cursor, &slug[..slug_len])
@@ -407,21 +435,13 @@ fn append_card(payload: &mut [u8], cursor: &mut usize, node: HtmlDescriptor,
         && write_bytes(payload, cursor, br#"","cover":{"kind":"url","url":""#)
         && append_json_escaped(payload, cursor, &cover[..cover_len])
         && write_bytes(payload, cursor, br#""}"#)
-        && (!complete || write_bytes(payload, cursor,
-            br#", "authors":[],"status":"unknown","contentRating":"unknown","description":"","sourceTags":["baozimh"]"#));
+        && (!complete || (write_bytes(payload, cursor, br#", "authors":["#)
+            && append_authors(payload, cursor, authors)
+            && write_bytes(payload, cursor,
+                br#"],"status":"unknown","contentRating":"unknown","description":"","sourceTags":["baozimh"]"#)));
     if !ok { return Err(()); }
-    // Homepage cards put the latest chapter where catalogue cards show the
-    // author. Keep the two meanings separate without fetching work details.
-    if koma_source_sdk::source_protocol::feature(request, koma_source_sdk::list_info::HOST_FEATURE) {
+    if include_list_info {
         use koma_source_sdk::list_info::{self, ListInfo};
-        let mut author_buf = [0u8; 513];
-        let author_node = html_select(node, b".comics-card__info > small.tags").ok().map(OwnedDescriptor);
-        let secondary = author_node.as_ref().and_then(|n| text_into(n.0, &mut author_buf))
-            .filter(|v| v.len() < 513).map(trim_ascii)
-            .filter(|v| !v.is_empty() && *v != title && !contains_bytes(v, b"{{"));
-        let latest_chapter = secondary.and_then(|v| {
-            v.strip_prefix("更新至".as_bytes()).or_else(|| v.strip_prefix("更新到".as_bytes()))
-        });
         let mut chapter_row = [0u8; 512];
         let mut chapter_len = 0;
         if let Some(chapter) = latest_chapter {
@@ -457,8 +477,9 @@ fn append_card(payload: &mut [u8], cursor: &mut usize, node: HtmlDescriptor,
             if let Some(tag) = tags.get(i) {
                 let buffer_start = tag_bufs[i].as_ptr() as usize;
                 if let Some(value) = text_into(tag, &mut tag_bufs[i]).filter(|v| v.len() < 97) {
-                    let value = trim_ascii(value);
-                    if !value.is_empty() && !contains_bytes(value, b"{{") {
+                    let value = core::str::from_utf8(value).unwrap_or("").trim().as_bytes();
+                    if !value.is_empty() && !contains_bytes(value, b"{{")
+                        && value != "其它".as_bytes() && value != "其他".as_bytes() {
                         let start = value.as_ptr() as usize - buffer_start;
                         lengths[i] = value.len();
                         tag_bufs[i].copy_within(start..start + lengths[i], 0);
@@ -480,7 +501,7 @@ fn append_card(payload: &mut [u8], cursor: &mut usize, node: HtmlDescriptor,
         let primary = if latest_chapter.is_some() {
             (chapter_len > 0).then_some(&chapter_row[..chapter_len])
         } else {
-            secondary
+            authors
         };
         if let Some(text) = primary {
             entries[count] = ListInfo::Text { text, label: None };
@@ -604,7 +625,7 @@ fn run_get_manga(req: &[u8]) -> u32 {
     };
 
     let title_desc = html_select(document.0, b"h1.comics-detail__title");
-    let author_desc = html_select(document.0, b"h2.comics-detail__author");
+    let author_desc = html_select(document.0, b".comics-detail .comics-detail__author");
     let desc_desc = html_select(document.0, b"p.comics-detail__desc");
     let alt_desc = html_select(document.0, b"p.comics-detail__other-name");
 
@@ -687,15 +708,8 @@ fn run_get_manga(req: &[u8]) -> u32 {
     if !ok {
         return write_error("get_manga", "internal_error", "payload overflow");
     }
-    if let Some(author) = author_text {
-        if !author.is_empty() {
-            let ok2 = write_bytes(payload, &mut c, b"\"")
-                && append_json_escaped(payload, &mut c, author)
-                && write_bytes(payload, &mut c, b"\"");
-            if !ok2 {
-                return write_error("get_manga", "internal_error", "payload overflow");
-            }
-        }
+    if !append_authors(payload, &mut c, author_text) {
+        return write_error("get_manga", "internal_error", "payload overflow");
     }
     // Preserve the existing [0]=status, [1]=region, [2+]=genre contract,
     // but allocate/own all matching descriptors rather than silently taking 20.
@@ -1284,10 +1298,17 @@ fn run_get_listings(req: &[u8]) -> u32 {
     let listings = if !scoped_browse(req) {
         r#"{"listings":[{"id":"popular","name":"熱門","kind":"popular","supportsFilters":false},{"id":"latest","name":"最近更新","kind":"latest","supportsFilters":false}]}"#
     } else if mirror.site == mirror.origin {
-        // Keep popular as the stored ID of the original /classify route.
-        r#"{"listings":[{"id":"popular","name":"分類","kind":"popular","supportsFilters":true},{"id":"rank","name":"熱門","supportsFilters":false},{"id":"recent","name":"最近更新","supportsFilters":false},{"id":"latest","name":"最新上架","kind":"latest","supportsFilters":false}]}"#
+        // Keep the existing directory ID for saved listings. The region
+        // shortcuts use the same links as the official /classify page.
+        concat!(
+            r#"{"listings":[{"id":"popular","name":"漫畫目錄","kind":"popular","supportsFilters":true},"#,
+            r#"{"id":"rank","name":"熱門","supportsFilters":false},{"id":"recent","name":"最近更新","supportsFilters":false},"#,
+            r#"{"id":"latest","name":"最新上架","kind":"latest","supportsFilters":false},"#,
+            r#"{"id":"region:cn","name":"國漫","supportsFilters":false},{"id":"region:jp","name":"日漫","supportsFilters":false},"#,
+            r#"{"id":"region:kr","name":"韓漫","supportsFilters":false},{"id":"region:en","name":"歐美","supportsFilters":false}]}"#,
+        )
     } else {
-        r#"{"listings":[{"id":"popular","name":"分類","kind":"popular","supportsFilters":true},{"id":"latest","name":"最近更新","kind":"latest","supportsFilters":false}]}"#
+        r#"{"listings":[{"id":"popular","name":"漫畫目錄","kind":"popular","supportsFilters":true},{"id":"latest","name":"最近更新","kind":"latest","supportsFilters":false}]}"#
     };
     response_buffer().write_success("get_listings", listings.as_bytes())
 }
@@ -1302,12 +1323,12 @@ fn run_get_filters(req: &[u8]) -> u32 {
     response_buffer().write_success("get_filters", filters)
 }
 
-fn home_listing(listing: &[u8]) -> Option<(&'static [u8], &'static [u8])> {
+fn home_listing(listing: &[u8]) -> Option<(&'static [u8], &'static [&'static str])> {
     match listing {
-        b"rank" => Some((b".index .index-rank", "熱門漫畫".as_bytes())),
+        b"rank" => Some((b".index .index-rank", &["熱門漫畫", "热门漫画"])),
         b"recent" => Some((
             b".index .index-recommend-items:not(.index-rank):not(.category):not(.recent)",
-            "最近更新".as_bytes(),
+            &["最近更新"],
         )),
         _ => None,
     }
@@ -1324,9 +1345,15 @@ fn run_get_manga_list(req: &[u8]) -> u32 {
     let state_filter = extract_json_string(filters, b"state").unwrap_or(fallback);
     let region_default = extract_json_string(settings, b"defaultRegion").unwrap_or(b"all");
     let state_default = extract_json_string(settings, b"defaultState").unwrap_or(b"all");
-    let region = if region_filter == fallback {
-        match region_default { b"cn" | b"jp" | b"kr" | b"en" => region_default, _ => b"all" }
-    } else { region_filter };
+    let listing = extract_json_string(args, b"listingId").unwrap_or(b"popular");
+    let region = match listing.strip_prefix(b"region:") {
+        Some(region @ (b"cn" | b"jp" | b"kr" | b"en")) if scoped => region,
+        _ if region_filter == fallback => match region_default {
+            b"cn" | b"jp" | b"kr" | b"en" => region_default,
+            _ => b"all",
+        },
+        _ => region_filter,
+    };
     let state = if state_filter == fallback {
         match state_default { b"serial" | b"pub" => state_default, _ => b"all" }
     } else { state_filter };
@@ -1336,7 +1363,6 @@ fn run_get_manga_list(req: &[u8]) -> u32 {
         _ => b"*".as_slice(),
     };
     let selected = mirror::selected(req);
-    let listing = extract_json_string(args, b"listingId").unwrap_or(b"popular");
     let web = selected.site == selected.origin;
     let latest = listing == b"latest" && web;
     let section = if scoped && web { home_listing(listing) } else { None };
@@ -1388,13 +1414,16 @@ fn run_get_manga_list(req: &[u8]) -> u32 {
     if !write_bytes(payload, &mut c, br#"{"items":["#) {
         return write_error("get_manga_list", "internal_error", "payload overflow");
     }
-    let section_root = if let Some((selector, heading)) = section {
+    let section_root = if let Some((selector, headings)) = section {
         let section_node = html_select(document.0, selector).ok().map(OwnedDescriptor);
         let header = section_node.as_ref().and_then(|node| {
             html_select(node.0, b"h2.catalog-title").ok().map(OwnedDescriptor)
         });
         let mut text = [0u8; 128];
-        if header.as_ref().and_then(|node| text_into(node.0, &mut text)).map(trim_ascii) != Some(heading) {
+        let recognized = header.as_ref().and_then(|node| text_into(node.0, &mut text))
+            .map(trim_ascii)
+            .is_some_and(|text| headings.iter().any(|heading| text == heading.as_bytes()));
+        if !recognized {
             return write_error("get_manga_list", "listing_unavailable", "網站暫未提供此欄目。");
         }
         section_node

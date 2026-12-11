@@ -107,7 +107,7 @@ nhentaixxx-zh|nhentaixxx-zh|true|0.1.1
 nhentaito-zh|nhentaito-zh|true|0.1.1
 hcomic-zh|hcomic-zh|true|0.1.1
 miaoqu|miaoqu|false|0.1.1
-ikmmh-zh|ikmmh-zh|true|0.1.1
+ikmmh-zh|ikmmh-zh|true|1.6.0
 hentaihand-zh|hentaihand-zh|true|0.1.1
 laya-zh-hant|laya-zh-hant|false|0.1.1
 people2-marked-zh-hant|people2-marked-zh-hant|false|0.1.1

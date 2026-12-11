@@ -470,6 +470,7 @@ fn fetch_response(
     form: Option<&[u8]>,
     chapter_url: Option<&[u8]>,
     response_headers: bool,
+    source_session: bool,
 ) -> R<&'static [u8]> {
     if host::check_cancel() {
         return Err("cancelled");
@@ -484,18 +485,26 @@ fn fetch_response(
     bytes(b, &mut n, b",\"url\":")?;
     q(b, &mut n, url)?;
     bytes(b, &mut n, b",\"headers\":")?;
-    headers(b, &mut n)?;
+    if let Some(url) = chapter_url {
+        bytes(b, &mut n, b"{\"User-Agent\":")?;
+        q(b, &mut n, UA)?;
+        bytes(b, &mut n, b",\"Accept-Language\":\"zh-CN,zh;q=0.9\",\"Accept\":\"application/json, text/javascript, */*; q=0.01\",\"X-Requested-With\":\"XMLHttpRequest\",\"Origin\":")?;
+        q(b, &mut n, WEB)?;
+        bytes(b, &mut n, b",\"Referer\":")?;
+        q(b, &mut n, url)?;
+    } else {
+        headers(b, &mut n)?;
+    }
     if let Some(f) = form {
         bytes(b, &mut n, b",\"Content-Type\":\"application/x-www-form-urlencoded\"")?;
-        if let Some(url) = chapter_url {
-            bytes(b, &mut n, b",\"Referer\":")?;
-            q(b, &mut n, url)?;
-        }
         bytes(b, &mut n, b"},\"bodyBase64\":")?;
         q(b, &mut n, f)?
     } else {
         bytes(b, &mut n, b"}")?
     };
+    if source_session {
+        bytes(b, &mut n, b",\"session\":\"source\"")?;
+    }
     if response_headers {
         bytes(b, &mut n, b",\"responseMetadata\":{\"headers\":true}")?;
     }
@@ -549,7 +558,7 @@ fn decode_body(env: &[u8]) -> R<usize> {
     Ok(n)
 }
 fn fetch_body(url: &[u8]) -> R<usize> {
-    decode_body(fetch_response(url, None, None, false)?)
+    decode_body(fetch_response(url, None, None, false, false)?)
 }
 fn fetch(url: &[u8]) -> R<Owned> {
     let n = fetch_body(url)?;
@@ -582,24 +591,69 @@ fn cid(r: &[u8]) -> R<(&[u8], &[u8])> {
     };
     Ok((w, c))
 }
+const SIGNED_IMAGE_PREFIX: &[u8] = b"https://mkimg.kakeno.xyz/picbed/";
+
+fn signed_image_path(url: &[u8]) -> Option<&[u8]> {
+    let rest = url.strip_prefix(SIGNED_IMAGE_PREFIX)?;
+    let query_at = rest.iter().position(|&byte| byte == b'?')?;
+    let query = &rest[query_at + 1..];
+    let mut fields = query.split(|&byte| byte == b'&');
+    let sign = fields.next()?.strip_prefix(b"sign=")?;
+    let expiry = fields.next()?.strip_prefix(b"t=")?;
+    if sign.len() != 32 || !sign.iter().all(u8::is_ascii_hexdigit)
+        || expiry.len() != 10 || !expiry.iter().all(u8::is_ascii_digit) || fields.next().is_some() {
+        return None;
+    }
+    Some(&url[..SIGNED_IMAGE_PREFIX.len() + query_at])
+}
+
+fn valid_image_path(mut path: &[u8], allow_encoded_names: bool) -> bool {
+    if path.is_empty() || path.windows(2).any(|pair| pair == b"..") {
+        return false;
+    }
+    while let Some((&byte, rest)) = path.split_first() {
+        if byte == b'%' && allow_encoded_names {
+            let Some(escape) = rest.get(..2) else { return false; };
+            let Ok(value) = core::str::from_utf8(escape) else { return false; };
+            // The CDN just encodes spaces and non-ASCII names in this path.
+            // Keep escaped separators, controls and double-encoded paths out.
+            if !u8::from_str_radix(value, 16).is_ok_and(|byte| byte == b' ' || byte >= 0x80) {
+                return false;
+            }
+            path = &rest[2..];
+        } else if byte.is_ascii_alphanumeric() || b"/-_.".contains(&byte) {
+            path = rest;
+        } else {
+            return false;
+        }
+    }
+    true
+}
+
 fn image_url(v: &[u8]) -> R<()> {
-    let path = v
-        .strip_prefix(b"https://tuer.justpic01pt.com:666/picbed/")
-        .ok_or("image host")?;
-    if path.is_empty()
-        || v.len() >= 1024
-        || path.windows(2).any(|x| x == b"..")
-        || !path
-            .iter()
-            .all(|c| c.is_ascii_alphanumeric() || b"/-_.%".contains(c))
-    {
+    if v.len() >= 1024 {
         return Err("image path");
-    };
-    if path.contains(&b'%') {
-        return Err("image escaped path");
-    };
+    }
+    if v.starts_with(SIGNED_IMAGE_PREFIX) {
+        let path = signed_image_path(v).ok_or("signed image query")?;
+        return if valid_image_path(&path[SIGNED_IMAGE_PREFIX.len()..], true) { Ok(()) } else { Err("image path") };
+    }
+    const IMAGE_PREFIXES: &[&[u8]] = &[
+        b"https://tuer.justpic01pt.com:666/picbed/",
+        b"https://tuer.justpic01pt.com:666/mspic/",
+        b"https://pic.mikeno.xyz/picbed/",
+        b"https://pic.mikeno.xyz/mspic/",
+        b"https://pppic.greenkosovo.com/man8/",
+    ];
+    let path = IMAGE_PREFIXES.iter()
+        .find_map(|prefix| v.strip_prefix(*prefix))
+        .ok_or("image host")?;
+    if !valid_image_path(path, false) {
+        return Err("image path");
+    }
     Ok(())
 }
+
 fn list(r: &[u8], search: bool) -> R<usize> {
     let a = args(r)?;
     let mut page = 1;
@@ -673,8 +727,8 @@ fn list(r: &[u8], search: bool) -> R<usize> {
             return Err("card title");
         };
         let mut cb = [0; 1024];
-        let cover = sa(d, b"img.img", b"src", &mut cb)?;
-        image_url(cover)?;
+        let cover = sa(d, b"img.img", b"src", &mut cb).ok()
+            .filter(|url| image_url(url).is_ok());
         if i > 0 {
             bytes(out, &mut z, b",")?
         };
@@ -683,8 +737,10 @@ fn list(r: &[u8], search: bool) -> R<usize> {
         q(out, &mut z, make(&[b"ik:zh:", id], &mut ib)?)?;
         bytes(out, &mut z, b",\"title\":")?;
         q(out, &mut z, title)?;
-        bytes(out, &mut z, b",\"coverUrl\":")?;
-        q(out, &mut z, cover)?;
+        if let Some(cover) = cover {
+            bytes(out, &mut z, b",\"coverUrl\":")?;
+            q(out, &mut z, cover)?;
+        }
         bytes(out, &mut z, b",\"contentRating\":\"unknown\"}")?
     }
     let more = !search && cards.len == 48;
@@ -873,8 +929,8 @@ fn detail(r: &[u8], chapters: bool) -> R<usize> {
             return Err("detail title");
         };
         let mut cb = [0; 1024];
-        let cv = meta(d.0, b"og:image", &mut cb)?;
-        image_url(cv)?;
+        let cover = meta(d.0, b"og:image", &mut cb).ok()
+            .filter(|url| image_url(url).is_ok());
         let out = payload_buf();
         let mut n = 0;
         bytes(out, &mut n, b"{\"manga\":{\"id\":")?;
@@ -882,16 +938,35 @@ fn detail(r: &[u8], chapters: bool) -> R<usize> {
         q(out, &mut n, make(&[b"ik:zh:", w], &mut ib)?)?;
         bytes(out, &mut n, b",\"title\":")?;
         q(out, &mut n, t)?;
-        bytes(out, &mut n, b",\"coverUrl\":")?;
-        q(out, &mut n, cv)?;
+        if let Some(cover) = cover {
+            bytes(out, &mut n, b",\"coverUrl\":")?;
+            q(out, &mut n, cover)?;
+        }
         let mut b = [0; 32768];
         bytes(out, &mut n, b",\"description\":")?;
         q(out, &mut n, meta(d.0, b"og:description", &mut b)?)?;
         let mut ab = [0; 4096];
         bytes(out, &mut n, b",\"author\":")?;
-        q(out, &mut n, meta(d.0, b"og:cartoon:author", &mut ab)?)?;
+        let length = meta(d.0, b"og:novel:author", &mut ab).map(<[u8]>::len)
+            .or_else(|_| meta(d.0, b"og:cartoon:author", &mut ab).map(<[u8]>::len))
+            .unwrap_or(0);
+        let mut credits = [0; 4096];
+        let mut credit_len = 0;
+        let mut remaining = &ab[..length];
+        while let Some((&first, rest)) = remaining.split_first() {
+            if first == b'\\' && rest.first() == Some(&b',') {
+                remaining = rest;
+            } else {
+                bytes(&mut credits, &mut credit_len, &[first])?;
+                remaining = rest;
+            }
+        }
+        q(out, &mut n, &credits[..credit_len])?;
         let mut sb = [0; 64];
-        let status = meta(d.0, b"og:cartoon:status", &mut sb)?;
+        let status_length = meta(d.0, b"og:novel:status", &mut sb).map(<[u8]>::len)
+            .or_else(|_| meta(d.0, b"og:cartoon:status", &mut sb).map(<[u8]>::len))
+            .unwrap_or(0);
+        let status = &sb[..status_length];
         bytes(out, &mut n, b",\"status\":")?;
         q(
             out,
@@ -910,23 +985,35 @@ fn detail(r: &[u8], chapters: bool) -> R<usize> {
 }
 // The chapter document grants the site's own page-list token. Keep it bound to
 // this chapter request and only send it back to the same origin.
-fn chapter_token<'a>(chapter_url: &[u8], out: &'a mut [u8]) -> R<&'a [u8]> {
-    let env = fetch_response(chapter_url, None, None, true)?;
+fn chapter_token<'a>(chapter_url: &[u8], out: &'a mut [u8], source_session: bool) -> R<&'a [u8]> {
+    let env = fetch_response(chapter_url, None, None, true, source_session)?;
     let headers = member(env, b"headers")?.ok_or("chapter_token_missing")?;
     let raw = member(headers, b"x-mk-ctok")?.ok_or("chapter_token_missing")?;
-    let mut values = array(raw)?;
-    let first = values.next()?.ok_or("chapter_token_missing")?;
-    if values.next()?.is_some() {
-        return Err("chapter_token_missing");
-    }
-    let token = uq(first, out)?;
+    let value = if raw.starts_with(b"[") {
+        let mut values = array(raw)?;
+        let first = values.next()?.ok_or("chapter_token_missing")?;
+        if values.next()?.is_some() {
+            return Err("chapter_token_missing");
+        }
+        first
+    } else {
+        // The development host returns one string for a response header.
+        raw
+    };
+    let token = uq(value, out)?;
     if token.is_empty() || token.iter().any(|byte| !byte.is_ascii_graphic()) {
         return Err("chapter_token_missing");
     }
     Ok(token)
 }
 
-fn batch(w: &[u8], c: &[u8], offset: usize, reader: Option<(&[u8], &[u8])>) -> R<usize> {
+struct ChapterRequest<'a> {
+    url: &'a [u8],
+    token: &'a [u8],
+    source_session: bool,
+}
+
+fn batch(w: &[u8], c: &[u8], offset: usize, reader: Option<&ChapterRequest>) -> R<usize> {
     let mut form = [0; 3328];
     let mut n = 0;
     bytes(&mut form, &mut n, b"id=")?;
@@ -936,10 +1023,10 @@ fn batch(w: &[u8], c: &[u8], offset: usize, reader: Option<(&[u8], &[u8])>) -> R
     bytes(&mut form, &mut n, b"&offset=")?;
     wn(&mut form, &mut n, offset)?;
     bytes(&mut form, &mut n, b"&limit=10")?;
-    if let Some((_, token)) = reader {
+    if let Some(reader) = reader {
         bytes(&mut form, &mut n, b"&ctok=")?;
         const HEX: &[u8] = b"0123456789ABCDEF";
-        for &byte in token {
+        for &byte in reader.token {
             if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
                 bytes(&mut form, &mut n, &[byte])?;
             } else {
@@ -950,8 +1037,9 @@ fn batch(w: &[u8], c: &[u8], offset: usize, reader: Option<(&[u8], &[u8])>) -> R
     let z = decode_body(fetch_response(
         b"https://ymcdnyfqdapp.ikmmh.com/api/comic/read/pics",
         Some(&form[..n]),
-        reader.map(|(url, _)| url),
+        reader.map(|reader| reader.url),
         false,
+        reader.is_some_and(|reader| reader.source_session),
     )?)?;
     valid_json(&body_buf()[..z])?;
     let s = &body_buf()[..z];
@@ -978,12 +1066,16 @@ fn reader_request<'a>(
     chapter: &[u8],
     url_buf: &'a mut [u8],
     token_buf: &'a mut [u8],
-) -> R<Option<(&'a [u8], &'a [u8])>> {
+) -> R<Option<ChapterRequest<'a>>> {
     if !feature(request, b"source_http_headers_v1") {
         return Ok(None);
     }
     let url = make(&[WEB, b"/chapter/", work, b"/", chapter, b".html"], url_buf)?;
-    Ok(Some((url, chapter_token(url, token_buf)?)))
+    // Keep the original chapter document and its page-list POST in the same
+    // first-party HTTP session, as the upstream reader does.
+    let source_session = feature(request, b"source_http_cookie_session_v1");
+    let token = chapter_token(url, token_buf, source_session)?;
+    Ok(Some(ChapterRequest { url, token, source_session }))
 }
 
 fn pages(r: &[u8]) -> R<usize> {
@@ -999,7 +1091,7 @@ fn pages(r: &[u8]) -> R<usize> {
     let mut total = 0;
     let mut seen = [0usize; 1000];
     while offset == 0 || offset < total {
-        let z = batch(w, c, offset, reader)?;
+        let z = batch(w, c, offset, reader.as_ref())?;
         let s = &body_buf()[..z];
         let d = required(s, b"data")?;
         let t = num(required(d, b"total")?)?;
@@ -1068,6 +1160,8 @@ fn image_request(r: &[u8]) -> R<usize> {
     let mut ub = [0; 1024];
     let url = uq(required(a, b"url")?, &mut ub)?;
     image_url(url)?;
+    let mut refreshed_url = [0; 1024];
+    let mut refreshed_len = 0;
     if let Some(w) = id.strip_prefix(b"ik:zh:") {
         let d = doc(ident(w)?)?;
         let mut b = [0; 1024];
@@ -1089,7 +1183,7 @@ fn image_request(r: &[u8]) -> R<usize> {
         let mut chapter_buf = [0; 128];
         let mut token_buf = [0; 1024];
         let reader = reader_request(r, w, c, &mut chapter_buf, &mut token_buf)?;
-        let z = batch(w, c, offset, reader)?;
+        let z = batch(w, c, offset, reader.as_ref())?;
         let s = &body_buf()[..z];
         let d = required(s, b"data")?;
         let total = num(required(d, b"total")?)?;
@@ -1124,9 +1218,14 @@ fn image_request(r: &[u8]) -> R<usize> {
             urls[i - offset][..u.len()].copy_from_slice(u);
             lengths[i - offset] = u.len();
             if i == index {
-                if (p != 0 && pid != 0 && p != pid) || u != url {
+                // The provider renews the signature even when it serves the same page.
+                let same_signed_path = signed_image_path(url)
+                    .is_some_and(|path| signed_image_path(u) == Some(path));
+                if (p != 0 && pid != 0 && p != pid) || (u != url && !same_signed_path) {
                     return Err("image ownership");
-                };
+                }
+                refreshed_url[..u.len()].copy_from_slice(u);
+                refreshed_len = u.len();
                 matched = true
             };
             i += 1
@@ -1138,7 +1237,7 @@ fn image_request(r: &[u8]) -> R<usize> {
     let out = payload_buf();
     let mut n = 0;
     bytes(out, &mut n, b"{\"url\":")?;
-    q(out, &mut n, url)?;
+    q(out, &mut n, if refreshed_len == 0 { url } else { &refreshed_url[..refreshed_len] })?;
     bytes(out, &mut n, b",\"headers\":")?;
     headers(out, &mut n)?;
     bytes(out, &mut n, b"}}")?;

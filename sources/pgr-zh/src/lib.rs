@@ -9,7 +9,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "库洛游戏《战双帕弥什》的官方中文漫画栏目，刊载以灰鸦小队及游戏世界观为题材的衍生漫画。",
     content_rating: "unknown",
 };

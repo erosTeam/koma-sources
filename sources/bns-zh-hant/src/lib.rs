@@ -8,7 +8,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh-Hant",
-    author: "Koma",
+    author: "erosTeam",
     description: "網路遊戲《劍靈》臺灣官網的繁體中文外傳漫畫，以洪門弟子無塵的過往經歷為主線。",
     content_rating: "unknown",
 };

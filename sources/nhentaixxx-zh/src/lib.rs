@@ -12,7 +12,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "成人向圖庫的中文書目分區，收錄畫師原創成人漫畫及以動漫、遊戲角色為題材的同人二次創作。",
     content_rating: "adult",
 };
@@ -1383,7 +1383,7 @@ pub extern "C" fn koma_source_init(ptr: u32, len: u32) -> i32 {
 }
 #[no_mangle]
 pub extern "C" fn koma_source_info() -> u32 {
-    response_buffer().write_success("source_info","{\"sourceInfo\":{\"id\":\"com.nhentaixxx.zh.koma\",\"name\":\"NHentai.xxx\",\"version\":\"0.1.10\",\"apiVersion\":\"0.2\",\"language\":\"zh\",\"author\":\"Koma\",\"description\":\"NHentai.xxx 的中文書目收錄成人原創漫畫及同人誌，二次創作多以動漫或遊戲角色為題材。\",\"contentRating\":\"adult\",\"localizedNames\":{\"zh-Hans\":\"NHentai.xxx\",\"zh-Hant\":\"NHentai.xxx\",\"en\":\"NHentai.xxx\"}},\"capabilities\":{\"search\":true,\"mangaDetail\":true,\"chapters\":true,\"pages\":true,\"listings\":true,\"mangaList\":true,\"imageRequest\":true,\"home\":false,\"filters\":false,\"settings\":true,\"future\":{\"login\":false,\"auth\":false,\"process_page_image\":false,\"page_description\":false,\"base_url\":false,\"deeplink\":false,\"migration\":false}}}".as_bytes())
+    response_buffer().write_success("source_info","{\"sourceInfo\":{\"id\":\"com.nhentaixxx.zh.koma\",\"name\":\"NHentai.xxx\",\"version\":\"0.1.10\",\"apiVersion\":\"0.2\",\"language\":\"zh\",\"author\":\"erosTeam\",\"description\":\"NHentai.xxx 的中文書目收錄成人原創漫畫及同人誌，二次創作多以動漫或遊戲角色為題材。\",\"contentRating\":\"adult\",\"localizedNames\":{\"zh-Hans\":\"NHentai.xxx\",\"zh-Hant\":\"NHentai.xxx\",\"en\":\"NHentai.xxx\"}},\"capabilities\":{\"search\":true,\"mangaDetail\":true,\"chapters\":true,\"pages\":true,\"listings\":true,\"mangaList\":true,\"imageRequest\":true,\"home\":false,\"filters\":false,\"settings\":true,\"future\":{\"login\":false,\"auth\":false,\"process_page_image\":false,\"page_description\":false,\"base_url\":false,\"deeplink\":false,\"migration\":false}}}".as_bytes())
 }
 macro_rules! export_op {
     ($f:ident,$op:literal,$run:ident) => {

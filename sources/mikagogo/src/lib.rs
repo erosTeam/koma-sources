@@ -50,7 +50,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "中文ACG視覺圖集社群（原次元小鎮），收錄 P站畫師專題、同人插畫、桌布與角色扮演相冊，支援原站評論（高清原檔需會員或積分）。",
     content_rating: "nsfw",
 };

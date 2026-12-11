@@ -151,11 +151,11 @@
         "ko": "GlobalComix"
       },
       "source.author": {
-        "zh-Hans": "Koma 书源贡献者",
-        "zh-Hant": "Koma 書源貢獻者",
-        "en": "Koma source contributors",
-        "ja": "Koma ソース開発メンバー",
-        "ko": "Koma 소스 기여자"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       }
     }
   },
@@ -196,11 +196,11 @@
         "ko": "디지털 만화 유통 플랫폼의 프랑스어 카탈로그로, 독립 창작자가 해당 언어로 발표한 작품을 수록하며 원사이트 댓글을 지원한다."
       },
       "author": {
-        "zh-Hans": "Koma 书源贡献者",
-        "zh-Hant": "Koma 書源貢獻者",
-        "en": "Koma source contributors",
-        "ja": "Koma ソース開発メンバー",
-        "ko": "Koma 소스 기여자"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       }
     }
   },

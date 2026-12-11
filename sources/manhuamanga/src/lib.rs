@@ -37,7 +37,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "ManhuaManga 聚焦中文長篇網路漫畫與網路小說改編作，題材涵蓋民俗奇幻與古裝探案；站內搜尋偶需完成原站驗證碼。",
     content_rating: "unknown",
 };

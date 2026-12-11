@@ -92,11 +92,11 @@
         "ko": "콘텐츠를 불러오지 못했습니다."
       },
       "source.author": {
-        "zh-Hans": "Koma 书源贡献者",
-        "zh-Hant": "Koma 書源貢獻者",
-        "en": "Koma source contributors",
-        "ja": "Koma ソース開発メンバー",
-        "ko": "Koma 소스 기여자"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       },
       "filter.category": {
         "zh-Hans": "分类",

@@ -41,7 +41,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     description: "まんがタイムSquareは芳文社の公式漫画サイト。まんがタイム系の雑誌から、日常を題材にした4コマ漫画やストーリー漫画を掲載する。",
-    author: "Koma source contributors",
+    author: "erosTeam",
     content_rating: "safe",
 };
 const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {

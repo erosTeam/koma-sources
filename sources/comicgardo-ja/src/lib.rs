@@ -63,7 +63,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     description: "コミックガルドはオーバーラップのウェブ漫画誌で、ライトノベルの漫画化作品やオリジナル連載を掲載する。",
-    author: "Koma source contributors",
+    author: "erosTeam",
     content_rating: "mixed",
 };
 const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {

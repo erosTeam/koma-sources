@@ -48,7 +48,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "all",
-    author: "Koma",
+    author: "erosTeam",
     description: "法国创作者 David Revoy 绘制的知识共享（CC BY）自由许可奇幻条漫，围绕年轻女巫 Pepper 与黑猫 Carrot 展开，由社区志愿译为多语种版本。",
     content_rating: "safe",
 };

@@ -8,7 +8,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: "0.1.7",
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "TapTap 连载的游戏《铃兰之剑》官方中文四格漫画《伊利亚没问题！》，描绘战棋原作角色们的日常趣事。",
     content_rating: "unknown",
 };

@@ -45,7 +45,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "中文移动漫画目录（与动漫屋同源），专设港台漫画栏目收录香港武侠与格斗名作及部分单行本番外；部分收费章节须付费解锁。",
     content_rating: "unknown",
 };

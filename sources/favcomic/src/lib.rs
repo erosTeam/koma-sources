@@ -55,7 +55,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description:
         "综合华语与日韩漫画站点（支持多镜像域名与网页账号登录），另设成人漫画与写真栏目；未登录游客受每日阅读额度限制，部分话数需站内金币购买。",
     content_rating: "mixed",

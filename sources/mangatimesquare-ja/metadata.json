@@ -104,11 +104,11 @@
         "ko": "단행본"
       },
       "source.author": {
-        "zh-Hans": "Koma 书源贡献者",
-        "zh-Hant": "Koma 書源貢獻者",
-        "en": "Koma source contributors",
-        "ja": "Koma ソース開発メンバー",
-        "ko": "Koma 소스 기여자"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       },
       "listing.popular": {
         "zh-Hans": "热门作品",
@@ -211,11 +211,11 @@
         "ko": "망가 타임 스퀘어는 일본 호분샤의 만화 플랫폼으로, 망가 타임 계열 잡지에 연재된 일상 소재의 네 컷 만화와 스토리 만화를 게재한다."
       },
       "author": {
-        "zh-Hans": "Koma 书源贡献者",
-        "zh-Hant": "Koma 書源貢獻者",
-        "en": "Koma source contributors",
-        "ja": "Koma ソース開発メンバー",
-        "ko": "Koma 소스 기여자"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       }
     }
   },

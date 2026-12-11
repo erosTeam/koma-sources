@@ -4,7 +4,7 @@
   "language": "zh-Hant",
   "homepage": "https://www.familycouncil.gov.hk/tc/but_family/comic_strips.html",
   "version": "0.1.7",
-  "author": "Koma source contributors",
+  "author": "erosTeam",
   "contentRating": "safe",
   "nsfw": false,
   "minAppVersion": "1.5.5",
@@ -169,11 +169,11 @@
         "ko": "홍콩 가정의회가 발행하는 번체 중국어 연재 만화로, 빗 가족의 일상을 통해 부모와 자녀의 관계 및 가정교육을 다룬다."
       },
       "source.author": {
-        "zh-Hans": "Koma source contributors",
-        "zh-Hant": "Koma source contributors",
-        "en": "Koma source contributors",
-        "ja": "Koma source contributors",
-        "ko": "Koma source contributors"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       },
       "listing.archive": {
         "zh-Hans": "连环漫画",

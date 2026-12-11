@@ -8,7 +8,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: "0.1.9",
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "Valve 游戏《DOTA2》中国官网刊载的官方中文漫画《我们是英雄了吗？秘密店铺之传说》。",
     content_rating: "unknown",
 };

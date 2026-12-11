@@ -22,7 +22,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "繁体中文韩国成人条漫站，刊载《秘密教学》《美丽新世界》等分季长篇译本，并单独列出外传与作者后记。",
     content_rating: "unknown",
 };

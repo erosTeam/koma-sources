@@ -34,7 +34,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     id:"org.archive.texts.koma",name:"Internet Archive",language:"all",
     version:env!("CARGO_PKG_VERSION"),api_version:"0.2",
     description:"Public print collections of the U.S. nonprofit digital library archiving historical comics like Blue Beetle, illustrated books, and vintage magazines with collection filtering.",
-    author:"Koma source contributors",content_rating:"mixed",
+    author:"erosTeam",content_rating:"mixed",
 };
 const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {
     search: true,

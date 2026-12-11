@@ -144,7 +144,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "en",
-    author: "Koma",
+    author: "erosTeam",
     description: "MangaDex is a multilingual comics platform built around community submissions. It groups originals and translations under the same title and labels chapters by language and translation group.",
     content_rating: "unknown",
 };

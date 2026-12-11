@@ -43,7 +43,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh-Hans",
-    author: "Koma",
+    author: "erosTeam",
     description: "专注韩国彩色耽美条漫中文汉化的站点，涵盖校园清水恋爱到成人向长篇，支持多镜像切换与原站登录（部分内容需站内 VIP）。",
     content_rating: "nsfw",
 };

@@ -28,7 +28,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh-Hant",
-    author: "Koma",
+    author: "erosTeam",
     description: "韓國網路漫畫品牌頂通的官方繁體中文版，刊載韓國彩色條漫譯作，書目涵蓋一般向與成人向連載。",
     content_rating: "unknown",
 };

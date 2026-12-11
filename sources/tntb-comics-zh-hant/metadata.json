@@ -24,7 +24,7 @@
   "language": "zh-Hant",
   "homepage": "https://www.tntb.gov.tw/core/teenager/artwork_list.php?lmenuid=38&qkind=2",
   "version": "0.1.4",
-  "author": "Koma source contributors",
+  "author": "erosTeam",
   "contentRating": "safe",
   "nsfw": false,
   "minAppVersion": "1.5.5",
@@ -189,11 +189,11 @@
         "ko": "타이난시 재정세무국의 번체 중국어 만화 전시로, 지방세와 생활을 주제로 한 공모전 수상작을 수록한다."
       },
       "source.author": {
-        "zh-Hans": "Koma source contributors",
-        "zh-Hant": "Koma source contributors",
-        "en": "Koma source contributors",
-        "ja": "Koma source contributors",
-        "ko": "Koma source contributors"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       },
       "listing.archive": {
         "zh-Hans": "漫画展览",

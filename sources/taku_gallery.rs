@@ -26,7 +26,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "all",
-    author: "Koma",
+    author: "erosTeam",
     description: "公开图集，含成人内容",
     content_rating: "nsfw",
 };

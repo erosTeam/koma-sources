@@ -196,11 +196,11 @@
         "ko": "이 소스는 공개된 비성인 만화만 제공합니다."
       },
       "source.author": {
-        "zh-Hans": "Koma 书源贡献者",
-        "zh-Hant": "Koma 書源貢獻者",
-        "en": "Koma source contributors",
-        "ja": "Koma ソース開発メンバー",
-        "ko": "Koma 소스 기여자"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       },
       "listing.catalog": {
         "zh-Hans": "作品目录",
@@ -376,11 +376,11 @@
         "ko": "일본 후타바샤가 운영하는 《크레용 신짱》 공식 만화 사이트로, 노하라 가족을 다룬 일본어 만화와 시리즈의 파생작을 게재한다."
       },
       "author": {
-        "zh-Hans": "Koma 书源贡献者",
-        "zh-Hant": "Koma 書源貢獻者",
-        "en": "Koma source contributors",
-        "ja": "Koma ソース開発メンバー",
-        "ko": "Koma 소스 기여자"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       }
     }
   },

@@ -30,7 +30,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "側重日本漫畫中文漢化的站點（如《王者天下》《學生會也有洞！》），尤以輕小說改編與已動畫化作品為多，設週薦榜、週鮮花榜與新書榜並附章節評論。",
     content_rating: "suggestive",
 };

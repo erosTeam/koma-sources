@@ -37,7 +37,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     language: "en",
     description:
         "CommitStrip is a webcomic created by French web developers and an illustrator. The English edition covers programming, life at a web agency and the tech industry.",
-    author: "Koma source contributors",
+    author: "erosTeam",
     content_rating: "sfw",
 };
 const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {

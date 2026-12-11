@@ -63,7 +63,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     description: "COMIC OGYAAA!!は集英社グループのホーム社が運営するウェブ漫画サイトで、オリジナル連載や読み切りを掲載する。",
-    author: "Koma source contributors",
+    author: "erosTeam",
     content_rating: "safe",
 };
 const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {

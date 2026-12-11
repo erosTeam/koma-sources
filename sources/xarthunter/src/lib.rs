@@ -5,7 +5,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     language: "all",
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
-    author: "Koma source contributors",
+    author: "erosTeam",
     description: "X-Art Hunter indexes English still photography galleries from the adult studio X-Art, organized by model and indoor/outdoor shoot series.",
     content_rating: "nsfw",
 };

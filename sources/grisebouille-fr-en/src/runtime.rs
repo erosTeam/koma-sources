@@ -33,7 +33,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     api_version: "0.2",
     language: "all",
     description: "French-English webcomic blog updated by Gee (Simon Giraudot) since 2015, collecting over 440 CC BY-SA strips across French series and English editions (such as Tu sais quoi ?, Cases noisette, and Frying Panels) on math puzzles, science, Greek myths, and politics.",
-    author: "Koma source contributors",
+    author: "erosTeam",
     content_rating: "safe",
 };
 const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {

@@ -45,7 +45,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     api_version: "0.2",
     description:
         "集英社が運営する公式日本語ウェブ漫画誌。『SPY×FAMILY』『ダンダダン』などのオリジナル連載や多数の読み切りを掲載する。",
-    author: "Koma source contributors",
+    author: "erosTeam",
     content_rating: "mixed",
 };
 const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {

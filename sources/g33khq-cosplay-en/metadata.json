@@ -4,7 +4,7 @@
   "language": "en",
   "homepage": "https://g33khq.org/category/photography",
   "version": "0.1.2",
-  "author": "Koma source contributors",
+  "author": "erosTeam",
   "contentRating": "suggestive",
   "nsfw": false,
   "minAppVersion": "1.5.5",
@@ -169,11 +169,11 @@
         "ko": "미국 대중문화 매체 G33K-HQ의 사진 코너로, 캘리포니아 애니메이션 행사에서 촬영한 코스프레 인물 사진과 단체 사진을 주로 싣는다."
       },
       "source.author": {
-        "zh-Hans": "Koma source contributors",
-        "zh-Hant": "Koma source contributors",
-        "en": "Koma source contributors",
-        "ja": "Koma source contributors",
-        "ko": "Koma source contributors"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       },
       "listing.archive": {
         "zh-Hans": "漫展相册",

@@ -5,7 +5,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     language: "all",
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
-    author: "Koma source contributors",
+    author: "erosTeam",
     description: "English adult photography archive indexing Playboy magazine Playmate centerfolds and themed photo series by model.",
     content_rating: "nsfw",
 };

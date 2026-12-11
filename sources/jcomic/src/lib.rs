@@ -69,7 +69,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description:
         "中文成人漫画图库，收录全彩短篇与单行本，兼含画师原创作品及动漫、游戏题材同人志。",
     content_rating: "nsfw",

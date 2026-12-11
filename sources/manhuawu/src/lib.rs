@@ -13,7 +13,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "专注国产中文网络漫画的站点，按题材汇集修仙、玄幻及穿越逆袭题材的长篇连载作品。",
     content_rating: "safe",
 };

@@ -13,7 +13,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh-Hant",
-    author: "Koma",
+    author: "erosTeam",
     description: "獨立漫畫自出版平台的繁體中文書目，收錄創作者公開發表的作品，部分作品另有其他語種版本並設有作品評論區。",
     content_rating: "safe",
 };

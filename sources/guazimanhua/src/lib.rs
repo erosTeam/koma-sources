@@ -22,7 +22,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "主打中国大陆奇幻、修炼与系统逆袭长篇的中文漫画网（如《一人之下》《斗罗大陆4终极斗罗》《我是大神仙》），并收日韩漫画中文译本。",
     content_rating: "safe",
 };

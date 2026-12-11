@@ -3,7 +3,7 @@
   "name": "Black Owl Studio",
   "homepage": "https://www.blackowlstudio.com/portfolio-cosplays/",
   "language": "fr",
-  "author": "Koma source contributors",
+  "author": "erosTeam",
   "version": "0.1.4",
   "nsfw": false,
   "contentRating": "suggestive",
@@ -220,11 +220,11 @@
         "fr": "Black Owl Studio est un atelier français de cosplay. Son portfolio présente des photographies de personnages de jeux vidéo en costume et documente la fabrication des costumes, armures et accessoires."
       },
       "source.author": {
-        "zh-Hans": "Koma source contributors",
-        "zh-Hant": "Koma source contributors",
-        "en": "Koma source contributors",
-        "ja": "Koma source contributors",
-        "ko": "Koma source contributors"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       },
       "filter.date": {
         "zh-Hans": "按发布日期",

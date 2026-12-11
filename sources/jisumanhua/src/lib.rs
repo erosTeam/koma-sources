@@ -28,7 +28,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description:
         "老牌繁體中文漫畫目錄站（1kkk 系，支援原站評論），兼具日本長篇漫畫漢化與經典香港武俠、功夫連載，含成人向作品且部分話數在原站鎖定。",
     content_rating: "nsfw",

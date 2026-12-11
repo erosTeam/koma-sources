@@ -31,7 +31,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "高人氣繁體中文漫畫書庫（支援簡繁書目顯示切換、多鏡像線路與原站評論），主力更新《航海王》《咒術迴戰》等日漫漢化及單行本分卷與番外，並收國產連載。",
     content_rating: "unknown",
 };

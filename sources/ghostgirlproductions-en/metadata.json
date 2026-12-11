@@ -3,7 +3,7 @@
   "name": "GhostGirl Productions",
   "homepage": "https://www.ghostgirlproductions.com/portfolio",
   "language": "en",
-  "author": "Koma source contributors",
+  "author": "erosTeam",
   "version": "0.1.2",
   "nsfw": false,
   "contentRating": "suggestive",
@@ -208,11 +208,11 @@
         "ko": "고스트걸 프로덕션은 미국 사진가 휘트니 커리의 코스프레 포트폴리오로, 인물 사진과 애니메이션 행사 무대 경연의 기록을 수록한다."
       },
       "source.author": {
-        "zh-Hans": "Koma source contributors",
-        "zh-Hant": "Koma source contributors",
-        "en": "Koma source contributors",
-        "ja": "Koma source contributors",
-        "ko": "Koma source contributors"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       }
     }
   },

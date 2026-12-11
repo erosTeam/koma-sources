@@ -36,7 +36,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     id: "com.weebcentral.en.koma", name: "Weeb Central", language: "en",
     version: env!("CARGO_PKG_VERSION"), api_version: "0.2",
     description: "English manga library anchored on Japanese manga (such as Kingdom) with related-series, alias, and tracker links alongside Chinese/Korean webtoons (includes adult titles).",
-    author: "Koma source contributors", content_rating: "mixed",
+    author: "erosTeam", content_rating: "mixed",
 };
 const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {
     search: true,

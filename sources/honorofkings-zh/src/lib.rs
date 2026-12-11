@@ -8,7 +8,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "腾讯《王者荣耀》官方中文世界观设定站，刊载围绕游戏英雄人物与阵营背景展开的官方漫画短篇与连载。",
     content_rating: "unknown",
 };

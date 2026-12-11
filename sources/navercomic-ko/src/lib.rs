@@ -34,7 +34,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "ko",
-    author: "Koma",
+    author: "erosTeam",
     description: "韩国网络漫画平台 NAVER Webtoon 的韩语站，刊载签约连载与挑战漫画栏目的投稿作品。",
     content_rating: "safe",
 };

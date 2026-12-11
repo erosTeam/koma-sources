@@ -24,7 +24,7 @@
   "language": "en",
   "homepage": "https://adventuresinatlanta.com/detours/",
   "version": "0.1.2",
-  "author": "Koma source contributors",
+  "author": "erosTeam",
   "contentRating": "safe",
   "nsfw": false,
   "minAppVersion": "1.5.5",
@@ -189,11 +189,11 @@
         "ko": "미국 애틀랜타의 행사 매체 어드벤처스 인 애틀랜타가 운영하는 드래곤콘 사진 아카이브로, 도심 퍼레이드와 행사장 코스프레를 기록한다."
       },
       "source.author": {
-        "zh-Hans": "Koma source contributors",
-        "zh-Hant": "Koma source contributors",
-        "en": "Koma source contributors",
-        "ja": "Koma source contributors",
-        "ko": "Koma source contributors"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       },
       "listing.archive": {
         "zh-Hans": "摄影专题",

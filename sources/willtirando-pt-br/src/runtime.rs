@@ -7,7 +7,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     language: "pt-BR",
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
-    author: "Koma source contributors",
+    author: "erosTeam",
     description: "WillTirando is the Brazilian Portuguese webcomic site of Willian Leite, publishing Dona Anésia, Viva Intensamente!, and the cat strip Astolfo: Um gato num mundo cão.",
     content_rating: "suggestive",
 };

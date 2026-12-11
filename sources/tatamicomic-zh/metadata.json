@@ -4,7 +4,7 @@
   "language": "zh-Hans",
   "homepage": "https://tatamicomic.org/",
   "version": "0.1.4",
-  "author": "Koma source contributors",
+  "author": "erosTeam",
   "contentRating": "suggestive",
   "nsfw": false,
   "minAppVersion": "1.5.5",
@@ -197,11 +197,11 @@
         "ko": "다다미 만화관은 번역 그룹 사첩반한화조(四畳半漢化組)의 간체 중국어 만화 아카이브로, 이들이 번역한 일본 만화 연재작과 완결작, 단편을 수록한다."
       },
       "source.author": {
-        "zh-Hans": "Koma source contributors",
-        "zh-Hant": "Koma source contributors",
-        "en": "Koma source contributors",
-        "ja": "Koma source contributors",
-        "ko": "Koma source contributors"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       },
       "filter.all": {
         "zh-Hans": "全部",

@@ -8,7 +8,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh-Hant",
-    author: "Koma",
+    author: "erosTeam",
     description: "《雀魂》官网发布的中文四格漫画，描绘一姬、二阶堂等游戏角色在魂天神社与麻将牌桌内外的日常。",
     content_rating: "unknown",
 };

@@ -39,7 +39,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     description: "マグコミは日本の出版社マッグガーデンが運営するウェブ漫画サイト。オリジナル連載、ライトノベルの漫画化作品、読み切りを掲載する。",
-    author: "Koma source contributors",
+    author: "erosTeam",
     content_rating: "mixed",
 };
 const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {

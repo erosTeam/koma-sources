@@ -28,7 +28,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "en",
-    author: "Koma source contributors",
+    author: "erosTeam",
     description: DESCRIPTION,
     content_rating: "safe",
 };

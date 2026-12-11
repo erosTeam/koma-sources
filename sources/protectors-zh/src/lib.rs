@@ -8,7 +8,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "《那些需要守护的》官方四格漫画栏目，刊于游戏的 TapTap 社区，以具现灵等角色的日常为题材。",
     content_rating: "unknown",
 };

@@ -286,11 +286,11 @@
         "ko": "일본 신초샤가 운영하는 일본어 웹만화 잡지로, 《극주부도》《일하지 않는 두 사람》 등 오리지널 연재작을 게재한다."
       },
       "source.author": {
-        "zh-Hans": "Koma 书源贡献者",
-        "zh-Hant": "Koma 書源貢獻者",
-        "en": "Koma source contributors",
-        "ja": "Koma ソース開発メンバー",
-        "ko": "Koma 소스 기여자"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       }
     }
   },

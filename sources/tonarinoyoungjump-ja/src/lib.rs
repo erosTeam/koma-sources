@@ -39,7 +39,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     api_version: "0.2",
     description:
         "集英社が運営する青年向けウェブ漫画サイト。オリジナル連載と読み切りを掲載し、村田雄介による『ワンパンマン』の連載が始まった。",
-    author: "Koma source contributors",
+    author: "erosTeam",
     content_rating: "mixed",
 };
 const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {

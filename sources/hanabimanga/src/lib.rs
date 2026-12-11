@@ -82,7 +82,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "以日本漫画中文译本为主的站点（收有《孤独摇滚！》《败犬女主太多了！》《赛马娘：芦毛灰姑娘》），设日周月人气榜并支持原站评论与登录；游客每日看图受限。",
     content_rating: "mixed",
 };

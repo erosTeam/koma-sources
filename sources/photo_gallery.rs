@@ -46,7 +46,7 @@ pub(crate) const fn info(
         version: env!("CARGO_PKG_VERSION"),
         api_version: "0.2",
         description,
-        author: "Koma source contributors",
+        author: "erosTeam",
         content_rating: "nsfw",
     }
 }

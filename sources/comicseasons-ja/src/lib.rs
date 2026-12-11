@@ -38,7 +38,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     description: "Seasonsは文藝春秋のウェブ漫画誌で、現代やファンタジーの世界を舞台に、恋愛や親密な関係を描いた作品を掲載する。",
-    author: "Koma source contributors",
+    author: "erosTeam",
     content_rating: "safe",
 };
 const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {

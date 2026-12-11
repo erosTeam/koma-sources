@@ -63,7 +63,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     description: "コミックトレイルは芳文社のウェブ漫画誌で、『妻、小学生になる。』など、家族や社会を題材にした作品を掲載する。",
-    author: "Koma source contributors",
+    author: "erosTeam",
     content_rating: "mixed",
 };
 const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {

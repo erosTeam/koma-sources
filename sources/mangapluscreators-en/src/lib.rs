@@ -12,7 +12,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "en",
-    author: "Koma",
+    author: "erosTeam",
     description: "The English-language section of MANGA Plus Creators publishes original series and one-shots submitted by independent creators. Shueisha editors select the monthly award winners.",
     content_rating: "safe",
 };
@@ -1243,7 +1243,7 @@ pub extern "C" fn koma_source_info() -> u32 {
         return write_error("source_info", code, "description overflow");
     }
     response_buffer().write_success_parts("source_info", &[
-        concat!(r#"{"sourceInfo":{"id":"com.mangapluscreators.en.koma","name":"MANGA Plus Creators by SHUEISHA","version":""#, env!("CARGO_PKG_VERSION"), r#"","apiVersion":"0.2","language":"en","author":"Koma","description":"#).as_bytes(),
+        concat!(r#"{"sourceInfo":{"id":"com.mangapluscreators.en.koma","name":"MANGA Plus Creators by SHUEISHA","version":""#, env!("CARGO_PKG_VERSION"), r#"","apiVersion":"0.2","language":"en","author":"erosTeam","description":"#).as_bytes(),
         &description[..len],
         r#","contentRating":"safe","localizedNames":{"zh-Hans":"MANGA Plus Creators","zh-Hant":"MANGA Plus Creators","en":"MANGA Plus Creators by SHUEISHA"}},"capabilities":{"search":true,"mangaDetail":true,"chapters":true,"pages":true,"listings":true,"mangaList":true,"imageRequest":true,"home":false,"filters":false,"settings":false,"future":{"login":false,"auth":false,"process_page_image":false,"page_description":false,"base_url":false,"deeplink":false,"migration":false}}}"#.as_bytes(),
     ])

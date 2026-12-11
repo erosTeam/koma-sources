@@ -40,7 +40,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     description: "サンデーうぇぶりは小学館の漫画配信サイトで、『週刊少年サンデー』『ゲッサン』『月刊サンデーGX』の作品やサイト独自の連載を掲載する。",
-    author: "Koma source contributors",
+    author: "erosTeam",
     content_rating: "mixed",
 };
 const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {

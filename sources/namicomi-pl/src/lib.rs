@@ -18,7 +18,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "pl",
-    author: "Koma source contributors",
+    author: "erosTeam",
     description: "Polish catalog on a self-publishing comics platform, listing creator-published works with multilingual editions available for some titles, with site comments.",
     content_rating: "safe",
 };

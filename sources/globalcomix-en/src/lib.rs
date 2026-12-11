@@ -18,7 +18,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "en",
-    author: "Koma",
+    author: "erosTeam",
     description: "English-language catalogue of the digital comics publishing platform featuring commercial publishers and independent creators, with site comments.",
     content_rating: "nsfw",
 };

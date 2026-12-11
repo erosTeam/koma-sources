@@ -29,7 +29,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "高活躍中文成人漫畫社群與圖庫，收錄同人誌、原創長篇及合訂本並按獨立數字編號編目，支援多路線選擇與原站作品評論。",
     content_rating: "nsfw",
 };

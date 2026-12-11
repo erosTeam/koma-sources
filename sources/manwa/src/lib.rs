@@ -74,7 +74,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "中文女性向与耽美条漫书库（支持多图源线路切换），收录韩国耽美、百合与女性向恋爱条漫译本及部分日本短篇漫画。",
     content_rating: "unknown",
 };

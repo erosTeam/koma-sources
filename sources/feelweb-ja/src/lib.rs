@@ -63,7 +63,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     description: "FEEL web は祥伝社の漫画サイトで、女性向け漫画誌『FEEL YOUNG』や onBLUE、マンガJam などの作品を掲載する。",
-    author: "Koma source contributors",
+    author: "erosTeam",
     content_rating: "safe",
 };
 const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {

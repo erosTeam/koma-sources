@@ -75,7 +75,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "主打韓國女性向與純愛條漫中文譯本的站點（支援原站評論），涵蓋耽美、百合與 TL 分類（部分作品分開收錄台版與民間譯本），含成人向內容。",
     content_rating: "nsfw",
 };

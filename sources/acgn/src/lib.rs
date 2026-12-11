@@ -26,7 +26,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "繁體中文綜合性漫畫書庫，涵蓋連載長篇、高清單行本專欄、畫集與四格漫畫，題材細分至機戰、競技、推理與美食。",
     content_rating: "safe",
 };

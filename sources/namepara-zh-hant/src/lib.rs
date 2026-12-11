@@ -9,7 +9,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: "0.1.8",
     api_version: "0.2",
     language: "zh-Hant",
-    author: "Koma",
+    author: "erosTeam",
     description: "菇菇方吉官方繁體中文漫畫專欄收錄以《菇菇栽培研究室》遊戲角色為主角的四格漫畫。",
     content_rating: "unknown",
 };

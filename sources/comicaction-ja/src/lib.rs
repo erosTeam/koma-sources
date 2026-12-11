@@ -40,7 +40,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     description: "webアクションは双葉社の公式ウェブ漫画サイト。『漫画アクション』の連載作品のほか、ウェブ発のオリジナル連載や読み切りを掲載する。",
-    author: "Koma source contributors",
+    author: "erosTeam",
     content_rating: "mixed",
 };
 const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {

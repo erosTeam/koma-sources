@@ -8,7 +8,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "哔哩哔哩《FGO》国服官网刊载的莉优四格漫画第一系列中文版，以御主、从者和召唤机制为题材。",
     content_rating: "unknown",
 };

@@ -169,7 +169,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "專注中文國產網路漫畫的連載站點，主打《萬渣朝凰》《我家大師兄腦子有坑》《我真沒想重生啊》等熱門網文改編與玄幻重生作品。",
     content_rating: "safe",
 };

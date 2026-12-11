@@ -20,7 +20,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "all",
-    author: "Koma",
+    author: "erosTeam",
     description: "Cosplay photography archive themed around anime, manga, and video game characters, featuring both standard costume shoots and adult photo sets.",
     content_rating: "nsfw",
 };

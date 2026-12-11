@@ -3,7 +3,7 @@
   "name": "巴哈姆特 GNN Cosplay 圖集",
   "homepage": "https://gnn.gamer.com.tw/search_tag.php?q=cosplay",
   "language": "zh-Hant",
-  "author": "Koma source contributors",
+  "author": "erosTeam",
   "version": "0.1.2",
   "nsfw": false,
   "contentRating": "suggestive",
@@ -215,11 +215,11 @@
         "ko": "대만 게임 정보 사이트 바하무트 GNN의 코스프레 기사로, 팬시 프런티어와 아시아 애니메이션 창작전의 현장 사진을 수록한다."
       },
       "source.author": {
-        "zh-Hans": "Koma source contributors",
-        "zh-Hant": "Koma source contributors",
-        "en": "Koma source contributors",
-        "ja": "Koma source contributors",
-        "ko": "Koma source contributors"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       }
     }
   },

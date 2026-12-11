@@ -3,7 +3,7 @@
   "name": "17173 Cosplay",
   "homepage": "https://news.17173.com/list/cos/index.shtml",
   "language": "zh-Hans",
-  "author": "Koma source contributors",
+  "author": "erosTeam",
   "version": "0.1.4",
   "nsfw": false,
   "contentRating": "suggestive",
@@ -181,11 +181,11 @@
         "ko": "중국 게임 정보 포털 17173의 코스프레 코너로, 게임과 애니메이션 캐릭터를 재현한 사진을 게재한다."
       },
       "source.author": {
-        "zh-Hans": "Koma source contributors",
-        "zh-Hant": "Koma source contributors",
-        "en": "Koma source contributors",
-        "ja": "Koma source contributors",
-        "ko": "Koma source contributors"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       },
       "listing.latest": {
         "zh-Hans": "最新图集",

@@ -23,7 +23,7 @@
   "name": "4Gamers Cosplay",
   "homepage": "https://www.4gamers.com.tw/news/tag/Cosplay",
   "language": "zh-Hant",
-  "author": "Koma source contributors",
+  "author": "erosTeam",
   "version": "0.1.3",
   "nsfw": true,
   "contentRating": "explicit",
@@ -201,11 +201,11 @@
         "ko": "대만 게임 매체 4Gamers의 코스프레 섹션으로, WirForce 대회와 전시회, 코스플레이어 교류 행사의 사진 기사를 게재한다. 일부 콘텐츠는 성인 대상이다."
       },
       "source.author": {
-        "zh-Hans": "Koma source contributors",
-        "zh-Hant": "Koma source contributors",
-        "en": "Koma source contributors",
-        "ja": "Koma source contributors",
-        "ko": "Koma source contributors"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       },
       "listing.latest": {
         "zh-Hans": "最新报道",

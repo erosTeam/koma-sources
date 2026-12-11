@@ -45,7 +45,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     api_version: "0.2",
     language: "ja",
     description: "マガポケは講談社の漫画配信サービス。オリジナル連載のほか、『週刊少年マガジン』『別冊少年マガジン』などの掲載作品を配信する。",
-    author: "Koma source contributors",
+    author: "erosTeam",
     content_rating: "sfw",
 };
 const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {

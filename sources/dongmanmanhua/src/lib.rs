@@ -14,7 +14,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh-Hans",
-    author: "Koma",
+    author: "erosTeam",
     description: "韩国 Naver 旗下中国大陆简体中文网络漫画平台，刊载正版引进韩国条漫译本与国产原创彩色条漫，保留原站评论互动。",
     content_rating: "safe",
 };

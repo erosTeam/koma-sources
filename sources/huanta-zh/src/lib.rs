@@ -8,7 +8,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "《幻塔》官网漫画栏目由完美世界游戏发布，刊载以艾达星为背景、以游戏人物日常为主题的中文短篇。",
     content_rating: "unknown",
 };

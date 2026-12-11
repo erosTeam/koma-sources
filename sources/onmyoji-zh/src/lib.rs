@@ -8,7 +8,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "网易旗下游戏《阴阳师》的官方中文漫画栏目，收录以平安京与式神为主题的官方衍生漫画及玩家同人作品，设有原站讨论区。",
     content_rating: "unknown",
 };

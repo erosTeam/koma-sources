@@ -65,7 +65,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "中國大陸原創網路漫畫平台，主打《斗羅大陸》《鬥破蒼穹》《穿越西元3000後》等網文改編玄幻、古風與都市戀愛長篇，部分章節須付費解鎖。",
     content_rating: "safe",
 };

@@ -5,7 +5,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     language: "all",
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
-    author: "Koma source contributors",
+    author: "erosTeam",
     description: "Elite Babes is an adult model photography archive with studio portraits and outdoor sets by multiple photography teams.",
     content_rating: "nsfw",
 };

@@ -29,7 +29,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "鹰角网络旗下《明日方舟》官方中文漫画平台，刊载《123罗德岛！？》及莱茵生命剧情向等世界观衍生连载与短篇。",
     content_rating: "safe",
 };

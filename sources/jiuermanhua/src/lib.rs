@@ -63,7 +63,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "按少年、少女、青年等讀者分類整理的中文日本漫畫目錄，分別列出連載分話、單行本與番外篇（書庫包含成人向作品）。",
     content_rating: "nsfw",
 };

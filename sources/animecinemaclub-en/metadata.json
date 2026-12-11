@@ -3,7 +3,7 @@
   "name": "Anime Cinema Club",
   "homepage": "https://www.animecinemaclub.com/photographer",
   "language": "en",
-  "author": "Koma source contributors",
+  "author": "erosTeam",
   "version": "0.1.2",
   "nsfw": false,
   "contentRating": "suggestive",
@@ -207,11 +207,11 @@
         "ko": "미국 샌프란시스코의 애니메이션 상영 단체 Anime Cinema Club의 사진 코너로, 크리스토퍼 팡이 상영 행사와 북캘리포니아 축제에서 촬영한 코스프레 사진을 수록한다."
       },
       "source.author": {
-        "zh-Hans": "Koma source contributors",
-        "zh-Hant": "Koma source contributors",
-        "en": "Koma source contributors",
-        "ja": "Koma source contributors",
-        "ko": "Koma source contributors"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       }
     }
   },

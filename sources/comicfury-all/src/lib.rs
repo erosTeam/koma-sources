@@ -6,7 +6,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     description: "The all-languages directory of Comic Fury, an independent webcomic hosting community, lists creator-run sites for original comics in multiple languages, including wordless works.",
-    author: "Koma source contributors",
+    author: "erosTeam",
     content_rating: "unknown",
 };
 const LANG: &str = "all";

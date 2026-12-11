@@ -34,7 +34,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "Hanime1 的成人漫画专区收录日文原作及中文译本，作品页面可见作者、创作团体和汉化署名。",
     content_rating: "nsfw",
 };

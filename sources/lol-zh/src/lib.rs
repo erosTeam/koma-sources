@@ -8,7 +8,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "《英雄联盟》宇宙的官方简体中文漫画栏目，收录以符文之地英雄及星之守护者等衍生设定为题材的漫画。",
     content_rating: "unknown",
 };

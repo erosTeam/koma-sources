@@ -1,7 +1,7 @@
 #![no_std]
 const SOURCE_INFO: SourceInfo = SourceInfo {
     id: "com.globalcomix.de.koma", name: "GlobalComix", version: env!("CARGO_PKG_VERSION"),
-    api_version: "0.2", language: "de", author: "Koma source contributors",
+    api_version: "0.2", language: "de", author: "erosTeam",
     description: "German-language catalogue of the digital comics publishing platform featuring works by independent creators, with site comments.", content_rating: "nsfw",
 };
 const METADATA: &[u8] = include_bytes!("../metadata.json");

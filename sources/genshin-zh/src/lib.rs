@@ -8,7 +8,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "米哈游在《原神》官网发布的中文漫画，以游戏主线前的蒙德为背景，讲述安柏与柯莱的故事。",
     content_rating: "unknown",
 };

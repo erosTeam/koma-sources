@@ -16,7 +16,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "聚合国产仙侠漫画、韩国条漫与日本连载的中文目录，更新卡片标注季数与话次，长篇条目兼附番外与特别篇。",
     content_rating: "safe",
 };

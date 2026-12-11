@@ -11,7 +11,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "历史悠久的综合性中文漫画书库，以日漫连载与单行本齐全、清晰度稳定见长，同时收录国漫、韩漫与欧美作品汉化及原站评论。",
     content_rating: "nsfw",
 };

@@ -11,7 +11,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: "0.1.17",
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "专注中国都市异能、玄幻长篇与日本异世界漫画译本的中文网站（部分早期下架作品仅余标题，整站按成人向分级处理）。",
     content_rating: "nsfw",
 };

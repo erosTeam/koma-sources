@@ -31,7 +31,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: "0.1.11",
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "日本生活与时尚杂志整期期刊数字档案，收录《ViVi》《Non-no》等日系穿搭、美发与家居刊物，兼含日文原刊、往期合刊及部分中文译刊。",
     content_rating: "safe",
 };

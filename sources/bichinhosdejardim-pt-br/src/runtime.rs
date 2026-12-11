@@ -7,7 +7,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     language: "pt-BR",
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
-    author: "Koma source contributors",
+    author: "erosTeam",
     description: "Portuguese-language comic strip by Brazilian cartoonist Clara Gomes starring garden insects and small creatures, syndicated in O Globo since 2010.",
     content_rating: "safe",
 };

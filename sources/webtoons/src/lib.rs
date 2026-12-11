@@ -38,7 +38,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: "0.1.18",
     api_version: "0.2",
     language: "en",
-    author: "Koma source contributors",
+    author: "erosTeam",
     description: "English edition of Naver's global vertical-scroll webtoon platform, featuring contracted originals, translations, and creator-published CANVAS series, with site comments.",
     content_rating: "unknown",
 };

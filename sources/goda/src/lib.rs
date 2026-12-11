@@ -20,7 +20,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description:
         "G站漫画收录国产网络漫画及日本、韩国漫画的中文译本，题材涵盖校园喜剧、恋爱、玄幻与热血动作。",
     content_rating: "safe",

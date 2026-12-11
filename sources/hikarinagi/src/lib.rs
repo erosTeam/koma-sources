@@ -114,7 +114,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh-Hans",
-    author: "Koma",
+    author: "erosTeam",
     description: "日本漫画中文书目数据库站点，作品条目详录日文原名、连载刊物、发行年份与出版社等出版资料。",
     content_rating: "unknown",
 };

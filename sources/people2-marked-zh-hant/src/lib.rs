@@ -3,7 +3,7 @@ use koma_source_sdk::json_utils::*;
 use koma_source_sdk::source::{SourceCapabilities, SourceInfo};
 use koma_source_sdk::{build_get_request, decode_json_body_into, host};
 const SOURCE_INFO: SourceInfo = SourceInfo {
- id:"com.people2.pixnet.marked.zh-hant.koma", name:"人2 漫畫標記圖文", version:env!("CARGO_PKG_VERSION"), api_version:"0.2", language:"zh-Hant", author:"Koma",
+ id:"com.people2.pixnet.marked.zh-hant.koma", name:"人2 漫畫標記圖文", version:env!("CARGO_PKG_VERSION"), api_version:"0.2", language:"zh-Hant", author:"erosTeam",
     description:"台灣插畫創作者的繁體中文部落格，刊載「◎人2 x 生活」等以節慶和日常見聞為主題的圖文短漫，支援原站評論。", content_rating:"unknown",
 };
 const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {

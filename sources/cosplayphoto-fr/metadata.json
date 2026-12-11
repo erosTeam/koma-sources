@@ -25,7 +25,7 @@
   "name": "cosplay.photo",
   "homepage": "https://cosplay.photo/portfolio",
   "language": "fr",
-  "author": "Koma source contributors",
+  "author": "erosTeam",
   "version": "0.1.2",
   "nsfw": false,
   "contentRating": "suggestive",
@@ -234,11 +234,11 @@
         "fr": "Portfolio du photographe indépendant Fabrice Fiorucci, établi sur la Côte d’Azur, consacré aux portraits de cosplay réalisés en convention et en extérieur."
       },
       "source.author": {
-        "zh-Hans": "Koma source contributors",
-        "zh-Hant": "Koma source contributors",
-        "en": "Koma source contributors",
-        "ja": "Koma source contributors",
-        "ko": "Koma source contributors"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       }
     }
   }

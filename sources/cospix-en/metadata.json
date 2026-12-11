@@ -24,7 +24,7 @@
   "language": "en",
   "homepage": "https://cospix.net/gallery",
   "version": "0.1.7",
-  "author": "Koma source contributors",
+  "author": "erosTeam",
   "contentRating": "suggestive",
   "nsfw": false,
   "minAppVersion": "1.5.5",
@@ -189,11 +189,11 @@
         "ko": "코스픽스는 코스플레이어와 사진가를 위한 영어권 커뮤니티로, 북미의 행사 사진과 회원들이 협업해 촬영한 캐릭터 인물 사진을 수록한다."
       },
       "source.author": {
-        "zh-Hans": "Koma source contributors",
-        "zh-Hant": "Koma source contributors",
-        "en": "Koma source contributors",
-        "ja": "Koma source contributors",
-        "ko": "Koma source contributors"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       },
       "listing.archive": {
         "zh-Hans": "公开相册",

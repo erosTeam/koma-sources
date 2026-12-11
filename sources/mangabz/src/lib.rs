@@ -50,7 +50,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "日本漫畫中文漢化主站，緊跟週刊與月刊進度更新《海賊王》《一拳超人》等連載長篇、已完結系列及單卷作品。",
     content_rating: "safe",
 };

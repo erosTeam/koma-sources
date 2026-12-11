@@ -232,7 +232,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "國內玄幻與都市題材中文網路漫畫站點（rumanhua2.com，支援原站章節評論），匯集長篇連載與節奏輕快的短篇漫畫。",
     content_rating: "safe",
 };

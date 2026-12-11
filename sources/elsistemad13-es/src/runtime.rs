@@ -35,7 +35,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     api_version: "0.2",
     language: LANGUAGE,
     description: "Spanish humor webcomic El Sistema D13 drawn by Joan Tretze since 2009, covering tabletop role-playing games, internet culture, everyday life, and fourth-wall-breaking meta jokes.",
-    author: "Koma source contributors",
+    author: "erosTeam",
     content_rating: "safe",
 };
 const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {

@@ -31,7 +31,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "高人氣中文成人向 ACG 漫畫社群（主站用戶端社群，區分於同名網頁站），須登入帳號瀏覽，收錄同人誌、單行本與多語漢化作品，支援作者／畫師搜尋與作品評論。",
     content_rating: "nsfw",
 };

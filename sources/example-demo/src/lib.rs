@@ -27,7 +27,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: "0.1.0",
     api_version: "0.2",
     description: "A demo source using JSONPlaceholder API. Not a real manga source.",
-    author: "Koma Contributors",
+    author: "erosTeam",
     content_rating: "safe",
 };
 

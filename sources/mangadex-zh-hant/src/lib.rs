@@ -10,7 +10,7 @@ use koma_source_sdk::{
 mod chapter_chronology;
 type E = &'static str;
 const MAX: usize = 1048576;
-const SOURCE_INFO:SourceInfo=SourceInfo{id:"org.mangadex.zh-hant.koma",name:"MangaDex",version:env!("CARGO_PKG_VERSION"),api_version:"0.2",language:"zh-Hant",author:"Koma",description:"多語言社群漫畫平台的繁體中文分區，收錄譯者與漢化組上傳的中譯作品，並按章節標註譯組。",content_rating:"nsfw"};
+const SOURCE_INFO:SourceInfo=SourceInfo{id:"org.mangadex.zh-hant.koma",name:"MangaDex",version:env!("CARGO_PKG_VERSION"),api_version:"0.2",language:"zh-Hant",author:"erosTeam",description:"多語言社群漫畫平台的繁體中文分區，收錄譯者與漢化組上傳的中譯作品，並按章節標註譯組。",content_rating:"nsfw"};
 const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {
     search: true,
     manga_detail: true,
@@ -1484,7 +1484,7 @@ pub extern "C" fn koma_source_init(ptr: u32, len: u32) -> i32 {
 #[no_mangle]
 pub extern "C" fn koma_source_info() -> u32 {
     response_buffer().write_success_parts("source_info", &[
- b"{\"sourceInfo\":{\"id\":\"", SOURCE_INFO.id.as_bytes(), b"\",\"name\":\"", SOURCE_INFO.name.as_bytes(), b"\",\"version\":\"", SOURCE_INFO.version.as_bytes(), b"\",\"apiVersion\":\"0.2\",\"language\":\"zh-Hant\",\"author\":\"Koma\",\"description\":\"",SOURCE_INFO.description.as_bytes(),
+ b"{\"sourceInfo\":{\"id\":\"", SOURCE_INFO.id.as_bytes(), b"\",\"name\":\"", SOURCE_INFO.name.as_bytes(), b"\",\"version\":\"", SOURCE_INFO.version.as_bytes(), b"\",\"apiVersion\":\"0.2\",\"language\":\"zh-Hant\",\"author\":\"erosTeam\",\"description\":\"",SOURCE_INFO.description.as_bytes(),
  "\",\"contentRating\":\"nsfw\",\"localizedNames\":{\"zh-Hans\":\"MangaDex（繁体中文）\",\"zh-Hant\":\"MangaDex（繁體中文）\",\"en\":\"MangaDex (Traditional Chinese)\"}},\"capabilities\":{\"search\":true,\"mangaDetail\":true,\"chapters\":true,\"pages\":true,\"listings\":true,\"mangaList\":true,\"imageRequest\":true,\"home\":false,\"filters\":true,\"settings\":true,\"future\":{\"login\":false,\"auth\":false,\"process_page_image\":false,\"page_description\":false,\"base_url\":false,\"deeplink\":false,\"migration\":false}}}".as_bytes()
  ])
 }

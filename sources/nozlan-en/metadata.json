@@ -1,7 +1,7 @@
 {
   "id": "com.nozlan.en.koma",
   "version": "0.1.6",
-  "author": "Koma source contributors",
+  "author": "erosTeam",
   "name": "NoZLan",
   "language": "en",
   "homepage": "https://www.nozlan.com/cosplay",
@@ -239,11 +239,11 @@
         "ko": "네덜란드와 벨기에의 애니메이션 컨벤션 현장 기록 및 코스플레이어 인물 사진을 담은 영어 사진 포트폴리오다."
       },
       "source.author": {
-        "zh-Hans": "Koma source contributors",
-        "zh-Hant": "Koma source contributors",
-        "en": "Koma source contributors",
-        "ja": "Koma source contributors",
-        "ko": "Koma source contributors"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       }
     }
   },

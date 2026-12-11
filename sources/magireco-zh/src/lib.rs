@@ -8,7 +8,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "《魔法纪录》官方四格漫画《魔法报告》第一季的简体中文版，由漫画家帕帕创作，以游戏角色和玩法为题材。",
     content_rating: "unknown",
 };

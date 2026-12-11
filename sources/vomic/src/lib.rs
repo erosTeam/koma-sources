@@ -36,7 +36,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh-Hans",
-    author: "Koma",
+    author: "erosTeam",
     description: "中文漫画创作社区，以动漫和游戏同人短篇为主，也刊载原创四格漫画及由掷骰决定情节的安科连载。",
     content_rating: "safe",
 };

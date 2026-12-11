@@ -8,7 +8,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh-Hant",
-    author: "Koma",
+    author: "erosTeam",
     description: "臺灣國科會科技大觀園的科普漫畫專欄，收錄繁體中文科普漫畫競賽作品，涵蓋自然科學與應用科技。",
     content_rating: "unknown",
 };

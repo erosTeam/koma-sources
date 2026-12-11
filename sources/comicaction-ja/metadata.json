@@ -182,11 +182,11 @@
         "ko": "웹 액션은 일본 후타바샤의 공식 웹만화 플랫폼으로, 《만화 액션》 연재작과 웹 오리지널 만화, 단편을 게재한다."
       },
       "source.author": {
-        "zh-Hans": "Koma 书源贡献者",
-        "zh-Hant": "Koma 書源貢獻者",
-        "en": "Koma source contributors",
-        "ja": "Koma ソース開発メンバー",
-        "ko": "Koma 소스 기여자"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       }
     }
   },

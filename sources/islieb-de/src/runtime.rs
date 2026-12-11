@@ -30,7 +30,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     api_version: "0.2",
     language: LANGUAGE,
     description: "German minimalist stick-figure comic blog islieb by Eylou, presenting short strips about love, social life, and everyday absurdities alongside recurring alpacas, cats, and cookies.",
-    author: "Koma source contributors",
+    author: "erosTeam",
     content_rating: "safe",
 };
 const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {

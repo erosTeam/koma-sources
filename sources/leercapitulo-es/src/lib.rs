@@ -39,7 +39,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     api_version: "0.2",
     language: "es",
     description: "Spanish-language manga aggregator compiling Spanish translations of Japanese series, Korean apocalypse/adventure webtoons, and Chinese cultivation comics.",
-    author: "Koma source contributors",
+    author: "erosTeam",
     content_rating: "sfw",
 };
 const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {

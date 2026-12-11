@@ -4,7 +4,7 @@
   "language": "zh-Hant",
   "homepage": "https://www.hrcm.ntpc.gov.tw/Service/Publications/Comic",
   "version": "0.1.5",
-  "author": "Koma source contributors",
+  "author": "erosTeam",
   "contentRating": "safe",
   "nsfw": false,
   "minAppVersion": "1.5.5",
@@ -169,11 +169,11 @@
         "ko": "대만 신베이시 정부 고수부지 공정관리처가 공개한 번체 중국어 네 컷 만화로, 지역 하천변 공원의 경관과 습지 생태를 소개한다."
       },
       "source.author": {
-        "zh-Hans": "Koma source contributors",
-        "zh-Hant": "Koma source contributors",
-        "en": "Koma source contributors",
-        "ja": "Koma source contributors",
-        "ko": "Koma source contributors"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       },
       "listing.archive": {
         "zh-Hans": "四格漫画",

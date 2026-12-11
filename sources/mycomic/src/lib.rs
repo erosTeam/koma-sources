@@ -13,7 +13,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description:
         "支援簡繁切換的中文漫畫書庫，兼收日本漫畫單行本（含卷末附篇或番外）與韓國長篇條漫譯本，書庫包含成人向作品。",
     content_rating: "nsfw",

@@ -4,7 +4,7 @@
   "language": "de",
   "homepage": "https://skv-net.ch/mobilegallery/allgallery.php",
   "version": "0.1.5",
-  "author": "Koma source contributors",
+  "author": "erosTeam",
   "contentRating": "suggestive",
   "nsfw": false,
   "minAppVersion": "1.5.5",
@@ -169,11 +169,11 @@
         "ko": "스위스 코스프레 행사 사진 아카이브로, 베른 히어로페스트 등에서 촬영한 무대 경연, 런웨이, 인물 사진을 수록한다."
       },
       "source.author": {
-        "zh-Hans": "Koma source contributors",
-        "zh-Hant": "Koma source contributors",
-        "en": "Koma source contributors",
-        "ja": "Koma source contributors",
-        "ko": "Koma source contributors"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       },
       "listing.archive": {
         "zh-Hans": "公开目录",

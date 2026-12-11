@@ -20,7 +20,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "all",
-    author: "Koma",
+    author: "erosTeam",
     description: "Buondua is an Asian portrait photography archive with model photo sets and cosplay galleries from mainland China, South Korea, and Taiwan. Some sets are intended for adults.",
     content_rating: "nsfw",
 };

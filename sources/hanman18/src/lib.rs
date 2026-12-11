@@ -60,7 +60,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "韩漫十八汇集韩国全彩成人条漫的中文译本，另有少量以真人摄影照片编排格子的成人向作品。",
     content_rating: "nsfw",
 };

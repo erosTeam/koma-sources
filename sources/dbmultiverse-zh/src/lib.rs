@@ -15,7 +15,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "法国团队创作的《龙珠》同人漫画《龙珠多元宇宙》中文版，主线为平行宇宙间的武道大会。",
     content_rating: "safe",
 };

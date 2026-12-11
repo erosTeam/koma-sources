@@ -34,7 +34,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     api_version: "0.2",
     language: LANGUAGE,
     description: "French documentary webtoon library by Citytoon presenting vertical-scroll comics on historical sites in Nouvelle-Aquitaine—such as Charroux Abbey and the siege of La Rochelle—alongside profiles of athletes and sporting events.",
-    author: "Koma source contributors",
+    author: "erosTeam",
     content_rating: "safe",
 };
 const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {

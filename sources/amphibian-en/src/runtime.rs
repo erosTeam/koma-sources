@@ -29,7 +29,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     api_version: "0.2",
     language: "en",
     description: "English-language tech workplace comic by Casey Leonard running since 2014, spanning over 820 strips about frogs running a software startup. This source loads official static strip exports; animations and interactive features remain web-only.",
-    author: "Koma source contributors",
+    author: "erosTeam",
     content_rating: "safe",
 };
 const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {

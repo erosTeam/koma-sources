@@ -21,7 +21,7 @@
   },
   "id": "com.zerostudio.zh.hant.koma",
   "version": "0.1.4",
-  "author": "Koma source contributors",
+  "author": "erosTeam",
   "name": "0% Studio 漫畫書架",
   "language": "zh-Hant",
   "homepage": "https://0studiohk.com/comic/",
@@ -231,11 +231,11 @@
         "ko": "홍콩 독립 만화 스튜디오 0% Studio의 번체 중국어 작품 목록으로, 삼국지와 요재지이 소재의 각색 만화와 창작 판타지 연재작을 싣는다."
       },
       "source.author": {
-        "zh-Hans": "Koma source contributors",
-        "zh-Hant": "Koma source contributors",
-        "en": "Koma source contributors",
-        "ja": "Koma source contributors",
-        "ko": "Koma source contributors"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       }
     }
   },

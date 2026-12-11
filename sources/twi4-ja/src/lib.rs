@@ -36,7 +36,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "ja",
-    author: "Koma",
+    author: "erosTeam",
     description: "日本星海社运营的网络漫画栏目，连载日语原创四格漫画，并在社交媒体与出版社网站刊载。",
     content_rating: "safe",
 };

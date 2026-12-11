@@ -141,7 +141,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     api_version: "0.2",
     description:
         "コミックDAYSは講談社の公式漫画配信サイト。『モーニング』『アフタヌーン』などの雑誌連載と、サイト独自のオリジナル作品を掲載する。",
-    author: "Koma source contributors",
+    author: "erosTeam",
     content_rating: "mixed",
 };
 const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {

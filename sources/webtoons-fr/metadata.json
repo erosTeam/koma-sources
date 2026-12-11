@@ -111,11 +111,11 @@
         "ko": "WEBTOON (프랑스어)"
       },
       "source.author": {
-        "zh-Hans": "Koma 书源贡献者",
-        "zh-Hant": "Koma 書源貢獻者",
-        "en": "Koma source contributors",
-        "ja": "Koma ソース開発メンバー",
-        "ko": "Koma 소스 기여자"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       },
       "listing.popular": {
         "zh-Hans": "热门",
@@ -539,11 +539,11 @@
         "ko": "네이버 산하 글로벌 웹툰 플랫폼의 프랑스어판으로, 정식 연재작·번역작과 CANVAS 창작자 투고작을 함께 제공한며 원사이트 댓글을 지원한다."
       },
       "author": {
-        "zh-Hans": "Koma 书源贡献者",
-        "zh-Hant": "Koma 書源貢獻者",
-        "en": "Koma source contributors",
-        "ja": "Koma ソース開発メンバー",
-        "ko": "Koma 소스 기여자"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       }
     }
   },

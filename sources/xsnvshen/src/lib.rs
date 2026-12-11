@@ -33,7 +33,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "中文成人向亞洲模特寫真庫，按出鏡模特、服飾專題（如旗袍、泳裝）以及中港台機構與日本雜誌編號編排成套棚拍圖集。",
     content_rating: "nsfw",
 };

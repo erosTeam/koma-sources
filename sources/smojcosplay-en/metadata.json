@@ -24,7 +24,7 @@
   "language": "en",
   "homepage": "https://cosplay.tjc.me.uk/gallery/",
   "version": "0.1.2",
-  "author": "Koma source contributors",
+  "author": "erosTeam",
   "contentRating": "suggestive",
   "nsfw": false,
   "minAppVersion": "1.5.5",
@@ -189,11 +189,11 @@
         "ko": "Smoj의 영국 코스프레 사진 포트폴리오다. 런던을 비롯한 영국 각지 컨벤션의 행사장 사진, 인물 사진, 단체 사진을 수록한다."
       },
       "source.author": {
-        "zh-Hans": "Koma source contributors",
-        "zh-Hant": "Koma source contributors",
-        "en": "Koma source contributors",
-        "ja": "Koma source contributors",
-        "ko": "Koma source contributors"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       },
       "listing.archive": {
         "zh-Hans": "公开目录",

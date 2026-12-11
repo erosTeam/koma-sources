@@ -33,7 +33,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     api_version: "0.2",
     language: "pt-BR",
     description: "Personal Brazilian Portuguese webcomic site by Fábio Coala archiving over 2,360 numbered animal strips alongside narrative series like IO and O Monstro.",
-    author: "Koma source contributors",
+    author: "erosTeam",
     content_rating: "safe",
 };
 const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {

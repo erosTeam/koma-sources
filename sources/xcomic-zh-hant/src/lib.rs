@@ -29,7 +29,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh-Hant",
-    author: "Koma",
+    author: "erosTeam",
     description:
         "同時收錄日本分頁漫畫與韓國全彩縱向條漫譯作的繁體中文目錄，部分章節保留多個發布版本供切換閱讀。",
     content_rating: "nsfw",
@@ -2018,7 +2018,7 @@ pub extern "C" fn koma_source_init(ptr: u32, len: u32) -> i32 {
 #[no_mangle]
 pub extern "C" fn koma_source_info() -> u32 {
     response_buffer().write_success_parts("source_info", &[
- b"{\"sourceInfo\":{\"id\":\"", SOURCE_INFO.id.as_bytes(), b"\",\"name\":\"", SOURCE_INFO.name.as_bytes(), b"\",\"version\":\"", SOURCE_INFO.version.as_bytes(), b"\",\"apiVersion\":\"0.2\",\"language\":\"zh-Hant\",\"author\":\"Koma\",\"description\":\"",SOURCE_INFO.description.as_bytes(),
+ b"{\"sourceInfo\":{\"id\":\"", SOURCE_INFO.id.as_bytes(), b"\",\"name\":\"", SOURCE_INFO.name.as_bytes(), b"\",\"version\":\"", SOURCE_INFO.version.as_bytes(), b"\",\"apiVersion\":\"0.2\",\"language\":\"zh-Hant\",\"author\":\"erosTeam\",\"description\":\"",SOURCE_INFO.description.as_bytes(),
  "\",\"contentRating\":\"nsfw\",\"localizedNames\":{\"zh-Hans\":\"XCOMIC（繁体中文）\",\"zh-Hant\":\"XCOMIC（繁體中文）\",\"en\":\"XCOMIC (Traditional Chinese)\"}},\"capabilities\":{\"search\":true,\"mangaDetail\":true,\"chapters\":true,\"pages\":true,\"listings\":true,\"mangaList\":true,\"imageRequest\":true,\"home\":false,\"filters\":".as_bytes(), if SOURCE_CAPS.filters { b"true" } else { b"false" }, ",\"settings\":true,\"future\":{\"login\":false,\"auth\":false,\"process_page_image\":false,\"page_description\":false,\"base_url\":false,\"deeplink\":false,\"migration\":false}}}".as_bytes()
  ])
 }

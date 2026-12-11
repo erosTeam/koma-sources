@@ -35,7 +35,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "en",
-    author: "Koma",
+    author: "erosTeam",
     description: "以英語為主的數位漫畫與網文平台，刊載《The Beginning After the End》等小說改編條漫、簽約原創及作者投稿，支援原站評論，部分話數須付費解鎖。",
     content_rating: "unknown",
 };

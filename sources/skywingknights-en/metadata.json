@@ -4,7 +4,7 @@
   "language": "en",
   "homepage": "https://www.skywingknights.com/galleries/photography-gallery/",
   "version": "0.1.3",
-  "author": "Koma source contributors",
+  "author": "erosTeam",
   "contentRating": "suggestive",
   "nsfw": false,
   "minAppVersion": "1.5.5",
@@ -169,11 +169,11 @@
         "ko": "미국 워싱턴 D.C. 일대와 북미 컨벤션에서 촬영한 개인 인물 및 단체 코스프레 사진을 담은 사진 포트폴리오다."
       },
       "source.author": {
-        "zh-Hans": "Koma source contributors",
-        "zh-Hant": "Koma source contributors",
-        "en": "Koma source contributors",
-        "ja": "Koma source contributors",
-        "ko": "Koma source contributors"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       },
       "listing.archive": {
         "zh-Hans": "公开目录",

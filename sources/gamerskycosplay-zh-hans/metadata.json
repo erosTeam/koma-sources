@@ -3,7 +3,7 @@
   "name": "游民星空 Cosplay",
   "homepage": "https://www.gamersky.com/ent/73/",
   "language": "zh-Hans",
-  "author": "Koma source contributors",
+  "author": "erosTeam",
   "version": "0.1.2",
   "nsfw": false,
   "contentRating": "suggestive",
@@ -212,11 +212,11 @@
         "ko": "중국 게임 매체 유민성공의 코스프레 코너로, 게임 및 애니메이션 캐릭터의 스튜디오 화보와 행사 현장 사진을 게재한다."
       },
       "source.author": {
-        "zh-Hans": "Koma source contributors",
-        "zh-Hant": "Koma source contributors",
-        "en": "Koma source contributors",
-        "ja": "Koma source contributors",
-        "ko": "Koma source contributors"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       }
     }
   },

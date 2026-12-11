@@ -24,7 +24,7 @@
   "language": "en",
   "homepage": "https://upcomingcons.com/all-pictures",
   "version": "0.1.7",
-  "author": "Koma source contributors",
+  "author": "erosTeam",
   "contentRating": "suggestive",
   "nsfw": false,
   "minAppVersion": "1.5.5",
@@ -189,11 +189,11 @@
         "ko": "북미 행사 정보 사이트 UpcomingCons의 사진 자료실로, 애니메이션과 대중문화 행사에서 촬영한 코스프레, 행사 현장, 단체 사진을 수록한다."
       },
       "source.author": {
-        "zh-Hans": "Koma source contributors",
-        "zh-Hant": "Koma source contributors",
-        "en": "Koma source contributors",
-        "ja": "Koma source contributors",
-        "ko": "Koma source contributors"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       },
       "listing.archive": {
         "zh-Hans": "公开目录",

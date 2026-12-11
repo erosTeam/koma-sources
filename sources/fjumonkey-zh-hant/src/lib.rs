@@ -3,7 +3,7 @@ use koma_source_sdk::json_utils::*;
 use koma_source_sdk::source::{SourceCapabilities, SourceInfo};
 use koma_source_sdk::{build_get_request, decode_json_body_into, host};
 const SOURCE_INFO: SourceInfo = SourceInfo {
- id:"com.fjumonkey.pixnet.zh-hant.koma", name:"輔大猴・四格漫畫", version:env!("CARGO_PKG_VERSION"), api_version:"0.2", language:"zh-Hant", author:"Koma",
+ id:"com.fjumonkey.pixnet.zh-hant.koma", name:"輔大猴・四格漫畫", version:env!("CARGO_PKG_VERSION"), api_version:"0.2", language:"zh-Hant", author:"erosTeam",
  description:"臺灣漫畫作者輔大猴在個人部落格發表的繁體中文四格漫畫，題材取自日常生活與人際互動。", content_rating:"unknown",
 };
 const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {

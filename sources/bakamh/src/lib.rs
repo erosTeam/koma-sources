@@ -45,7 +45,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "BakaMH 的中文书库集中于韩国彩色耽美条漫译本，涵盖现代恋爱与宫廷题材，并包含成人向作品。",
     content_rating: "nsfw",
 };

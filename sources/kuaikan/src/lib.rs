@@ -12,7 +12,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "中國大陸原創全彩豎屏條漫平台，刊載《怦然心動》《甜美的咬痕》《谷圍南亭》等青春戀愛、懸疑與民俗奇幻連載，支援原站評論，部分章節須購買。",
     content_rating: "safe",
 };

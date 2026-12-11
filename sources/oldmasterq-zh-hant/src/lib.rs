@@ -8,7 +8,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: "0.1.6",
     api_version: "0.2",
     language: "zh-Hant",
-    author: "Koma",
+    author: "erosTeam",
     description: "香港漫畫《老夫子》的官方繁體中文網站，收錄以老夫子、大番薯和秦先生為主角的幽默短篇。",
     content_rating: "unknown",
 };

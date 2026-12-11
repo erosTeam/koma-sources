@@ -42,7 +42,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "同名網頁漫畫站（m.bikamanhua.com，區分於用戶端社群版嗶咔），按題材、人氣與更新整理國產修真奇幻長篇及日韓漫畫中文譯本。",
     content_rating: "safe",
 };

@@ -8,7 +8,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: "0.1.10",
     api_version: "0.2",
     language: "zh-Hant",
-    author: "Koma",
+    author: "erosTeam",
     description: "台灣漫畫作者 ULTIMATE 發表於創意漫畫大亂鬥（WeiComic）平台的繁體中文短篇漫畫《隆少年》。",
     content_rating: "unknown",
 };

@@ -47,7 +47,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     description: "KADOKAWA公式の日本語ウェブ漫画プラットフォーム。同社漫画誌やレーベル作品、ガンダム外伝、ライトノベル原作のコミカライズを掲載する。",
-    author: "Koma source contributors",
+    author: "erosTeam",
     content_rating: "mixed",
 };
 const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {

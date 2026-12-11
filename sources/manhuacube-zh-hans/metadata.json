@@ -3,7 +3,7 @@
   "name": "MANHUACUBE",
   "homepage": "https://lehuo.art/",
   "language": "zh-Hans",
-  "author": "Koma source contributors",
+  "author": "erosTeam",
   "version": "0.1.4",
   "nsfw": false,
   "contentRating": "suggestive",
@@ -179,11 +179,11 @@
         "ko": "만화가 쑤이안러훠의 중국어 간체 작품 사이트로, 오리지널 판타지 연재작과 종이책에 수록된 단편을 게재한다."
       },
       "source.author": {
-        "zh-Hans": "Koma source contributors",
-        "zh-Hant": "Koma source contributors",
-        "en": "Koma source contributors",
-        "ja": "Koma source contributors",
-        "ko": "Koma source contributors"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       },
       "listing.archive": {
         "zh-Hans": "作品目录",

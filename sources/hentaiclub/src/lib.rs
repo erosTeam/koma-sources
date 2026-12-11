@@ -25,7 +25,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "中文角色扮演與二次元主題成人攝影圖庫，按題材標籤劃分 R-15 與 R-18 分區，每部套圖整冊打包瀏覽。",
     content_rating: "unknown",
 };

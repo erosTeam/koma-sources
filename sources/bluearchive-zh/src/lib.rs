@@ -8,7 +8,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: "0.1.5",
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "游戏《蔚蓝档案》中国官网的简体中文四格漫画，以基沃托斯学生的校园生活为主题。",
     content_rating: "unknown",
 };

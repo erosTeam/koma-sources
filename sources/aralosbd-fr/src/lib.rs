@@ -36,7 +36,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     api_version: "0.2",
     language: "fr",
     description: "Aralos BD is an independent French webcomics platform that publishes original comics by French creators and French translations of international works. It accepts submissions from creators.",
-    author: "Koma source contributors",
+    author: "erosTeam",
     content_rating: "sfw",
 };
 const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {

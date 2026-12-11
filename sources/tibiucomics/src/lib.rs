@@ -36,7 +36,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "TIBIU 的中文耽美漫畫庫以韓國全彩耽美條漫譯本為主，兼收中國作者原創耽美連載，包含成人向內容。",
     content_rating: "nsfw",
 };

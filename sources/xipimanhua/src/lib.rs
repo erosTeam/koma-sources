@@ -52,7 +52,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "中文成人向綜合漫畫書庫，同時收錄《一人之下》等國產長篇與《劍尊歸來》《某天成為魔神》等韓國武俠、重生條漫及日漫譯本。",
     content_rating: "nsfw",
 };

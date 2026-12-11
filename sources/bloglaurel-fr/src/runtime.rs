@@ -7,7 +7,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     language: "fr",
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
-    author: "Koma source contributors",
+    author: "erosTeam",
     description: "Personal French comic blog run by Laurel since 2003, serializing her game-studio startup memoir Comme convenu and California family diary Californid.",
     content_rating: "suggestive",
 };

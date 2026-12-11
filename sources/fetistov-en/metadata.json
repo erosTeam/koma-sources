@@ -3,7 +3,7 @@
   "name": "Ruslan Fetistov",
   "homepage": "https://fetistov.com/en/cosplay-art-photo/",
   "language": "en",
-  "author": "Koma source contributors",
+  "author": "erosTeam",
   "version": "0.1.2",
   "nsfw": false,
   "contentRating": "suggestive",
@@ -179,11 +179,11 @@
         "ko": "사진가 루슬란 페티스토프의 코스프레 포트폴리오로, 조명 연출과 디지털 후반 작업을 활용해 게임과 판타지 캐릭터를 표현한다."
       },
       "source.author": {
-        "zh-Hans": "Koma source contributors",
-        "zh-Hant": "Koma source contributors",
-        "en": "Koma source contributors",
-        "ja": "Koma source contributors",
-        "ko": "Koma source contributors"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       },
       "listing.archive": {
         "zh-Hans": "摄影图集",

@@ -24,7 +24,7 @@
   "language": "ja",
   "homepage": "https://archive.worldcosplaysummit.jp/archive_event.html",
   "version": "0.1.2",
-  "author": "Koma source contributors",
+  "author": "erosTeam",
   "contentRating": "safe",
   "nsfw": false,
   "minAppVersion": "1.5.5",
@@ -189,11 +189,11 @@
         "ko": "일본 나고야 세계 코스프레 서밋의 공식 사진 자료실로, 2016년부터 2018년까지 참가한 각국 및 지역 대표팀의 사진을 수록한다."
       },
       "source.author": {
-        "zh-Hans": "Koma source contributors",
-        "zh-Hant": "Koma source contributors",
-        "en": "Koma source contributors",
-        "ja": "Koma source contributors",
-        "ko": "Koma source contributors"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       },
       "listing.archive": {
         "zh-Hans": "大会档案",

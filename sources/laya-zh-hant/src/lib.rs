@@ -8,7 +8,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh-Hant",
-    author: "Koma",
+    author: "erosTeam",
     description: "臺灣精神科醫師雷亞與漫畫家兩元合作的《醫院也瘋狂》漫畫官網，刊載以醫療與醫院日常為主題的四格漫畫。",
     content_rating: "unknown",
 };

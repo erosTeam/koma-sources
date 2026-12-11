@@ -30,7 +30,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "歷史悠久的綜合中文漫畫站點，匯集《妖神記》等國產仙俠長篇、《王者天下》等日漫漢化與《古惑仔》等香港武俠連載，支援原站章節評論。",
     content_rating: "nsfw",
 };

@@ -37,7 +37,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     description: "コミックボーダーはリイド社が発行するウェブ漫画誌。神話を題材とした作品やファンタジー、アクションなどのオリジナル漫画を連載する。",
-    author: "Koma source contributors",
+    author: "erosTeam",
     content_rating: "safe",
 };
 const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {

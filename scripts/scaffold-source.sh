@@ -85,7 +85,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: "0.1.0",
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "$NAME_TITLE source.",
     content_rating: "safe",
 };

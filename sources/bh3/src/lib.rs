@@ -14,7 +14,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma source contributors",
+    author: "erosTeam",
     description: "米哈游游戏《崩坏3》的官方简体中文漫画网站，刊载补充游戏世界观与角色背景的衍生作品。",
     content_rating: "safe",
 };

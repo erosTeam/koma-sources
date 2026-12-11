@@ -3,7 +3,7 @@
   "name": "Nijio Photography",
   "homepage": "https://www.nijiophotography.com/portfolio.php",
   "language": "en",
-  "author": "Koma source contributors",
+  "author": "erosTeam",
   "version": "0.1.5",
   "nsfw": false,
   "contentRating": "suggestive",
@@ -179,11 +179,11 @@
         "ko": "체코 사진작가의 영어 코스프레 포트폴리오로, 로케이션 연출과 특수 분장을 활용한 캐릭터 인물 사진이 특징이다."
       },
       "source.author": {
-        "zh-Hans": "Koma source contributors",
-        "zh-Hant": "Koma source contributors",
-        "en": "Koma source contributors",
-        "ja": "Koma source contributors",
-        "ko": "Koma source contributors"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       },
       "listing.archive": {
         "zh-Hans": "作品目录",

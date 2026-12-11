@@ -8,7 +8,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: "0.1.7",
     api_version: "0.2",
     language: "zh-Hant",
-    author: "Koma",
+    author: "erosTeam",
     description:
         "臺灣經濟部智慧財產局的迷你漫畫專欄，以繁體中文短篇介紹商標、專利及其他智慧財產權概念。",
     content_rating: "unknown",

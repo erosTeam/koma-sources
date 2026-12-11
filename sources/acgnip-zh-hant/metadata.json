@@ -1,7 +1,7 @@
 {
   "id": "com.acgnip.zh.hant.koma",
   "version": "0.1.5",
-  "author": "Koma source contributors",
+  "author": "erosTeam",
   "name": "ACGNIP",
   "language": "zh-Hant",
   "homepage": "https://www.acgn.hk/list",
@@ -204,11 +204,11 @@
         "ko": "홍콩 만화·애니메이션 정보 플랫폼으로, 《봉신기》 등 번체 중국어 홍콩 만화 연재작과 현지 작가 인터뷰, 업계 소식을 싣는다."
       },
       "source.author": {
-        "zh-Hans": "Koma source contributors",
-        "zh-Hant": "Koma source contributors",
-        "en": "Koma source contributors",
-        "ja": "Koma source contributors",
-        "ko": "Koma source contributors"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       }
     }
   },

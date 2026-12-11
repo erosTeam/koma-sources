@@ -43,7 +43,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "匯集《血族Bloodline》《東西不見啦》等國產連載及日韓漫畫中文譯作的平台，支援章末吐槽與原站章節評論（部分話數受原站權限限制）。",
     content_rating: "unknown",
 };

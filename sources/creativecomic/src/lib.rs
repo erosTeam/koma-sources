@@ -40,7 +40,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh-Hant",
-    author: "Koma",
+    author: "erosTeam",
     description: "源自臺灣數位典藏計畫與《CCC 創作集》的繁體中文漫畫平台，刊載臺灣原創連載及本地出版社的漫畫電子版。",
     content_rating: "safe",
 };

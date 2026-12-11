@@ -3,7 +3,7 @@
   "name": "圓夢繪本",
   "homepage": "https://storybook.nlpi.edu.tw/",
   "language": "zh-Hant",
-  "author": "Koma source contributors",
+  "author": "erosTeam",
   "version": "0.1.5",
   "nsfw": false,
   "contentRating": "safe",
@@ -219,11 +219,11 @@
         "ko": "대만 국립공공정보도서관이 운영하는 번체 중국어 창작 그림책 아카이브로, 학생 창작물과 지역 문화 소재, 공모전 수상작을 수록한다."
       },
       "source.author": {
-        "zh-Hans": "Koma source contributors",
-        "zh-Hant": "Koma source contributors",
-        "en": "Koma source contributors",
-        "ja": "Koma source contributors",
-        "ko": "Koma source contributors"
+        "zh-Hans": "erosTeam",
+        "zh-Hant": "erosTeam",
+        "en": "erosTeam",
+        "ja": "erosTeam",
+        "ko": "erosTeam"
       },
       "filter.sel": {
         "zh-Hans": "社会情绪学习",

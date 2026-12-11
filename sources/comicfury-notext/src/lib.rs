@@ -6,7 +6,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     description: "No-text section of an independent webcomic hosting community, indexing wordless comics hosted on creator-run sites.",
-    author: "Koma source contributors",
+    author: "erosTeam",
     content_rating: "unknown",
 };
 const LANG: &str = "all";

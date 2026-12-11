@@ -44,7 +44,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "同名中文漫画站（m.rumanhua.org，区分于 rumanhua2.com），榜单同时涵盖《神印王座》《绍宋》等国漫及《海贼王》《神之塔》等日韩译本。",
     content_rating: "safe",
 };

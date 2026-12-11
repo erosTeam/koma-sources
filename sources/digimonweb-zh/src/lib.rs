@@ -27,7 +27,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "万代数码宝贝官网连载的《DIGIMON DREAMERS》官方中文版，由薮野展也绘制，围绕少年鼓堂律与脉冲兽的搭档日常展开。",
     content_rating: "safe",
 };

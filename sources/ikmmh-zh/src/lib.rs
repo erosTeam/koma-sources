@@ -504,22 +504,33 @@ fn fetch_response(
         &mut n,
         b",\"timeoutMs\":15000,\"responseKind\":\"bodyText\"}",
     )?;
-    let z = host::http_request(&b[..n], http_out()).map_err(|_| "transport error")?;
+    let z = host::http_request(&b[..n], http_out()).map_err(|_| "network_error")?;
     if z >= MAX {
         return Err("HTTP capacity");
     };
     let env = &http_out()[..z];
     valid_json(env)?;
-    let status = num(member(env, b"status")?
-        .or(member(env, b"statusCode")?)
-        .ok_or("status missing")?)?;
+    // The host reports TLS and connection failures without an HTTP status.
+    let status = member(env, b"status")?.or(member(env, b"statusCode")?);
+    let Some(status) = status.filter(|status| *status != b"null") else {
+        let code = member(env, b"error")?.and_then(|error| text(error, b"code").ok());
+        return Err(match code {
+            Some(b"network_error") => "network_error",
+            Some(b"timeout") => "timeout",
+            _ => "status missing",
+        });
+    };
+    let status = num(status)?;
     if status == 403 {
         // Only the provider's explicit restriction identifies a regional denial.
         let body = member(env, b"bodyText")
             .ok()
             .flatten()
             .and_then(|value| uq(value, body_buf()).ok());
-        if matches!(body, Some(text) if contains_bytes(text, "<p>当前区域禁止访问</p>".as_bytes())) {
+        if body.is_some_and(|body| {
+            contains_bytes(body, "<p>当前区域禁止访问</p>".as_bytes())
+                || contains_bytes(body, b"<p>The region has been denied.</p>")
+        }) {
             return Err("region_restricted");
         }
         return Err("permission_denied");
@@ -1142,6 +1153,8 @@ fn execute(op: &str, r: R<usize>) -> u32 {
             "Provider restricts access from the current region",
         ),
         Err("permission_denied") => write_error(op, "permission_denied", "HTTP 403"),
+        Err("network_error") => write_error(op, "network_error", "Unable to connect to the provider"),
+        Err("timeout") => write_error(op, "timeout", "The provider request timed out"),
         Err("chapter_token_missing") => write_error(
             op,
             "chapter_token_missing",

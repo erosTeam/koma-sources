@@ -4,6 +4,16 @@
 
 中文综合漫画站点（ykmh.net，整体标为成人向），收录日本漫画与韩国条漫译本、轻小说改编漫画及同人短篇。
 
+## 0.1.14 浏览、摘要与评论核查
+
+2026-12-08 经代理核对移动站：`/list/?page=1` 的题材、读者、进度、地区四组筛选分别提供 164、4、2、7 个非默认选项；排序为发布、更新、点击。站点生成组合路径 `/list/aiqing-shaonian-wanjie-riben/`，组合页对应 `/update/1/` 排序链接。榜单导航提供 `/rank/popularity/`、`/rank/click/`、`/rank/subscribe/`；原热门仍请求 `/list/click/`，最近更新请求 `/list/update/`。栏目和筛选经 `get_listings`、`get_filters`、`get_manga_list` 对接宿主，只有同时协商两个筛选作用域特性才暴露分类及 `scope: browse`，旧宿主继续返回空筛选。搜索不消费浏览筛选；保留原作品、章节身份及最低 Koma 1.6.1。
+
+移动列表卡片含作者；搜索卡片和榜单卡片还可含日期、最新章节。`parse_list` 仅使用同次列表响应中的可用文本，协商 `source_manga_list_info_v1` 时最多输出章节、日期、作者三项，旧宿主沿用原卡片。分类页、搜索页的实际分页链接在 HTML 注释中，活动的 `#total-page` 提供页数；保留真实下一页链接作为其他模板回退，不按卡片数猜测后续页。实测分类第 1、2 页各 36 项，末页第 212 页 20 项；作品及分页结果不同且末页无下一页。
+
+评论调查：移动详情 `CatLossSyndrome` 在 HTTP 200 页面只加载 `mip-changyan.js`，未发现 `<mip-changyan>`、畅言 app ID 或评论数据；移动章节 `326872.html` 的 `comic-comment` 容器为空。桌面章节在一次 HTTP 200 时“网友评论”面板主体为空，其他尝试出现 403 或 520；桌面详情也遇到 520。移动章节引用的 `common.js`、`theme.js` 及两个图片脚本返回 200，未发现评论关键字；`aajquery.bottom.js` 请求发生 TLS EOF。未发现可验证的匿名评论请求或接口，不声明评论能力；这不等于断言原站永无评论。
+
+站点会间歇性对移动请求返回 403，桌面亦出现 520；本机网络结果不等于应用 WebView 会话或真机验收。固定上游 `5d54f0d02e2a7dbdda08e823de444f7527cc883c` 的 `SinMH.getPopularManga/getLatestUpdates` 使用 `/list/click/` 和 `/list/update/`，空关键词时组合分类及排序，非空关键词走 `/search/`；`fetchFilterData/parseCategories` 从站点动态读取选项，YKMH 未覆盖筛选。Koma 的 `get_listings/get_filters/get_manga_list/search` 分别在本源对应导出消费；本轮将当前实站选项固化为 `src/filters.json`，避免打开分类时额外请求，但站方调整选项后须更新快照。组合链接的当前写法以实站返回及实际切换结果为准。章节调用链见下文 0.1.8 对照；本次不修改详情、章节、阅读及图片请求合同。
+
 ## 0.1.13 公开发布与历史 0.1.8 候选
 
 随 Koma 1.6.1+（当前已发布至 v1.7.3）正式发布，解除 `release-package-pins.json` 对 0.1.7 的保留与 `distribution.available: false` 声明，公开发布多语言介绍及 1.6.1 最低宿主版本。

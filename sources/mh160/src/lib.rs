@@ -16,7 +16,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description:
         "老牌中文漫画书库，按内地、港台、日韩与欧美分类收录网络小说改编长篇与日本少年漫画译本（部分章节受原站访问限制）。",
     content_rating: "unknown",
@@ -708,6 +708,132 @@ const LISTINGS: &[(&str, &str)] = &[
     ("category:weiniang", "伪娘"),
 ];
 
+// The website links each dimension to a single slug; selecting a second one replaces the first.
+const CATEGORY_OPTIONS: &[(&str, &str)] = &[
+    ("wanjie", "进度 · 完结"),
+    ("lianzai", "进度 · 连载中"),
+    ("rexue", "题材 · 热血"),
+    ("gedou", "题材 · 格斗"),
+    ("kehuan", "题材 · 科幻"),
+    ("jingji", "题材 · 竞技"),
+    ("gaoxiao", "题材 · 搞笑"),
+    ("tuili", "题材 · 推理"),
+    ("kongbu", "题材 · 恐怖"),
+    ("danmei", "题材 · 耽美"),
+    ("shaonv", "题材 · 少女"),
+    ("lianai", "题材 · 恋爱"),
+    ("shenghuo", "题材 · 生活"),
+    ("zhanzheng", "题材 · 战争"),
+    ("gushi", "题材 · 故事"),
+    ("maoxian", "题材 · 冒险"),
+    ("mohuan", "题材 · 魔幻"),
+    ("xuanhuan", "题材 · 玄幻"),
+    ("xiaoyuan", "题材 · 校园"),
+    ("xuanyi", "题材 · 悬疑"),
+    ("mengxi", "题材 · 萌系"),
+    ("chuanyue", "题材 · 穿越"),
+    ("hougong", "题材 · 后宫"),
+    ("dushi", "题材 · 都市"),
+    ("wuxia", "题材 · 武侠"),
+    ("lishi", "题材 · 历史"),
+    ("tongren", "题材 · 同人"),
+    ("lizhi", "题材 · 励志"),
+    ("baihe", "题材 · 百合"),
+    ("zhiyu", "题材 · 治愈"),
+    ("jijia", "题材 · 机甲"),
+    ("chunai", "题材 · 纯爱"),
+    ("meishi", "题材 · 美食"),
+    ("xuexing", "题材 · 血腥"),
+    ("jiangshi", "题材 · 僵尸"),
+    ("egao", "题材 · 恶搞"),
+    ("nuexin", "题材 · 虐心"),
+    ("dongzuo", "题材 · 动作"),
+    ("jingxian", "题材 · 惊险"),
+    ("weimei", "题材 · 唯美"),
+    ("zhenhan", "题材 · 震撼"),
+    ("fuchou", "题材 · 复仇"),
+    ("zhentan", "题材 · 侦探"),
+    ("naodong", "题材 · 脑洞"),
+    ("qihuan", "题材 · 奇幻"),
+    ("gongdou", "题材 · 宫斗"),
+    ("baoxiao", "题材 · 爆笑"),
+    ("yundong", "题材 · 运动"),
+    ("qingchun", "题材 · 青春"),
+    ("lingyi", "题材 · 灵异"),
+    ("gufeng", "题材 · 古风"),
+    ("quanmou", "题材 · 权谋"),
+    ("jiecao", "题材 · 节操"),
+    ("mingxing", "题材 · 明星"),
+    ("anhei", "题材 · 暗黑"),
+    ("shehui", "题材 · 社会"),
+    ("langman", "题材 · 浪漫"),
+    ("lanmu", "题材 · 栏目"),
+    ("xianxia", "题材 · 仙侠"),
+    ("qita", "题材 · 其他"),
+    ("weiniang", "题材 · 伪娘"),
+    ("zaixian_rhmh", "地区 · 日韩"),
+    ("zaixian_dlmh", "地区 · 内地"),
+    ("zaixian_gtmh", "地区 · 港台"),
+    ("zaixian_ommh", "地区 · 欧美"),
+    ("zaixian_qita", "地区 · 其他"),
+    ("tvban", "版本 · TV版"),
+    ("ovaban", "版本 · OVA版"),
+    ("juchangban", "版本 · 剧场版"),
+    ("zhenrenban", "版本 · 真人版"),
+    ("tedianban", "版本 · 特典版"),
+    ("xuanchuanban", "版本 · 宣传片"),
+    ("qitaban", "版本 · 其他"),
+    ("shaonianqu", "读者 · 少年"),
+    ("shaonvqu", "读者 · 少女"),
+    ("qingnian", "读者 · 青年"),
+    ("shaoer", "读者 · 少儿"),
+    ("shenman", "特殊 · 神漫"),
+    ("zhiyinmanke", "特殊 · 知音漫客"),
+    ("samanhua", "特殊 · 飒漫画"),
+    ("samanlehua", "特殊 · 飒漫乐画"),
+    ("manhuapaidui", "特殊 · 漫画派对"),
+    ("zhongguokatong", "特殊 · 中国卡通"),
+    ("fengxuandongman", "特殊 · 风炫动漫"),
+    ("badaozongcai", "特殊 · 霸道总裁"),
+    ("caise", "颜色 · 彩色"),
+    ("heibai", "颜色 · 黑白"),
+    ("pinzhijingpin", "品质 · 精品"),
+    ("pinzhiremen", "品质 · 热门"),
+    ("pinzhixinshou", "品质 · 新手"),
+    ("lettera", "字母 · A"),
+    ("letterb", "字母 · B"),
+    ("letterc", "字母 · C"),
+    ("letterd", "字母 · D"),
+    ("lettere", "字母 · E"),
+    ("letterf", "字母 · F"),
+    ("letterg", "字母 · G"),
+    ("letterh", "字母 · H"),
+    ("letteri", "字母 · I"),
+    ("letterj", "字母 · J"),
+    ("letterk", "字母 · K"),
+    ("letterl", "字母 · L"),
+    ("letterm", "字母 · M"),
+    ("lettern", "字母 · N"),
+    ("lettero", "字母 · O"),
+    ("letterp", "字母 · P"),
+    ("letterq", "字母 · Q"),
+    ("letterr", "字母 · R"),
+    ("letters", "字母 · S"),
+    ("lettert", "字母 · T"),
+    ("letteru", "字母 · U"),
+    ("letterv", "字母 · V"),
+    ("letterw", "字母 · W"),
+    ("letterx", "字母 · X"),
+    ("lettery", "字母 · Y"),
+    ("letterz", "字母 · Z"),
+    ("letterqita", "字母 · 0~9"),
+];
+
+fn scoped(r: &[u8]) -> bool {
+    koma_source_sdk::source_protocol::feature(r, b"source_listing_filter_scope_v1")
+        && koma_source_sdk::source_protocol::feature(r, b"source_filter_scope_header_v1")
+}
+
 fn list(r: &[u8], search: bool) -> Result<usize, OperationError> {
     let p = page(r)?;
     let mut out = [0; 8192];
@@ -719,6 +845,14 @@ fn list(r: &[u8], search: bool) -> Result<usize, OperationError> {
         match listing {
             // The reference's unselected category falls back to the hot ranking.
             b"popular" | b"latest" | b"category:all" => None,
+            b"category" => {
+                let filters = json_object_member(args(r), b"filters").unwrap_or(b"{}");
+                match string(filters, b"category").unwrap_or(b"") {
+                    b"" => None,
+                    value if CATEGORY_OPTIONS.iter().any(|(key, _)| key.as_bytes() == value) => Some(value),
+                    _ => return Err("invalid request".into()),
+                }
+            },
             id if LISTINGS.iter().any(|(key, _)| key.as_bytes() == id) => {
                 id.strip_prefix(b"category:")
             }
@@ -741,7 +875,9 @@ fn list(r: &[u8], search: bool) -> Result<usize, OperationError> {
             return Err("payload overflow".into());
         }
     } else {
-        if let Some(slug) = category {
+        if listing == b"category" && category.is_none() {
+            bytes(&mut out, &mut n, b"/kanmanhua/all/")?;
+        } else if let Some(slug) = category {
             bytes(&mut out, &mut n, b"/kanmanhua/")?;
             bytes(&mut out, &mut n, slug)?;
         } else {
@@ -751,8 +887,9 @@ fn list(r: &[u8], search: bool) -> Result<usize, OperationError> {
             return Err("invalid page cursor".into());
         }
     }
-    let root = fetch_doc(if search { BASE } else { MOBILE }, &out[..n],r)?;
-    let nodes = if search {
+    let desktop = search || (!search && listing == b"category" && category.is_none());
+    let root = fetch_doc(if desktop { BASE } else { MOBILE }, &out[..n],r)?;
+    let nodes = if desktop {
         let _container = root.select(b"ul.mh-search-list")?;
         Nodes::get(&root, b"ul.mh-search-list > li")?
     } else if category.is_some() {
@@ -761,7 +898,7 @@ fn list(r: &[u8], search: bool) -> Result<usize, OperationError> {
     } else {
         Nodes::get(&root, b".itemBox")?
     };
-    if !search && nodes.n == 0 {
+    if !desktop && category.is_none() && nodes.n == 0 {
         return Err("list structure missing".into());
     }
     let b = payload_buf();
@@ -769,7 +906,7 @@ fn list(r: &[u8], search: bool) -> Result<usize, OperationError> {
     bytes(b, &mut n, b"{\"items\":[")?;
     for i in 0..nodes.n {
         let item = selected(&nodes, i);
-        let a = item.select(if search {
+        let a = item.select(if desktop {
             b".mh-works-title h4 a".as_slice()
         } else if category.is_some() {
             b"a.ImgA"
@@ -794,7 +931,7 @@ fn list(r: &[u8], search: bool) -> Result<usize, OperationError> {
         let mut url = [0; 1024];
         q(b, &mut n, manga_url(id, &mut url)?)?;
         bytes(b, &mut n, b",\"contentRating\":\"unknown\",\"cover\":")?;
-        if let Ok(img) = item.select(if search {
+        if let Ok(img) = item.select(if desktop {
             b".mh-nlook-w img".as_slice()
         } else if category.is_some() {
             b"a.ImgA img"
@@ -809,6 +946,35 @@ fn list(r: &[u8], search: bool) -> Result<usize, OperationError> {
             bytes(b, &mut n, b"}")?;
         } else {
             bytes(b, &mut n, b"null")?;
+        }
+        // Optional summaries reuse this card's DOM only; absent data preserves host fallback.
+        let selectors: &[&[u8]] = if desktop {
+            &[b".cover-list-updata", b".mh-works-author", b".mh-works-tags em"]
+        } else if category.is_some() {
+            &[b"span.info"]
+        } else {
+            &[b".itemTxt p.txtItme", b".itemTxt .pd", b".itemTxt .date"]
+        };
+        let mut fields = [[0u8; 512]; 3];
+        let mut lengths = [0usize; 3];
+        let mut count = 0;
+        for selector in selectors {
+            if let Ok(node) = item.select(selector) {
+                let mut text = [0u8; 512];
+                if let Ok(value) = node.text(&mut text) {
+                    if !value.is_empty() {
+                        lengths[count] = value.len();
+                        fields[count][..value.len()].copy_from_slice(value);
+                        count += 1;
+                    }
+                }
+            }
+        }
+        if count > 0 {
+            use koma_source_sdk::list_info::{self, ListInfo};
+            let mut entries = [ListInfo::Text { text: b"", label: None }; 3];
+            for j in 0..count { entries[j] = ListInfo::Text { text: &fields[j][..lengths[j]], label: None }; }
+            let _ = list_info::append(b, &mut n, r, &entries[..count]);
         }
         bytes(b, &mut n, b"}")?;
     }
@@ -1198,10 +1364,14 @@ fn run_get_chapters(r: &[u8]) -> u32 {
 fn run_get_pages(r: &[u8]) -> u32 {
     execute("get_pages", pages(r))
 }
-fn listing_payload() -> Result<usize, &'static str> {
+fn listing_payload(r: &[u8]) -> Result<usize, &'static str> {
     let out = payload_buf();
     let mut n = 0;
     bytes(out, &mut n, br#"{"listings":["#)?;
+    if scoped(r) {
+        bytes(out, &mut n, "{\"id\":\"popular\",\"name\":\"最高人气\",\"supportsPaging\":false,\"supportsFilters\":false},{\"id\":\"latest\",\"name\":\"最近更新\",\"supportsPaging\":false,\"supportsFilters\":false},{\"id\":\"category\",\"name\":\"漫画分类\",\"supportsPaging\":false,\"supportsFilters\":true}]}".as_bytes())?;
+        return Ok(n);
+    }
     for (index, (id, name)) in LISTINGS.iter().enumerate() {
         if index > 0 {
             bytes(out, &mut n, b",")?;
@@ -1220,18 +1390,34 @@ fn listing_payload() -> Result<usize, &'static str> {
     Ok(n)
 }
 
-fn run_get_listings(_: &[u8]) -> u32 {
-    execute("get_listings", listing_payload())
+fn run_get_listings(r: &[u8]) -> u32 {
+    execute("get_listings", listing_payload(r))
 }
 fn run_get_home(_: &[u8]) -> u32 {
     write_error("get_home", "not_implemented", "not supported")
 }
-fn run_get_filters(_: &[u8]) -> u32 {
-    // The single provider category is selected through listingId.
-    let data = br#"{"filters":[],"useSearchForFilters":false}"#;
-    payload_buf()[..data.len()].copy_from_slice(data);
-    write_success_payload("get_filters", data.len())
+fn run_get_filters(r: &[u8]) -> u32 {
+    if !scoped(r) {
+        let data = br#"{"filters":[],"useSearchForFilters":false}"#;
+        payload_buf()[..data.len()].copy_from_slice(data);
+        return write_success_payload("get_filters", data.len());
+    }
+    let out = payload_buf();
+    let mut n = 0;
+    let result = (|| -> Result<(), &'static str> {
+        bytes(out, &mut n, "{\"filters\":[{\"type\":\"select\",\"id\":\"category\",\"name\":\"分类（单选）\",\"scope\":\"browse\",\"default\":\"\",\"options\":[{\"value\":\"\",\"label\":\"全部\"}".as_bytes())?;
+        for (value, label) in CATEGORY_OPTIONS {
+            bytes(out, &mut n, br#",{"value":"#)?;
+            q(out, &mut n, value.as_bytes())?;
+            bytes(out, &mut n, br#", "label":"#)?;
+            q(out, &mut n, label.as_bytes())?;
+            bytes(out, &mut n, b"}")?;
+        }
+        bytes(out, &mut n, br#"]}],"useSearchForFilters":false}"#)
+    })();
+    execute("get_filters", result.map(|_| n))
 }
+
 fn run_get_settings(_: &[u8]) -> u32 {
     write_error("get_settings", "not_implemented", "not supported")
 }

@@ -1,0 +1,8 @@
+{
+  "sourceId": "com.bookwalkertw.koma",
+  "releases": {
+    "0.1.9": [
+      "新增書單摘要及瀏覽分類、類型與閱讀方式篩選。"
+    ]
+  }
+}

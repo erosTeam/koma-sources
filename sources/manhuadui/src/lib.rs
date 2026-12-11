@@ -58,7 +58,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "中文综合漫画站点（ykmh.net，整体标为成人向），收录日本漫画与韩国条漫译本、轻小说改编漫画及同人短篇。",
     content_rating: "nsfw",
 };
@@ -71,7 +71,7 @@ const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {
     listings: true,
     manga_list: true,
     home: false,
-    filters: false,
+    filters: true,
     settings: false,
     image_request: true,
     credentials: false,
@@ -318,18 +318,35 @@ fn write_manga_item(
     title: &[u8],
     cover: &[u8],
     written: usize,
+    req: &[u8],
+    author: &[u8],
+    chapter: &[u8],
+    date: &[u8],
 ) -> bool {
-    (written == 0 || write_bytes(payload, c, b","))
+    let ok = (written == 0 || write_bytes(payload, c, b","))
         && write_bytes(payload, c, br#"{"id":"ykmh:"#)
         && append_json_escaped(payload, c, slug)
         && write_bytes(payload, c, br#"","title":""#)
         && append_json_escaped(payload, c, title)
         && write_bytes(payload, c, br#"","cover":{"kind":"url","url":""#)
         && write_json_url(payload, c, cover)
-        && write_bytes(payload, c, br#""},"authors":[],"status":"unknown","contentRating":"nsfw","description":"","sourceTags":["manhuadui"]}"#)
+        && write_bytes(payload, c, br#""},"authors":[],"status":"unknown","contentRating":"nsfw","description":"","sourceTags":["manhuadui"]"#);
+    if !ok { return false; }
+    // List and search HTML already carry these fields. Never request each detail
+    // to fill a card; older hosts retain exactly the original object fields.
+    let mut entries = [koma_source_sdk::list_info::ListInfo::Text { text: b"", label: None }; 3];
+    let mut count = 0;
+    for value in [chapter, date, author] {
+        if !value.is_empty() && value.len() <= 512 {
+            entries[count] = koma_source_sdk::list_info::ListInfo::Text { text: value, label: None };
+            count += 1;
+        }
+    }
+    if count > 0 { let _ = koma_source_sdk::list_info::append(payload, c, req, &entries[..count]); }
+    write_bytes(payload, c, b"}")
 }
 
-fn parse_list(html: &[u8], operation: &str, page: usize) -> u32 {
+fn parse_list(html: &[u8], operation: &str, page: usize, req: &[u8]) -> u32 {
     host::log_info(b"manhuadui stage=parse_list_begin");
     let document = match html_parse(html) {
         Ok(d) => OwnedDescriptor(d),
@@ -341,11 +358,7 @@ fn parse_list(html: &[u8], operation: &str, page: usize) -> u32 {
 
     let select_buf = unsafe { &mut *core::ptr::addr_of_mut!(SELECT_ALL_BUF) };
     // The mobile list and search endpoints use different card layouts.
-    let card_selector: &[u8] = if operation == "search" {
-        b"li.list-comic, div.itemBox"
-    } else {
-        b"li.list-comic"
-    };
+    let card_selector: &[u8] = b"li.list-comic, div.itemBox";
     let count = html_select_all(document.0.raw(), card_selector, select_buf);
 
     let payload = payload_buf();
@@ -378,6 +391,12 @@ fn parse_list(html: &[u8], operation: &str, page: usize) -> u32 {
         let mut title_buf = [0u8; 512];
         let mut href_buf = [0u8; 512];
         let mut cover_buf = [0u8; 1024];
+        let mut author_buf = [0u8; 512];
+        let mut chapter_buf = [0u8; 512];
+        let mut date_buf = [0u8; 512];
+        let author = select_text(item_desc, b".info a[href*='/author/'], .itemTxt a[href*='/author/']", &mut author_buf).unwrap_or(b"");
+        let chapter = select_text(item_desc, b"a.coll", &mut chapter_buf).unwrap_or(b"");
+        let date = select_text(item_desc, b".itemTxt .date", &mut date_buf).unwrap_or(b"");
 
         let mut title = None;
         if let Ok(desc) = html_select(item_desc, b"a.txtA, .itemTxt > a.title") {
@@ -433,7 +452,7 @@ fn parse_list(html: &[u8], operation: &str, page: usize) -> u32 {
                         continue;
                     }
                 };
-                if !write_manga_item(payload, &mut c, slug, t, cover, written) {
+                if !write_manga_item(payload, &mut c, slug, t, cover, written, req, author, chapter, date) {
                     let _ = html_close(item_desc);
                     break;
                 }
@@ -444,10 +463,17 @@ fn parse_list(html: &[u8], operation: &str, page: usize) -> u32 {
         let _ = html_close(item_desc);
     }
 
-    let has_more = written > 0 && html_select(document.0, b".pagination .next:not(.disabled) > a").map(|d| {
+    // Mobile list/search pages comment out pagination markup, but expose the
+    // site's real page count in #total-page. Keep the actual next link fallback
+    // for other templates; never infer another page just from a full card set.
+    let mut total_pages_buf = [0u8; 32];
+    let total_pages = select_attr(document.0, b"input#total-page", b"value", &mut total_pages_buf)
+        .and_then(parse_usize);
+    let next_link = html_select(document.0, b".pagination .next:not(.disabled) > a").map(|d| {
         let _ = html_close(d);
         true
     }).unwrap_or(false);
+    let has_more = written > 0 && (total_pages.map(|total| page < total).unwrap_or(false) || next_link);
     if !write_bytes(payload, &mut c, br#"],"page":{"nextCursor":"#)
         || !if has_more {
             write_bytes(payload, &mut c, b"\"")
@@ -511,32 +537,79 @@ fn run_search(req: &[u8]) -> u32 {
         }
     };
     let html = unsafe { core::slice::from_raw_parts(BODY_BUF.as_ptr(), html_len) };
-    parse_list(html, "search", page)
+    parse_list(html, "search", page, req)
+}
+
+// The old contract returned no filters. The category entry and values are
+// usable only when the host can isolate browse filters from search and ranks.
+fn scoped(req: &[u8]) -> bool {
+    koma_source_sdk::source_protocol::feature(req, b"source_listing_filter_scope_v1")
+        && koma_source_sdk::source_protocol::feature(req, b"source_filter_scope_header_v1")
+}
+
+const FILTERS: &[u8] = include_bytes!("filters.json");
+fn filter_value<'a>(req: &'a [u8], id: &[u8]) -> Result<&'a [u8], ()> {
+    let args = json_object_member(req, b"args").unwrap_or(req);
+    let filters = match json_object_member(args, b"filters") { Some(v) => v, None => return Ok(b"") };
+    let raw = match json_object_member(filters, id) { Some(v) => v, None => return Ok(b"") };
+    if raw.len() < 2 || raw[0] != b'"' || raw[raw.len()-1] != b'"' { return Err(()); }
+    let value = &raw[1..raw.len()-1];
+    let options = json_object_member(FILTERS, b"filters").ok_or(())?;
+    let mut rows = koma_source_sdk::json_utils::JsonArrayIter::from_raw_array(options).ok_or(())?;
+    while let Some(row) = rows.next_object() {
+        if extract_json_string(row, b"id") == Some(id) {
+            let options = json_object_member(row, b"options").ok_or(())?;
+            let mut options = koma_source_sdk::json_utils::JsonArrayIter::from_raw_array(options).ok_or(())?;
+            while let Some(option) = options.next_object() {
+                if extract_json_string(option, b"value") == Some(value) { return Ok(value); }
+            }
+            return Err(());
+        }
+    }
+    Err(())
 }
 
 fn run_get_manga_list(req: &[u8]) -> u32 {
     let page = request_page_number(req);
-
+    let args = json_object_member(req, b"args").unwrap_or(req);
+    let listing = extract_json_string(args, b"listingId").unwrap_or(b"popular");
     let url_buf = scratch_a();
     let mut c = 0usize;
-    if !(write_bytes(url_buf, &mut c, BROWSE_URL)
-        && write_bytes(url_buf, &mut c, b"/list/click/?page=")
-        && write_usize(url_buf, &mut c, page))
-    {
-        diagnostic_error(b"list_url", "internal_error");
-        return write_error("get_manga_list", "internal_error", "url overflow");
+    let mut ok = write_bytes(url_buf, &mut c, BROWSE_URL);
+    match listing {
+        b"popular" => ok &= write_bytes(url_buf, &mut c, b"/list/click/"),
+        b"latest" => ok &= write_bytes(url_buf, &mut c, b"/list/update/"),
+        b"rank_popularity" => ok &= write_bytes(url_buf, &mut c, b"/rank/popularity/"),
+        b"rank_click" => ok &= write_bytes(url_buf, &mut c, b"/rank/click/"),
+        b"rank_subscribe" => ok &= write_bytes(url_buf, &mut c, b"/rank/subscribe/"),
+        b"category" if scoped(req) => {
+            ok &= write_bytes(url_buf, &mut c, b"/list/");
+            let mut any = false;
+            // The site's filter links preserve this order, even when incoming
+            // URLs use another ordering; same-spelled options are distinct axes.
+            for id in [b"genre".as_slice(), b"reader", b"status", b"area"] {
+                let value = match filter_value(req, id) { Ok(v) => v, Err(()) => return write_error("get_manga_list", "invalid_request", "invalid filter") };
+                if !value.is_empty() {
+                    if any { ok &= write_bytes(url_buf, &mut c, b"-"); }
+                    ok &= write_bytes(url_buf, &mut c, value);
+                    any = true;
+                }
+            }
+            if any { ok &= write_bytes(url_buf, &mut c, b"/"); }
+            let sort = match filter_value(req, b"sort") { Ok(v) => v, Err(()) => return write_error("get_manga_list", "invalid_request", "invalid sort") };
+            if !sort.is_empty() { ok &= write_bytes(url_buf, &mut c, sort) && write_bytes(url_buf, &mut c, b"/"); }
+        },
+        _ => return write_error("get_manga_list", "invalid_request", "unknown listing"),
     }
+    ok &= write_bytes(url_buf, &mut c, b"?page=") && write_usize(url_buf, &mut c, page);
+    if !ok { return write_error("get_manga_list", "internal_error", "url overflow"); }
     let url = unsafe { core::slice::from_raw_parts(SCRATCH_A.as_ptr(), c) };
-
     let html_len = match fetch_body(url) {
         Ok(n) => n,
-        Err(e) => {
-            let (code, message) = e;
-            return write_error("get_manga_list", code, message);
-        }
+        Err((code, message)) => return write_error("get_manga_list", code, message),
     };
     let html = unsafe { core::slice::from_raw_parts(BODY_BUF.as_ptr(), html_len) };
-    parse_list(html, "get_manga_list", page)
+    parse_list(html, "get_manga_list", page, req)
 }
 
 fn select_text<'a>(
@@ -936,23 +1009,22 @@ fn run_get_pages(req: &[u8]) -> u32 {
     write_success_payload("get_pages",c)
 }
 
-fn run_get_listings(_req: &[u8]) -> u32 {
-    response_buffer().write_success(
-        "get_listings",
-        r#"{"listings":[{"id":"popular","name":"热门","kind":"popular","supportsFilters":false}]}"#
-            .as_bytes(),
-    )
+fn run_get_listings(req: &[u8]) -> u32 {
+    let body = if scoped(req) {
+        r#"{"listings":[{"id":"popular","name":"热门","kind":"popular","supportsFilters":false},{"id":"latest","name":"最近更新","kind":"latest","supportsFilters":false},{"id":"rank_popularity","name":"人气排行","supportsFilters":false},{"id":"rank_click","name":"点击排行","supportsFilters":false},{"id":"rank_subscribe","name":"订阅排行","supportsFilters":false},{"id":"category","name":"分类","supportsFilters":true}]}"#
+    } else {
+        r#"{"listings":[{"id":"popular","name":"热门","kind":"popular","supportsFilters":false},{"id":"latest","name":"最近更新","kind":"latest","supportsFilters":false},{"id":"rank_popularity","name":"人气排行","supportsFilters":false},{"id":"rank_click","name":"点击排行","supportsFilters":false},{"id":"rank_subscribe","name":"订阅排行","supportsFilters":false}]}"#
+    };
+    response_buffer().write_success("get_listings", body.as_bytes())
 }
 
 fn run_get_home(_req: &[u8]) -> u32 {
     response_buffer().write_success("get_home", br#"{"sections":[]}"#)
 }
 
-fn run_get_filters(_req: &[u8]) -> u32 {
-    response_buffer().write_success(
-        "get_filters",
-        br#"{"filters":[],"useSearchForFilters":false}"#,
-    )
+fn run_get_filters(req: &[u8]) -> u32 {
+    let filters = if scoped(req) { FILTERS } else { br#"{"filters":[],"useSearchForFilters":false}"# };
+    response_buffer().write_success("get_filters", filters)
 }
 
 fn run_get_settings(_req: &[u8]) -> u32 {

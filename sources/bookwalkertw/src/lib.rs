@@ -33,7 +33,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh-Hant",
-    author: "Koma",
+    author: "erosTeam",
     description: "臺灣電子書店BOOK☆WALKER的漫畫書目，涵蓋日本漫畫的繁體中文版及臺灣原創漫畫，並刊載部分試閱章節。",
     content_rating: "unknown",
 };
@@ -73,6 +73,26 @@ const CATEGORIES: &[(&str, &str)] = &[
     ("78", "同人誌"),
     ("91", "其他"),
 ];
+const BROWSE_SORTS: &[(&str, &str)] = &[
+    ("", "跟隨欄目"),
+    ("rank", "人氣度"),
+    ("sell_desc", "發售日新至舊"),
+    ("sell_asc", "發售日舊至新"),
+    ("price_asc", "價格低至高"),
+    ("price_desc", "價格高至低"),
+];
+const TYPES: &[(&str, &str)] = &[
+    ("", "全部類型"),
+    ("1", "一般作品"),
+    ("9", "套書"),
+    ("13", "連載作品"),
+];
+const ORIENTATIONS: &[(&str, &str)] = &[("", "全部"), ("0", "橫式"), ("1", "直式")];
+
+fn scoped(request: &[u8]) -> bool {
+    source_protocol::feature(request, b"source_listing_filter_scope_v1")
+        && source_protocol::feature(request, b"source_filter_scope_header_v1")
+}
 
 fn id(value: &str) -> Result<u64> {
     if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
@@ -122,7 +142,8 @@ fn document(url: &Url) -> Result<String> {
 }
 
 fn catalogue_document(url: &Url, cause: Option<&mut Option<String>>) -> Result<String> {
-    let Some(cause) = cause.filter(|_| url.host_str() == Some("www.bookwalker.com.tw") && url.path() == "/search")
+    let Some(cause) = cause
+        .filter(|_| url.host_str() == Some("www.bookwalker.com.tw") && url.path() == "/search")
     else {
         return document(url);
     };
@@ -135,7 +156,8 @@ fn catalogue_document(url: &Url, cause: Option<&mut Option<String>>) -> Result<S
     let request = serde_json::to_vec(&json!({
         "version":1, "method":"GET", "url":url.as_str(), "headers":document_headers(url),
         "responseKind":"bodyText", "timeoutMs":15000, "wantChallengeRequestId":"document"
-    })).map_err(|_| "internal_error")?;
+    }))
+    .map_err(|_| "internal_error")?;
     let len = host::http_request(&request, http_out()).map_err(|_| "network_error")?;
     let response = &http_out()[..len];
     let size = match source_protocol::body(response, body_buf()) {
@@ -144,7 +166,10 @@ fn catalogue_document(url: &Url, cause: Option<&mut Option<String>>) -> Result<S
         Err("forbidden") => {
             let mut id = [0; 64];
             *cause = source_protocol::text(response, b"challengeRequestId", &mut id)
-                .ok().flatten().and_then(|id| core::str::from_utf8(id).ok()).map(String::from);
+                .ok()
+                .flatten()
+                .and_then(|id| core::str::from_utf8(id).ok())
+                .map(String::from);
             return Err("catalogue_web_required");
         }
         other => other?,
@@ -207,16 +232,31 @@ fn toggle(args: &Value, field: &str) -> Result<bool> {
     }
 }
 
-fn filters() -> Value {
+fn filters(request: &[u8]) -> Value {
     let mut sort = port::select("order", "排序", "search", SORTS);
     sort["default"] = json!("rank");
     let category = port::select("category", "分類", "search", CATEGORIES);
-    let filters = [
+    let mut filters = vec![
         sort,
         category,
         json!({"type":"boolean","scope":"search","id":"serial","name":"連載","default":false}),
         json!({"type":"boolean","scope":"search","id":"all_ages","name":"全年齡","default":false}),
     ];
+    if scoped(request) {
+        filters.push(port::select(
+            "orientation",
+            "閱讀方式",
+            "search",
+            ORIENTATIONS,
+        ));
+        filters.extend([
+            port::select("browse_order", "排序", "browse", BROWSE_SORTS),
+            port::select("browse_category", "分類", "browse", CATEGORIES),
+            port::select("browse_kind", "類型", "browse", TYPES),
+            port::select("browse_orientation", "閱讀方式", "browse", ORIENTATIONS),
+            json!({"type":"boolean","scope":"browse","id":"browse_all_ages","name":"全年齡","default":false}),
+        ]);
+    }
     json!({"filters":filters,"useSearchForFilters":false})
 }
 
@@ -259,7 +299,12 @@ fn selected_link(node: &Node, base: &Url) -> Result<Url> {
     port::absolute(base.as_str(), &node.require("a")?.attr("href")?)
 }
 
-fn search_page(url: &Url, page: usize, cause: Option<&mut Option<String>>) -> Result<Value> {
+fn search_page(
+    url: &Url,
+    page: usize,
+    cause: Option<&mut Option<String>>,
+    request: &[u8],
+) -> Result<Value> {
     let doc = Node::parse(&catalogue_document(url, cause)?)?;
     let mut entries = Vec::new();
     for node in doc.all(CARD)? {
@@ -274,7 +319,35 @@ fn search_page(url: &Url, page: usize, cause: Option<&mut Option<String>>) -> Re
             .map(|image| cover(url, &image))
             .transpose()?
             .map(large_cover);
-        entries.push(card(&work, &title, cover));
+        let mut item = card(&work, &title, cover);
+        if source_protocol::feature(request, koma_source_sdk::list_info::HOST_FEATURE) {
+            let mut info = Vec::new();
+            if let Some(author) =
+                text(&node, ".booknamesub")?.filter(|s| !s.is_empty() && s.len() <= 512)
+            {
+                info.push(json!({"type":"text","text":author}));
+            }
+            let prices: Vec<String> = node
+                .all(".bprice")?
+                .iter()
+                .filter_map(|n| n.text().ok())
+                .filter(|s| !s.is_empty())
+                .collect();
+            let price = prices.join(" · ");
+            if !price.is_empty() && price.len() <= 512 {
+                info.push(json!({"type":"text","text":price}));
+            }
+            if node
+                .one(".bwlablename img[title='已完結'], .lablename img[title='已完結']")
+                .is_some()
+            {
+                info.push(json!({"type":"text","text":"已完結"}));
+            }
+            if !info.is_empty() {
+                item["listInfo"] = json!(info);
+            }
+        }
+        entries.push(item);
     }
     Ok(port::items(
         entries,
@@ -286,7 +359,13 @@ fn search_page(url: &Url, page: usize, cause: Option<&mut Option<String>>) -> Re
     ))
 }
 
-fn list(args: &Value, page: usize, listing: Option<&str>, cause: Option<&mut Option<String>>) -> Result<Value> {
+fn list(
+    args: &Value,
+    page: usize,
+    listing: Option<&str>,
+    cause: Option<&mut Option<String>>,
+    request: &[u8],
+) -> Result<Value> {
     let query = args["query"].as_str().unwrap_or_default().trim();
     if listing.is_none() {
         if let Ok(mut url) = Url::parse(query) {
@@ -307,15 +386,25 @@ fn list(args: &Value, page: usize, listing: Option<&str>, cause: Option<&mut Opt
                         .clear()
                         .extend_pairs(pairs)
                         .append_pair("page", &page.to_string());
-                    return search_page(&url, page, cause);
+                    return search_page(&url, page, cause, request);
                 }
             }
         }
     }
-    let order = match listing {
+    let default_order = match listing {
         Some("popular") => "rank",
         Some("latest") => "sell_desc",
         _ => selected_sort(args)?,
+    };
+    let order = if listing.is_some() && scoped(request) {
+        let selected = port::filter(args, "browse_order", BROWSE_SORTS)?;
+        if selected.is_empty() {
+            default_order
+        } else {
+            selected
+        }
+    } else {
+        default_order
     };
     let mut url = port::absolute(WEB, "/search")?;
     {
@@ -325,23 +414,61 @@ fn list(args: &Value, page: usize, listing: Option<&str>, cause: Option<&mut Opt
             .append_pair("series_display", "1")
             .append_pair("order", order)
             .append_pair("page", &page.to_string());
-        if listing.is_none() {
-            if !query.is_empty() {
+        if listing.is_none() || scoped(request) {
+            if listing.is_none() && !query.is_empty() {
                 pairs.append_pair("w", query);
             }
-            let category = port::filter(args, "category", CATEGORIES)?;
+            let browse = listing.is_some();
+            let category = port::filter(
+                args,
+                if browse {
+                    "browse_category"
+                } else {
+                    "category"
+                },
+                CATEGORIES,
+            )?;
             if !category.is_empty() {
                 pairs.append_pair("s", category);
             }
-            if toggle(args, "serial")? {
+            let kind = if browse && scoped(request) {
+                port::filter(args, "browse_kind", TYPES)?
+            } else {
+                ""
+            };
+            // Search keeps its original serial switch; browsing uses the site's type selector.
+            if !browse && toggle(args, "serial")? {
                 pairs.append_pair("tp", "13");
+            } else if !kind.is_empty() {
+                pairs.append_pair("tp", kind);
             }
-            if toggle(args, "all_ages")? {
+            if scoped(request) {
+                let orientation = port::filter(
+                    args,
+                    if browse {
+                        "browse_orientation"
+                    } else {
+                        "orientation"
+                    },
+                    ORIENTATIONS,
+                )?;
+                if !orientation.is_empty() {
+                    pairs.append_pair("vertical", orientation);
+                }
+            }
+            if toggle(
+                args,
+                if browse {
+                    "browse_all_ages"
+                } else {
+                    "all_ages"
+                },
+            )? {
                 pairs.append_pair("restricted", "2");
             }
         }
     }
-    search_page(&url, page, cause)
+    search_page(&url, page, cause, request)
 }
 
 fn product(book: u64) -> Result<Value> {
@@ -824,26 +951,35 @@ fn pages(request: &[u8], args: &Value) -> Result<Value> {
 
 fn run(op: &str, request: &[u8]) -> u32 {
     let mut request_id = None;
-    let cause = source_protocol::feature(request, b"source_http_challenge_cause_v1").then_some(&mut request_id);
+    let cause = source_protocol::feature(request, b"source_http_challenge_cause_v1")
+        .then_some(&mut request_id);
     let result = port::input(request).and_then(|input| {
         let args = &input["args"];
         match op {
-            "search" => list(args, request_page_number(request), None, cause),
+            "search" => list(args, request_page_number(request), None, cause, request),
             "get_manga_list" => {
                 let listing = match args["listingId"].as_str() {
                     Some(value @ ("popular" | "latest")) => value,
                     _ => return Err("invalid_request"),
                 };
-                list(args, request_page_number(request), Some(listing), cause)
+                list(
+                    args,
+                    request_page_number(request),
+                    Some(listing),
+                    cause,
+                    request,
+                )
             }
-            "get_listings" => Ok(port::listing_list(true, true, false)),
-            "get_filters" => Ok(filters()),
-            "get_manga" => Ok(json!({"manga":catalog(&manga_arg(args)?, false, args["mangaUrl"].as_str())?.0})),
+            "get_listings" => Ok(port::listing_list(true, true, scoped(request))),
+            "get_filters" => Ok(filters(request)),
+            "get_manga" => {
+                Ok(json!({"manga":catalog(&manga_arg(args)?, false, args["mangaUrl"].as_str())?.0}))
+            }
             "get_pages" => pages(request, args),
             "get_image_request" => publus::image(request, args),
-            "get_authentication" => Ok(
-                json!({"authentication":{"kind":"web","loginUrl":LOGIN},"authenticated":false}),
-            ),
+            "get_authentication" => {
+                Ok(json!({"authentication":{"kind":"web","loginUrl":LOGIN},"authenticated":false}))
+            }
             _ => Err("unsupported_operation"),
         }
     });

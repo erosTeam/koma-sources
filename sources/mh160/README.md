@@ -50,6 +50,14 @@ Root 亲看同站官方 280×95 原件及小槽浅深对照后接受原像素完
 
 用户在 2026-10-22 从 source-icons-four-proposals.png 明确批准了这个资源处理。使用批准的 114×96 RGBA 原红字形排成「漫画」在「160」上方；它是两行派生，不是官方原横向布局。完整 280×95 原件保留为 official-header-logo-original.png 不覆盖；原 190×51 主字标保留为 official-primary-wordmark-original.png。这个显式选择取代先前的不重排保留；不引入字体替换或字形重绘。不添加额外背景底板、阴影或外部遮罩。App 30vp/R7 和源顺序保持不变。只把源资源交付版本对齐到 0.1.2；提供方请求、身份、章节/页、本地化元数据和其他业务行为不变。离线/锁定单源构建和实际 WASM info 0.1.2 通过；21301B 标准包恰好是 manifest.json/source.wasm/icon.png，完整注册评级/minAppVersion/本地化元数据和批准的候选字节。图标校验和 diff 检查无哈希通过；dist/index 不变。Root 完成普通 237 选择器 0.1.1→0.1.2 更新并审查完整浅色主题管理/Browse 图像：批准的身份完整清晰。证据：Koma `.hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/category-membership/three-icons-package237-001/{manager-mh160012,browse-mh160012}.png`。这只验收这两个浅色主题图标消费者；不确立深色主题渲染或源内容。最终 registry 读回：59→60 项，只有 H-Comic 新增；原相对顺序和所有无关项保持不变。Manhuashe/MH160 变化限于其预期包引用和版本。原系统主题/Browse 组和 10000ms/AWAKE/window208 恢复，只移除三个上传安装器文件并核不存在，租约释放。回执：`three-icons-final-restored237-001` 和 `three-icons-package237-001/browse-original-restored.png`。
 
-## 当前栏目与搜索筛选
+## 0.1.23 栏目、筛选与列表摘要
 
-原分类选择器已迁到顶层栏目。宿主通过 `args.listingId` 选择分类，`list` 沿用固定 Keiyoushi 参考的移动站分类路径和单页合同。`全部分类` 保持原默认选项的人气榜回退；关键词搜索沿用桌面站原接口。
+2026-12-08 经本机代理核对：桌面 `/kanmanhua/` 实际返回作品详情，筛选入口是 `/kanmanhua/all/`。页面的进度、题材、地区、版本、读者、特殊、颜色、品质和字母都链接到单个 `/kanmanhua/<slug>/`，选择另一条件即替换原选择，并无已证实的组合筛选合同。因此新版宿主的“漫画分类”使用一个带维度标签的单选筛选，完整保留页面的 117 个非默认入口；热门和最近更新各使用固定榜单且不显示筛选。部分分类本身无结果，应返回空列表。旧宿主保留原 70 个栏目和空筛选，以及 `category:all` 的人气榜回退。各栏目沿用首屏合同，不凭桌面页面猜测移动分页。
+
+固定上游 Keiyoushi `10f06eb833af5990bc5470c84c5e93edc159ad4e` 的 `getPopularManga`、`getLatestUpdates` 使用移动榜单，`getSearchMangaList` 的非空关键词使用桌面搜索，空关键词按分类 slug 请求移动站，`parseCategoryPage` 使用 `#listbody`、只返回首屏；`parseDetails`、`parseChapters`、`getPageList` 分别处理详情、原序章节及 base64 图片列表。本源 `list` 接收宿主 `args.listingId`、`args.filters.category`、`args.page.cursor`，保留旧栏目与原搜索请求，新增分类默认入口的桌面 `/kanmanhua/all/`；`detail`、`chapters`、`pages` 和作品／章节身份不变。`get_listings` 和 `get_filters` 仅在宿主同时声明 `source_listing_filter_scope_v1` 与 `source_filter_scope_header_v1` 时返回新栏目和 browse 筛选。最低 App 版本继续沿用 `1.4.1`。
+
+移动榜单卡片实有最新话、题材和更新日期，移动分类卡片有最新话，桌面分类卡片有最新话、状态、作者和题材；`list` 仅在 `source_manga_list_info_v1` 下使用同次响应填入最多三条摘要，空字段省略，不逐本请求详情。搜索沿用相同桌面卡片选择器，但本轮搜索 HTTP 403，未能实测其搜索结果和摘要。
+
+评论调查：作品 `12094` 页面 `pinglunid=0`，实际使用 `/statics/pinglun/js/pinglun.js` 的本站评论分支，并非 `uyan` 分支。该脚本返回 HTTP 200，读取动作 POST `/statics/qingtiancms.ashx`，参数 `action=GetPinglunlist`、`newsid`、`pinglunnumb`、`hits`、`page`；对 `12094` 和 `77933` 的读取请求均返回 HTTP 404、资源不存在，未取得公开评论，故不声明评论能力。不能据此断言友言服务的全局状态。
+
+本轮代理实测新旧宿主均能读取热门、最近更新、分类、作品及 790 章；热血与完结首屏分别 12 项且结果不同。搜索两种宿主均为 HTTP 403。离线临时清单的 locked check 与构建通过；根仓 `Cargo.lock` 仍为 0.1.22，因此按仓库根清单的 `--locked` 检查和标准编译被拒绝，不能将临时清单的结果冒充根仓检查。图标沿用既有用户批准稿，本次未获设备操作授权，未重新验收 App 呈现。

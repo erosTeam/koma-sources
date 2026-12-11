@@ -7,8 +7,8 @@ use koma_source_sdk::host::{
     HtmlDescriptor,
 };
 use koma_source_sdk::json_utils::{
-    append_json_escaped, contains_bytes, extract_json_number, extract_json_string, find_subslice,
-    json_object_member, write_bytes, write_url_encoded, write_usize,
+    append_json_escaped, contains_bytes, extract_json_string, find_subslice, json_object_member,
+    write_bytes, write_url_encoded, write_usize,
 };
 use koma_source_sdk::source::{SourceCapabilities, SourceInfo};
 use koma_source_sdk::{build_get_request, fetch_error_code, parse_status_code, FetchError};
@@ -59,10 +59,10 @@ static mut SELECT_BUF: [u8; SELECT_CAP] = [0; SELECT_CAP];
 const SOURCE_INFO: SourceInfo = SourceInfo {
     id: "com.zerobyw.koma",
     name: "Zerobyw",
-    version: "0.1.20",
+    version: "0.1.21",
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "面向日漫同好的中文汉化与搬运站，兼收汉化组译作与机翻版单行本及连载（含成人向作品），部分章节须登录账号或持 VIP 资格。",
     content_rating: "nsfw",
 };
@@ -289,6 +289,7 @@ fn write_manga_item(
     id: &[u8],
     title: &[u8],
     cover: Option<&[u8]>,
+    list_meta: Option<&[u8]>,
 ) -> bool {
     let mut ok = write_bytes(payload, c, br#"{"id":"manga:"#)
         && append_json_escaped(payload, c, id)
@@ -306,8 +307,13 @@ fn write_manga_item(
     ok && write_bytes(
         payload,
         c,
-        br#","authors":[],"status":"unknown","contentRating":"nsfw","description":"","sourceTags":["zerobyw"]}"#,
-    )
+        br#","authors":[],"status":"unknown","contentRating":"nsfw","description":"","sourceTags":["zerobyw"]"#,
+    ) && match list_meta {
+        Some(meta) if !meta.is_empty() && meta.len() <= 512 =>
+            write_bytes(payload, c, br#","listInfo":[{"type":"text","text":""#)
+            && append_json_escaped(payload, c, meta) && write_bytes(payload, c, br#""}]"#),
+        _ => true,
+    } && write_bytes(payload, c, b"}")
 }
 
 fn run_search(req: &[u8]) -> u32 {
@@ -324,7 +330,11 @@ fn run_search(req: &[u8]) -> u32 {
     // App pagination is an args.page object; preserve the provider's one-based page.
     let mut page_buf = [0u8; 24];
     let mut page_len = 0usize;
-    if !write_usize(&mut page_buf, &mut page_len, koma_source_sdk::json_utils::request_page_number(req)) {
+    if !write_usize(
+        &mut page_buf,
+        &mut page_len,
+        koma_source_sdk::json_utils::request_page_number(req),
+    ) {
         return write_error("search", "invalid_request", "invalid page");
     }
     let page = &page_buf[..page_len];
@@ -422,10 +432,12 @@ fn run_search(req: &[u8]) -> u32 {
 
         let mut cover_buf = [0u8; 768];
         let cover_len = html_select(hd, b"img").ok().and_then(|img| {
-            html_attr(img, b"data-src", &mut cover_buf)
+            let len = html_attr(img, b"data-src", &mut cover_buf)
                 .ok()
                 .filter(|n| *n > 0)
-                .or_else(|| html_attr(img, b"src", &mut cover_buf).ok())
+                .or_else(|| html_attr(img, b"src", &mut cover_buf).ok());
+            let _ = html_close(img);
+            len
         });
 
         if let (Some(id), Some(title_len)) = (id, title_len) {
@@ -438,7 +450,20 @@ fn run_search(req: &[u8]) -> u32 {
                 let cover_abs = cover_len.and_then(|n| {
                     make_absolute_url(base, trim_ascii(&cover_buf[..n]), &mut cover_abs)
                 });
-                if !write_manga_item(payload, &mut c, id, title, cover_abs) {
+                // The PC card already carries this chapter/language summary; never fetch details here.
+                let mut meta_buf = [0u8; 512];
+                let meta = if base != LEGACY_BASE_URL
+                    && koma_source_sdk::source_protocol::feature(req, b"source_manga_list_info_v1")
+                {
+                    html_select(hd, b"p.manga-card-meta").ok().and_then(|node| {
+                        let n = html_text(node, &mut meta_buf).ok();
+                        let _ = html_close(node);
+                        n.map(|n| trim_ascii(&meta_buf[..n]))
+                    })
+                } else {
+                    None
+                };
+                if !write_manga_item(payload, &mut c, id, title, cover_abs, meta) {
                     return write_error("search", "internal_error", "payload overflow");
                 }
                 written += 1;
@@ -1226,28 +1251,40 @@ fn run_get_pages(req: &[u8]) -> u32 {
     write_success_payload("get_pages", c)
 }
 
-fn run_get_listings(_req: &[u8]) -> u32 {
-    const LISTINGS: &[u8] =
-        r#"{"listings":[{"id":"popular","name":"热门","supportsPaging":true,"supportsFilters":false}]}"#.as_bytes();
-    let payload = payload_buf();
-    if LISTINGS.len() > payload.len() {
-        return write_error("get_listings", "internal_error", "payload overflow");
-    }
-    payload[..LISTINGS.len()].copy_from_slice(LISTINGS);
-    write_success_payload("get_listings", LISTINGS.len())
+fn browse_filters_supported(r: &[u8]) -> bool {
+    koma_source_sdk::source_protocol::feature(r, b"source_listing_filter_scope_v1")
+        && koma_source_sdk::source_protocol::feature(r, b"source_filter_scope_header_v1")
 }
 
-// Filters belong to the current PC catalogue; legacy paths keep their original contract.
-fn browse_filters_supported(r: &[u8]) -> bool {
-    json_object_member(r,b"hostFeatures").map(|v|v.trim_ascii()).map_or(false,|v|v.starts_with(b"[") && v.ends_with(b"]") && v[1..v.len()-1].split(|b|*b==b',').any(|p|p.trim_ascii()==br#""source_filter_scope_header_v1""#))
+fn run_get_listings(req: &[u8]) -> u32 {
+    let mut base_buf = [0; 512];
+    let legacy = current_base_url(req, &mut base_buf) == LEGACY_BASE_URL;
+    let data = if legacy {
+        r#"{"listings":[{"id":"popular","name":"热门","supportsPaging":true,"supportsFilters":false}]}"#
+    } else if browse_filters_supported(req) {
+        r#"{"listings":[{"id":"popular","name":"热门","supportsPaging":true,"supportsFilters":true},{"id":"views","name":"人气","supportsPaging":true,"supportsFilters":true},{"id":"favores","name":"收藏","supportsPaging":true,"supportsFilters":true}]}"#
+    } else {
+        r#"{"listings":[{"id":"popular","name":"热门","supportsPaging":true,"supportsFilters":false},{"id":"views","name":"人气","supportsPaging":true,"supportsFilters":false},{"id":"favores","name":"收藏","supportsPaging":true,"supportsFilters":false}]}"#
+    };
+    payload_buf()[..data.len()].copy_from_slice(data.as_bytes());
+    write_success_payload("get_listings", data.len())
 }
-fn browse_filter<'a>(f:&'a [u8],key:&[u8])->Option<&'a [u8]> {
-    json_object_member(f,key).and_then(|v|v.strip_prefix(b"\"")?.strip_suffix(b"\""))
+
+// Browse filters require both feature contracts; old hosts and legacy routes retain their behavior.
+fn browse_filter<'a>(f: &'a [u8], key: &[u8]) -> Option<&'a [u8]> {
+    json_object_member(f, key).and_then(|v| v.strip_prefix(b"\"")?.strip_suffix(b"\""))
 }
 fn run_get_manga_list(req: &[u8]) -> u32 {
-    let page = extract_json_number(req, b"page")
-        .or_else(|| extract_json_string(req, b"cursor"))
-        .unwrap_or(b"1");
+    let mut page_buf = [0u8; 24];
+    let mut page_len = 0;
+    if !write_usize(
+        &mut page_buf,
+        &mut page_len,
+        koma_source_sdk::json_utils::request_page_number(req),
+    ) {
+        return write_error("get_manga_list", "invalid_request", "invalid page");
+    }
+    let page = &page_buf[..page_len];
     let mut base_buf = [0u8; 512];
     let base = current_base_url(req, &mut base_buf);
     let mut referer_buf = [0u8; 512];
@@ -1257,30 +1294,126 @@ fn run_get_manga_list(req: &[u8]) -> u32 {
     };
     let url_buf = scratch_a();
     let mut uc = 0usize;
-    let f=if base!=LEGACY_BASE_URL && browse_filters_supported(req) {json_object_member(req,b"args").and_then(|a|json_object_member(a,b"filters")).unwrap_or(b"{}")} else {b"{}"};
-    if !write_bytes(url_buf,&mut uc,base) {return write_error("get_manga_list","internal_error","url overflow")};
-    if base==LEGACY_BASE_URL {
-        if !write_bytes(url_buf,&mut uc,b"/comic/category/order/hit/page/"){return write_error("get_manga_list","internal_error","url overflow")};
+    let f = if base != LEGACY_BASE_URL && browse_filters_supported(req) {
+        json_object_member(req, b"args")
+            .and_then(|a| json_object_member(a, b"filters"))
+            .unwrap_or(b"{}")
     } else {
-        if !write_bytes(url_buf,&mut uc,b"/pc/pc/?"){return write_error("get_manga_list","internal_error","url overflow")};
-        if let Some(value)=browse_filter(f,b"category_id") {
-            if matches!(value,b"1" | b"15" | b"32" | b"6" | b"13" | b"28" | b"31" | b"22" | b"23" | b"26" | b"29" | b"34" | b"35" | b"36") {
-                if !(write_bytes(url_buf,&mut uc,b"category_id=") && write_url_encoded(url_buf,&mut uc,value) && write_bytes(url_buf,&mut uc,b"&")){return write_error("get_manga_list","internal_error","url overflow")};
+        b"{}"
+    };
+    if !write_bytes(url_buf, &mut uc, base) {
+        return write_error("get_manga_list", "internal_error", "url overflow");
+    };
+    if base == LEGACY_BASE_URL {
+        if !write_bytes(url_buf, &mut uc, b"/comic/category/order/hit/page/") {
+            return write_error("get_manga_list", "internal_error", "url overflow");
+        };
+    } else {
+        if !write_bytes(url_buf, &mut uc, b"/pc/pc/?") {
+            return write_error("get_manga_list", "internal_error", "url overflow");
+        };
+        if let Some(value) = browse_filter(f, b"category_id") {
+            if matches!(
+                value,
+                b"1" | b"15"
+                    | b"32"
+                    | b"6"
+                    | b"13"
+                    | b"28"
+                    | b"31"
+                    | b"22"
+                    | b"23"
+                    | b"26"
+                    | b"29"
+                    | b"34"
+                    | b"35"
+                    | b"36"
+                    | b"40"
+                    | b"41"
+                    | b"42"
+                    | b"43"
+            ) {
+                if !(write_bytes(url_buf, &mut uc, b"category_id=")
+                    && write_url_encoded(url_buf, &mut uc, value)
+                    && write_bytes(url_buf, &mut uc, b"&"))
+                {
+                    return write_error("get_manga_list", "internal_error", "url overflow");
+                };
             }
         }
-        if let Some(value)=browse_filter(f,b"jindu") {
-            if matches!(value,b"0" | b"1") {
-                if !(write_bytes(url_buf,&mut uc,b"jindu=") && write_url_encoded(url_buf,&mut uc,value) && write_bytes(url_buf,&mut uc,b"&")){return write_error("get_manga_list","internal_error","url overflow")};
+        if let Some(value) = browse_filter(f, b"jindu") {
+            if matches!(value, b"0" | b"1") {
+                if !(write_bytes(url_buf, &mut uc, b"jindu=")
+                    && write_url_encoded(url_buf, &mut uc, value)
+                    && write_bytes(url_buf, &mut uc, b"&"))
+                {
+                    return write_error("get_manga_list", "internal_error", "url overflow");
+                };
             }
         }
-        if let Some(value)=browse_filter(f,b"shuxing") {
-            if ["一半中文一半生肉".as_bytes(),"全生肉".as_bytes(),"全中文".as_bytes()].contains(&value) {
-                if !(write_bytes(url_buf,&mut uc,b"shuxing=") && write_url_encoded(url_buf,&mut uc,value) && write_bytes(url_buf,&mut uc,b"&")){return write_error("get_manga_list","internal_error","url overflow")};
+        // Preserve the formerly consumed shuxing key as well as the new ASCII choices.
+        let old_language = browse_filter(f, b"shuxing").unwrap_or(b"");
+        let language = match browse_filter(f, b"language").unwrap_or(b"") {
+            b"mixed" => "一半中文一半生肉".as_bytes(),
+            b"chinese" => "全中文".as_bytes(),
+            b"raw" => "全生肉".as_bytes(),
+            _ if [
+                "一半中文一半生肉".as_bytes(),
+                "全中文".as_bytes(),
+                "全生肉".as_bytes(),
+            ]
+            .contains(&old_language) =>
+            {
+                old_language
+            }
+            _ => b"",
+        };
+        if !language.is_empty()
+            && !(write_bytes(url_buf, &mut uc, b"shuxing=")
+                && write_url_encoded(url_buf, &mut uc, language)
+                && write_bytes(url_buf, &mut uc, b"&"))
+        {
+            return write_error("get_manga_list", "internal_error", "url overflow");
+        }
+        if browse_filter(f, b"publisher") == Some(b"kadokawa")
+            && !(write_bytes(url_buf, &mut uc, b"publisher=")
+                && write_url_encoded(url_buf, &mut uc, "角川".as_bytes())
+                && write_bytes(url_buf, &mut uc, b"&"))
+        {
+            return write_error("get_manga_list", "internal_error", "url overflow");
+        }
+        if let Some(year) = browse_filter(f, b"year") {
+            if year.len() == 4
+                && year.iter().all(u8::is_ascii_digit)
+                && !(write_bytes(url_buf, &mut uc, b"year=")
+                    && write_bytes(url_buf, &mut uc, year)
+                    && write_bytes(url_buf, &mut uc, b"&"))
+            {
+                return write_error("get_manga_list", "internal_error", "url overflow");
             }
         }
-        if !write_bytes(url_buf,&mut uc,b"page="){return write_error("get_manga_list","internal_error","url overflow")};
+        let listing = extract_json_string(req, b"listingId").unwrap_or(b"popular");
+        let order = match browse_filter(f, b"order").unwrap_or(b"") {
+            b"addtime_asc" => b"order=addtime&dir=asc&".as_slice(),
+            b"addtime_desc" => b"order=addtime&dir=desc&".as_slice(),
+            b"views_asc" => b"order=views&dir=asc&".as_slice(),
+            b"views_desc" => b"order=views&dir=desc&".as_slice(),
+            b"favores_asc" => b"order=favores&dir=asc&".as_slice(),
+            b"favores_desc" => b"order=favores&dir=desc&".as_slice(),
+            _ if listing == b"views" => b"order=views&dir=desc&".as_slice(),
+            _ if listing == b"favores" => b"order=favores&dir=desc&".as_slice(),
+            _ => b"".as_slice(),
+        };
+        if !write_bytes(url_buf, &mut uc, order) {
+            return write_error("get_manga_list", "internal_error", "url overflow");
+        }
+        if !write_bytes(url_buf, &mut uc, b"page=") {
+            return write_error("get_manga_list", "internal_error", "url overflow");
+        };
     }
-    if !write_bytes(url_buf,&mut uc,page){return write_error("get_manga_list","internal_error","url overflow")};
+    if !write_bytes(url_buf, &mut uc, page) {
+        return write_error("get_manga_list", "internal_error", "url overflow");
+    };
     let url =
         unsafe { core::slice::from_raw_parts(core::ptr::addr_of!(SCRATCH_A) as *const u8, uc) };
     let html_len = match fetch_html(url, Some(referer)) {
@@ -1381,7 +1514,20 @@ fn run_get_manga_list(req: &[u8]) -> u32 {
                 let cover_abs = cover_len.and_then(|n| {
                     make_absolute_url(base, trim_ascii(&cover_buf[..n]), &mut cover_abs)
                 });
-                if !write_manga_item(payload, &mut c, id, title, cover_abs) {
+                // The PC card already carries this chapter/language summary; never fetch details here.
+                let mut meta_buf = [0u8; 512];
+                let meta = if base != LEGACY_BASE_URL
+                    && koma_source_sdk::source_protocol::feature(req, b"source_manga_list_info_v1")
+                {
+                    html_select(hd, b"p.manga-card-meta").ok().and_then(|node| {
+                        let n = html_text(node, &mut meta_buf).ok();
+                        let _ = html_close(node);
+                        n.map(|n| trim_ascii(&meta_buf[..n]))
+                    })
+                } else {
+                    None
+                };
+                if !write_manga_item(payload, &mut c, id, title, cover_abs, meta) {
                     return write_error("get_manga_list", "internal_error", "payload overflow");
                 }
                 written += 1;
@@ -1513,12 +1659,20 @@ pub extern "C" fn koma_source_get_manga_list(req_ptr: u32, req_len: u32) -> u32 
 
 #[no_mangle]
 pub extern "C" fn koma_source_get_filters(ptr: u32, len: u32) -> u32 {
-    let _ = match read_request(ptr, len) {
+    let req = match read_request(ptr, len) {
         Some(v) => v,
         None => return write_error("get_filters", "invalid_request", "empty request"),
     };
-    let data = br#"{"useSearchForFilters":false,"filters":[]}"#;
-    payload_buf()[..data.len()].copy_from_slice(data);write_success_payload("get_filters",data.len())
+    let mut base_buf = [0; 512];
+    let data = if browse_filters_supported(req)
+        && current_base_url(req, &mut base_buf) != LEGACY_BASE_URL
+    {
+        r#"{"useSearchForFilters":false,"filters":[{"type":"select","id":"category_id","name":"分类","scope":"browse","default":"","options":[{"value":"","label":"全部"},{"value":"1","label":"卖肉"},{"value":"6","label":"后宫"},{"value":"22","label":"冒险"},{"value":"23","label":"奇幻"},{"value":"13","label":"搞笑"},{"value":"28","label":"日常"},{"value":"35","label":"职业"},{"value":"29","label":"体育"},{"value":"15","label":"战斗"},{"value":"31","label":"爱情"},{"value":"34","label":"机战"},{"value":"40","label":"悬疑"},{"value":"41","label":"美食"},{"value":"42","label":"百合"},{"value":"43","label":"等网源"}]},{"type":"select","id":"jindu","name":"进度","scope":"browse","default":"","options":[{"value":"","label":"全部"},{"value":"0","label":"连载中"},{"value":"1","label":"已完结"}]},{"type":"select","id":"language","name":"语言","scope":"browse","default":"","options":[{"value":"","label":"全部"},{"value":"mixed","label":"一半中文一半生肉"},{"value":"chinese","label":"全中文"},{"value":"raw","label":"全生肉"}]},{"type":"select","id":"publisher","name":"出版社","scope":"browse","default":"","options":[{"value":"","label":"全部"},{"value":"kadokawa","label":"角川"}]},{"type":"select","id":"year","name":"年份","scope":"browse","default":"","options":[{"value":"","label":"全部"},{"value":"2026","label":"2026"},{"value":"2025","label":"2025"},{"value":"2024","label":"2024"},{"value":"2023","label":"2023"},{"value":"2022","label":"2022"},{"value":"2021","label":"2021"},{"value":"2020","label":"2020"},{"value":"2019","label":"2019"},{"value":"2018","label":"2018"},{"value":"2017","label":"2017"},{"value":"2016","label":"2016"},{"value":"2015","label":"2015"},{"value":"2014","label":"2014"},{"value":"2013","label":"2013"},{"value":"2012","label":"2012"},{"value":"2011","label":"2011"},{"value":"2010","label":"2010"},{"value":"2009","label":"2009"},{"value":"2008","label":"2008"},{"value":"2007","label":"2007"},{"value":"2006","label":"2006"},{"value":"2005","label":"2005"},{"value":"2004","label":"2004"},{"value":"2003","label":"2003"},{"value":"2002","label":"2002"},{"value":"2001","label":"2001"}]},{"type":"select","id":"order","name":"排序","scope":"browse","default":"","options":[{"value":"","label":"全部"},{"value":"addtime_desc","label":"上架降序"},{"value":"addtime_asc","label":"上架升序"},{"value":"views_desc","label":"人气降序"},{"value":"views_asc","label":"人气升序"},{"value":"favores_desc","label":"收藏降序"},{"value":"favores_asc","label":"收藏升序"}]}]}"#.as_bytes()
+    } else {
+        br#"{"useSearchForFilters":false,"filters":[]}"#
+    };
+    payload_buf()[..data.len()].copy_from_slice(data);
+    write_success_payload("get_filters", data.len())
 }
 
 #[no_mangle]
@@ -1545,3 +1699,6 @@ pub extern "C" fn koma_source_get_image_request(req_ptr: u32, req_len: u32) -> u
 pub extern "C" fn koma_source_free(result_ptr: u32) {
     response_buffer().free(result_ptr);
 }
+
+mod comments;
+koma_source_sdk::koma_source_comments_export!(comments::run);

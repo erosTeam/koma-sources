@@ -304,6 +304,35 @@ fn catalog_url(url: &mut [u8], n: &mut usize, a: &[u8], page: usize) -> R<()> {
     bytes(url, n, b".html")
 }
 
+fn listing_cards(doc: &Owned, section: Section) -> R<(Owned, All, bool)> {
+    if matches!(section, Section::Rank(_)) {
+        if let Ok(root) = host::html_select(doc.0, b"ul.comic-sort-list.acgn-comic-list") {
+            let container = Owned(root);
+            let cards = All::new(container.0, b"li.comic-item")?;
+            if cards.len > 0 {
+                return Ok((container, cards, true));
+            }
+        }
+    }
+    let (root_selector, card_selector): (&[u8], &[u8]) = match section {
+        Section::Weekly => (b".update-body", b"li.item.comic-item"),
+        Section::Rank(_) => (b".rank-comic-list", b"h3.comic-name > a[href]"),
+        _ => (b"#js_comicSortList", b"li.item.comic-item"),
+    };
+    let container =
+        Owned(host::html_select(doc.0, root_selector).map_err(|_| "listing container")?);
+    let cards = All::new(container.0, card_selector)?;
+    Ok((container, cards, false))
+}
+
+fn rank_cover_is_valid(url: &[u8]) -> bool {
+    image_url(url).is_ok()
+        || url.len() < 1024
+            && url
+                .strip_prefix(b"https://pppic.greenkosovo.com/manwa/cover/")
+                .is_some_and(|path| super::valid_image_path(path, false))
+}
+
 pub(super) fn list(r: &[u8], search: bool) -> R<usize> {
     let a = args(r)?;
     let section = if search {
@@ -345,15 +374,17 @@ pub(super) fn list(r: &[u8], search: bool) -> R<usize> {
         }
     }
 
-    let doc = fetch(&u[..n])?;
-    let (root_selector, card_selector): (&[u8], &[u8]) = match section {
-        Section::Weekly => (b".update-body", b"li.item.comic-item"),
-        Section::Rank(_) => (b".rank-comic-list", b"h3.comic-name > a[href]"),
-        _ => (b"#js_comicSortList", b"li.item.comic-item"),
+    let ranked = matches!(section, Section::Rank(_));
+    let url = &u[..n];
+    let doc = if ranked {
+        match super::fetch_rank_document(url) {
+            Err("rank template unavailable") => fetch(url)?,
+            other => other?,
+        }
+    } else {
+        fetch(url)?
     };
-    let container =
-        Owned(host::html_select(doc.0, root_selector).map_err(|_| "listing container")?);
-    let cards = All::new(container.0, card_selector)?;
+    let (container, cards, desktop_rank) = listing_cards(&doc, section)?;
     if section == Section::Catalog && cards.len > 48 {
         return Err("category count");
     }
@@ -362,11 +393,12 @@ pub(super) fn list(r: &[u8], search: bool) -> R<usize> {
     let mut z = 0;
     bytes(out, &mut z, b"{\"items\":[")?;
     let mut seen = [0usize; 1000];
-    let ranked = matches!(section, Section::Rank(_));
     for i in 0..cards.len {
         let d = cards.at(i);
         let mut hb = [0; 128];
-        let href = if ranked {
+        let href = if desktop_rank {
+            sa(d, b"h3.comic-name > a[href]", b"href", &mut hb)?
+        } else if ranked {
             super::attr(d, b"href", &mut hb)?
         } else {
             sa(d, b"a[href]", b"href", &mut hb)?
@@ -382,7 +414,15 @@ pub(super) fn list(r: &[u8], search: bool) -> R<usize> {
         }
         seen[i] = ni;
         let mut tb = [0; 8192];
-        let title = if ranked {
+        let mut rank_label = [0; 32];
+        let title = if desktop_rank {
+            let title = st(d, b"h3.comic-name > a", &mut tb)?;
+            if let Ok(label) = st(d, b"h3.comic-name > a > span", &mut rank_label) {
+                trim_ascii(title.strip_prefix(label).unwrap_or(title))
+            } else {
+                title
+            }
+        } else if ranked {
             super::txt(d, &mut tb)?
         } else {
             st(d, b"p.title", &mut tb)?
@@ -391,7 +431,15 @@ pub(super) fn list(r: &[u8], search: bool) -> R<usize> {
             return Err("card title");
         }
         let mut cb = [0; 1024];
-        let cover = if ranked {
+        let cover = if desktop_rank {
+            // The cover link and title are in this same ranked work row.
+            let mut selector = [0; 180];
+            let selector = super::make(
+                &[b"a.acgn-thumbnail[href=\"", href, b"\"] img.cover"],
+                &mut selector,
+            )?;
+            sa(d, selector, b"src", &mut cb).ok()
+        } else if ranked {
             // Only the three leading entries in the mobile ranking include covers.
             if i < 3 {
                 let mut selector = [0; 180];
@@ -406,7 +454,13 @@ pub(super) fn list(r: &[u8], search: bool) -> R<usize> {
         } else {
             sa(d, b"img.img", b"src", &mut cb).ok()
         }
-        .filter(|url| image_url(url).is_ok());
+        .filter(|url| {
+            if ranked {
+                rank_cover_is_valid(url)
+            } else {
+                image_url(url).is_ok()
+            }
+        });
         if i > 0 {
             bytes(out, &mut z, b",")?;
         }
@@ -418,6 +472,13 @@ pub(super) fn list(r: &[u8], search: bool) -> R<usize> {
         if let Some(cover) = cover {
             bytes(out, &mut z, b",\"coverUrl\":")?;
             q(out, &mut z, cover)?;
+            if ranked {
+                // The original ranking publishes this URL. Passing it to the
+                // host directly skips the detail-backed legacy cover resolver.
+                bytes(out, &mut z, b",\"cover\":{\"kind\":\"url\",\"url\":")?;
+                q(out, &mut z, cover)?;
+                bytes(out, &mut z, b",\"headers\":{}}")?;
+            }
         }
         bytes(out, &mut z, b",\"contentRating\":\"unknown\"}")?;
     }

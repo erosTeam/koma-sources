@@ -463,8 +463,12 @@ fn make<'a>(parts: &[&[u8]], b: &'a mut [u8]) -> R<&'a [u8]> {
     Ok(&b[..n])
 }
 fn headers(b: &mut [u8], n: &mut usize) -> R<()> {
+    headers_for_agent(b, n, UA)
+}
+
+fn headers_for_agent(b: &mut [u8], n: &mut usize, user_agent: &[u8]) -> R<()> {
     bytes(b, n, b"{\"User-Agent\":")?;
-    q(b, n, UA)?;
+    q(b, n, user_agent)?;
     bytes(b, n, b",\"Accept-Language\":\"zh-CN,zh;q=0.9\",\"Accept\":")?;
     q(b, n, ACCEPT)
 }
@@ -474,6 +478,7 @@ fn fetch_response(
     chapter_url: Option<&[u8]>,
     response_headers: bool,
     source_session: bool,
+    user_agent: &[u8],
 ) -> R<&'static [u8]> {
     if host::check_cancel() {
         return Err("cancelled");
@@ -496,7 +501,7 @@ fn fetch_response(
         bytes(b, &mut n, b",\"Referer\":")?;
         q(b, &mut n, url)?;
     } else {
-        headers(b, &mut n)?;
+        headers_for_agent(b, &mut n, user_agent)?;
     }
     if let Some(f) = form {
         bytes(b, &mut n, b",\"Content-Type\":\"application/x-www-form-urlencoded\"")?;
@@ -547,6 +552,9 @@ fn fetch_response(
         }
         return Err("permission_denied");
     }
+    if status == 404 && user_agent == RANK_AGENT {
+        return Err("rank template unavailable");
+    }
     if !(200..300).contains(&status) {
         return Err("HTTP status");
     };
@@ -561,10 +569,22 @@ fn decode_body(env: &[u8]) -> R<usize> {
     Ok(n)
 }
 fn fetch_body(url: &[u8]) -> R<usize> {
-    decode_body(fetch_response(url, None, None, false, false)?)
+    decode_body(fetch_response(url, None, None, false, false, UA)?)
 }
+
 fn fetch(url: &[u8]) -> R<Owned> {
-    let n = fetch_body(url)?;
+    parse_html(fetch_body(url)?)
+}
+
+// A regular client request selects the public desktop ranking template. Keep
+// the site's existing mobile UA for catalog, search, details and reading.
+const RANK_AGENT: &[u8] = b"Koma";
+
+fn fetch_rank_document(url: &[u8]) -> R<Owned> {
+    parse_html(decode_body(fetch_response(url, None, None, false, false, RANK_AGENT)?)?)
+}
+
+fn parse_html(n: usize) -> R<Owned> {
     Ok(Owned(
         host::html_parse(&body_buf()[..n]).map_err(|_| "HTML parse")?,
     ))
@@ -880,7 +900,7 @@ fn detail(r: &[u8], chapters: bool) -> R<usize> {
 // The chapter document grants the site's own page-list token. Keep it bound to
 // this chapter request and only send it back to the same origin.
 fn chapter_token<'a>(chapter_url: &[u8], out: &'a mut [u8], source_session: bool) -> R<&'a [u8]> {
-    let env = fetch_response(chapter_url, None, None, true, source_session)?;
+    let env = fetch_response(chapter_url, None, None, true, source_session, UA)?;
     let headers = member(env, b"headers")?.ok_or("chapter_token_missing")?;
     let raw = member(headers, b"x-mk-ctok")?.ok_or("chapter_token_missing")?;
     let value = if raw.starts_with(b"[") {
@@ -934,6 +954,7 @@ fn batch(w: &[u8], c: &[u8], offset: usize, reader: Option<&ChapterRequest>) -> 
         reader.map(|reader| reader.url),
         false,
         reader.is_some_and(|reader| reader.source_session),
+        UA,
     )?)?;
     valid_json(&body_buf()[..z])?;
     let s = &body_buf()[..z];

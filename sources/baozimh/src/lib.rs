@@ -128,7 +128,7 @@ const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {
     listings: true,
     manga_list: true,
     home: true,
-    filters: false,
+    filters: true,
     settings: true,
     image_request: true,
     credentials: false,
@@ -410,15 +410,40 @@ fn append_card(payload: &mut [u8], cursor: &mut usize, node: HtmlDescriptor,
         && (!complete || write_bytes(payload, cursor,
             br#", "authors":[],"status":"unknown","contentRating":"unknown","description":"","sourceTags":["baozimh"]"#));
     if !ok { return Err(()); }
-    // Only use this card's author and genre labels. Keep the legacy fields,
-    // identity and network requests untouched; optional failures keep the card.
+    // Homepage cards put the latest chapter where catalogue cards show the
+    // author. Keep the two meanings separate without fetching work details.
     if koma_source_sdk::source_protocol::feature(request, koma_source_sdk::list_info::HOST_FEATURE) {
         use koma_source_sdk::list_info::{self, ListInfo};
         let mut author_buf = [0u8; 513];
         let author_node = html_select(node, b".comics-card__info > small.tags").ok().map(OwnedDescriptor);
-        let author = author_node.as_ref().and_then(|n| text_into(n.0, &mut author_buf))
+        let secondary = author_node.as_ref().and_then(|n| text_into(n.0, &mut author_buf))
             .filter(|v| v.len() < 513).map(trim_ascii)
             .filter(|v| !v.is_empty() && *v != title && !contains_bytes(v, b"{{"));
+        let latest_chapter = secondary.and_then(|v| {
+            v.strip_prefix("更新至".as_bytes()).or_else(|| v.strip_prefix("更新到".as_bytes()))
+        });
+        let mut chapter_row = [0u8; 512];
+        let mut chapter_len = 0;
+        if let Some(chapter) = latest_chapter {
+            let chapter = trim_ascii(chapter);
+            let chapter = trim_ascii(chapter.strip_prefix("：".as_bytes())
+                .or_else(|| chapter.strip_prefix(b":")).unwrap_or(chapter));
+            if !chapter.is_empty() && "▤ ".len() + chapter.len() <= chapter_row.len() {
+                let _ = write_bytes(&mut chapter_row, &mut chapter_len, "▤ ".as_bytes());
+                let _ = write_bytes(&mut chapter_row, &mut chapter_len, chapter);
+            }
+        }
+        let rank_node = html_select(node, b"div.comics-card__badge").ok().map(OwnedDescriptor);
+        let mut rank_buf = [0u8; 8];
+        let rank = rank_node.as_ref().and_then(|n| text_into(n.0, &mut rank_buf))
+            .map(trim_ascii).filter(|v| (1..=3).contains(&v.len()) && v.iter().all(u8::is_ascii_digit));
+        let mut rank_row = [0u8; 16];
+        let mut rank_len = 0;
+        if let Some(rank) = rank {
+            let _ = write_bytes(&mut rank_row, &mut rank_len, "第 ".as_bytes());
+            let _ = write_bytes(&mut rank_row, &mut rank_len, rank);
+            let _ = write_bytes(&mut rank_row, &mut rank_len, " 名".as_bytes());
+        }
         let mut handles = [0u8; 32];
         let total = html_select_all(node.raw(), b".tabs > span.tab", &mut []);
         let selected = if (1..=8).contains(&total) {
@@ -450,11 +475,27 @@ fn append_card(payload: &mut [u8], cursor: &mut usize, node: HtmlDescriptor,
                 tag_count += 1;
             }
         }
-        match (author, tag_count) {
-            (Some(a), 0) => { let _ = list_info::append(payload, cursor, request, &[ListInfo::Text { text: a, label: None }]); }
-            (Some(a), _) => { let _ = list_info::append(payload, cursor, request, &[ListInfo::Text { text: a, label: None }, ListInfo::Tags { items: &tag_values[..tag_count] }]); }
-            (None, n) if n > 0 => { let _ = list_info::append(payload, cursor, request, &[ListInfo::Tags { items: &tag_values[..n] }]); }
-            _ => {}
+        let mut entries = [ListInfo::Text { text: b"", label: None }; 3];
+        let mut count = 0;
+        let primary = if latest_chapter.is_some() {
+            (chapter_len > 0).then_some(&chapter_row[..chapter_len])
+        } else {
+            secondary
+        };
+        if let Some(text) = primary {
+            entries[count] = ListInfo::Text { text, label: None };
+            count += 1;
+        }
+        if rank_len > 0 {
+            entries[count] = ListInfo::Text { text: &rank_row[..rank_len], label: None };
+            count += 1;
+        }
+        if tag_count > 0 {
+            entries[count] = ListInfo::Tags { items: &tag_values[..tag_count] };
+            count += 1;
+        }
+        if count > 0 {
+            let _ = list_info::append(payload, cursor, request, &entries[..count]);
         }
     }
     if write_bytes(payload, cursor, b"}") { Ok(true) } else { Err(()) }
@@ -1232,18 +1273,44 @@ fn run_get_pages(req: &[u8]) -> u32 {
     app_pages::run(req, chapter_id, slug, slot)
 }
 
-fn run_get_listings(_req: &[u8]) -> u32 {
-    let listings = r#"{"listings":[{"id":"popular","name":"熱門","kind":"popular","supportsFilters":false},{"id":"latest","name":"最近更新","kind":"latest","supportsFilters":false}]}"#.as_bytes();
-    payload_buf()[..listings.len()].copy_from_slice(listings);
-    write_success_payload("get_listings", listings.len())
+fn scoped_browse(req: &[u8]) -> bool {
+    use koma_source_sdk::source_protocol::feature;
+    feature(req, b"source_listing_filter_scope_v1")
+        && feature(req, b"source_filter_scope_header_v1")
 }
 
-fn run_get_filters(_req: &[u8]) -> u32 {
+fn run_get_listings(req: &[u8]) -> u32 {
+    let mirror = mirror::selected(req);
+    let listings = if !scoped_browse(req) {
+        r#"{"listings":[{"id":"popular","name":"熱門","kind":"popular","supportsFilters":false},{"id":"latest","name":"最近更新","kind":"latest","supportsFilters":false}]}"#
+    } else if mirror.site == mirror.origin {
+        // Keep popular as the stored ID of the original /classify route.
+        r#"{"listings":[{"id":"popular","name":"分類","kind":"popular","supportsFilters":true},{"id":"rank","name":"熱門","supportsFilters":false},{"id":"recent","name":"最近更新","supportsFilters":false},{"id":"latest","name":"最新上架","kind":"latest","supportsFilters":false}]}"#
+    } else {
+        r#"{"listings":[{"id":"popular","name":"分類","kind":"popular","supportsFilters":true},{"id":"latest","name":"最近更新","kind":"latest","supportsFilters":false}]}"#
+    };
+    response_buffer().write_success("get_listings", listings.as_bytes())
+}
+
+fn run_get_filters(req: &[u8]) -> u32 {
     // Keyword search uses /search and does not accept /classify parameters.
-    response_buffer().write_success(
-        "get_filters",
-        br#"{"useSearchForFilters":false,"filters":[]}"#,
-    )
+    let filters: &[u8] = if scoped_browse(req) {
+        include_bytes!("browse_filters.json")
+    } else {
+        br#"{"useSearchForFilters":false,"filters":[]}"#
+    };
+    response_buffer().write_success("get_filters", filters)
+}
+
+fn home_listing(listing: &[u8]) -> Option<(&'static [u8], &'static [u8])> {
+    match listing {
+        b"rank" => Some((b".index .index-rank", "熱門漫畫".as_bytes())),
+        b"recent" => Some((
+            b".index .index-recommend-items:not(.index-rank):not(.category):not(.recent)",
+            "最近更新".as_bytes(),
+        )),
+        _ => None,
+    }
 }
 
 fn run_get_manga_list(req: &[u8]) -> u32 {
@@ -1251,14 +1318,16 @@ fn run_get_manga_list(req: &[u8]) -> u32 {
     let args = json_object_member(req, b"args").unwrap_or(req);
     let filters = json_object_member(args, b"filters").unwrap_or(args);
     let settings = json_object_member(req, b"settings").unwrap_or(b"{}");
-    let region_filter = extract_json_string(filters, b"region").unwrap_or(b"all");
-    let state_filter = extract_json_string(filters, b"state").unwrap_or(b"all");
+    let scoped = scoped_browse(req);
+    let fallback = if scoped { b"default".as_slice() } else { b"all".as_slice() };
+    let region_filter = extract_json_string(filters, b"region").unwrap_or(fallback);
+    let state_filter = extract_json_string(filters, b"state").unwrap_or(fallback);
     let region_default = extract_json_string(settings, b"defaultRegion").unwrap_or(b"all");
     let state_default = extract_json_string(settings, b"defaultState").unwrap_or(b"all");
-    let region = if region_filter == b"all" {
+    let region = if region_filter == fallback {
         match region_default { b"cn" | b"jp" | b"kr" | b"en" => region_default, _ => b"all" }
     } else { region_filter };
-    let state = if state_filter == b"all" {
+    let state = if state_filter == fallback {
         match state_default { b"serial" | b"pub" => state_default, _ => b"all" }
     } else { state_filter };
     let manga_type = extract_json_string(filters, b"type").unwrap_or(b"all");
@@ -1267,8 +1336,10 @@ fn run_get_manga_list(req: &[u8]) -> u32 {
         _ => b"*".as_slice(),
     };
     let selected = mirror::selected(req);
-    let latest = extract_json_string(args, b"listingId") == Some(b"latest".as_slice())
-        && selected.site == selected.origin;
+    let listing = extract_json_string(args, b"listingId").unwrap_or(b"popular");
+    let web = selected.site == selected.origin;
+    let latest = listing == b"latest" && web;
+    let section = if scoped && web { home_listing(listing) } else { None };
     // Upstream's web latest has one /list/new document. App mirrors use
     // popular with its normal paging; keep the user's selected mirror.
     let page_num = request_page_number(req);
@@ -1279,16 +1350,19 @@ fn run_get_manga_list(req: &[u8]) -> u32 {
     // Build URL: /classify?type=X&region=Y&state=Z&filter=*&page=N
     let url_buf = scratch_a();
     let mut url_cursor = 0usize;
-    let ok = if latest {
+    let ok = if section.is_some() {
+        write_bytes(url_buf, &mut url_cursor, selected.site)
+            && write_bytes(url_buf, &mut url_cursor, b"/")
+    } else if latest {
         write_bytes(url_buf, &mut url_cursor, selected.site)
             && write_bytes(url_buf, &mut url_cursor, b"/list/new")
     } else { write_bytes(url_buf, &mut url_cursor, selected.site)
         && write_bytes(url_buf, &mut url_cursor, b"/classify?type=")
-        && write_bytes(url_buf, &mut url_cursor, manga_type)
+        && write_url_encoded(url_buf, &mut url_cursor, manga_type)
         && write_bytes(url_buf, &mut url_cursor, b"&region=")
-        && write_bytes(url_buf, &mut url_cursor, region)
+        && write_url_encoded(url_buf, &mut url_cursor, region)
         && write_bytes(url_buf, &mut url_cursor, b"&state=")
-        && write_bytes(url_buf, &mut url_cursor, state)
+        && write_url_encoded(url_buf, &mut url_cursor, state)
         && write_bytes(url_buf, &mut url_cursor, b"&filter=")
         && write_bytes(url_buf, &mut url_cursor, if initial == b"*" { b"%2a" } else { initial })
         && write_bytes(url_buf, &mut url_cursor, b"&page=")
@@ -1314,14 +1388,41 @@ fn run_get_manga_list(req: &[u8]) -> u32 {
     if !write_bytes(payload, &mut c, br#"{"items":["#) {
         return write_error("get_manga_list", "internal_error", "payload overflow");
     }
-    let written = match append_card_list(document.0, payload, &mut c, req, 500, true) {
+    let section_root = if let Some((selector, heading)) = section {
+        let section_node = html_select(document.0, selector).ok().map(OwnedDescriptor);
+        let header = section_node.as_ref().and_then(|node| {
+            html_select(node.0, b"h2.catalog-title").ok().map(OwnedDescriptor)
+        });
+        let mut text = [0u8; 128];
+        if header.as_ref().and_then(|node| text_into(node.0, &mut text)).map(trim_ascii) != Some(heading) {
+            return write_error("get_manga_list", "listing_unavailable", "網站暫未提供此欄目。");
+        }
+        section_node
+    } else {
+        None
+    };
+    let root = section_root.as_ref().map_or(document.0, |node| node.0);
+    let written = match append_card_list(root, payload, &mut c, req, 500, true) {
         Ok(written) => written,
         Err(()) => return write_error("get_manga_list", "parse_error", "card selection or serialization failed"),
     };
 
     // A terminal page must not advertise a cursor: the App treats any cursor
     // as a next page even when hasMore is false.
-    let has_more = !latest && written >= 36;
+    let has_more = if latest || section.is_some() || page_num == 1000 {
+        false
+    } else {
+        let pager = if scoped { html_select(document.0, b"nav.classify-pager").ok() } else { None };
+        match pager.map(OwnedDescriptor) {
+            Some(pager) => {
+                let next = html_select(pager.0, b"a[rel=next]").ok().map(OwnedDescriptor);
+                let mut href = [0u8; 1024];
+                written > 0 && next.as_ref().and_then(|link| attr_into(link.0, b"href", &mut href))
+                    .is_some_and(|url| !url.is_empty())
+            }
+            None => written >= 36,
+        }
+    };
     if !write_bytes(payload, &mut c, br#"],"page":{"nextCursor":"#) {
         return write_error("get_manga_list", "internal_error", "payload overflow");
     }

@@ -7,6 +7,9 @@ use koma_source_sdk::{
     source::{SourceCapabilities, SourceInfo},
     source_protocol::feature,
 };
+mod browse;
+use browse::{list, run_get_filters, run_get_listings};
+
 type E = &'static str;
 type R<T> = Result<T, E>;
 const MAX: usize = 1048576;
@@ -32,7 +35,7 @@ const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {
     manga_list: true,
     image_request: true,
     home: false,
-    filters: false,
+    filters: true,
     settings: false,
     credentials: false,
 };
@@ -654,115 +657,6 @@ fn image_url(v: &[u8]) -> R<()> {
     Ok(())
 }
 
-fn list(r: &[u8], search: bool) -> R<usize> {
-    let a = args(r)?;
-    let mut page = 1;
-    if let Some(p) = member(a, b"page")? {
-        if p != b"null" {
-            if let Some(c) = member(p, b"cursor")? {
-                if c != b"null" && quoted(c)? != b"" {
-                    if search {
-                        return Err("finite query cursor");
-                    };
-                    let mut tmp = [0; 64];
-                    let cv = uq(c, &mut tmp)?;
-                    page = number(cv.strip_prefix(b"ikcat:").ok_or("category cursor")?)
-                        .ok_or("category page")?;
-                    if page < 2 || page > 1024 {
-                        return Err("category capacity");
-                    }
-                }
-            }
-        }
-    };
-    let mut u = [0; 8192];
-    let mut n = 0;
-    bytes(&mut u, &mut n, WEB)?;
-    if search {
-        let mut qb = [0; 2048];
-        let query = uq(required(a, b"query")?, &mut qb)?;
-        if trim_ascii(query).is_empty() {
-            return Err("empty query");
-        };
-        bytes(&mut u, &mut n, b"/search?searchkey=")?;
-        if !write_url_encoded(&mut u, &mut n, query) {
-            return Err("query capacity");
-        }
-    } else {
-        if text(a, b"listingId")? != b"listing:category" {
-            return Err("listing identity");
-        };
-        bytes(&mut u, &mut n, b"/booklists/9/%E5%85%A8%E9%83%A8/3/")?;
-        wn(&mut u, &mut n, page)?;
-        bytes(&mut u, &mut n, b".html")?
-    };
-    let doc = fetch(&u[..n])?;
-    let container =
-        Owned(host::html_select(doc.0, b"#js_comicSortList").map_err(|_| "listing container")?);
-    let cards = All::new(container.0, b"li.item.comic-item")?;
-    if !search && cards.len > 48 {
-        return Err("category count");
-    };
-    let out = payload_buf();
-    let mut z = 0;
-    bytes(out, &mut z, b"{\"items\":[")?;
-    let mut seen = [0usize; 1000];
-    for i in 0..cards.len {
-        let d = cards.at(i);
-        let mut hb = [0; 128];
-        let href = sa(d, b"a[href]", b"href", &mut hb)?;
-        let id = ident(
-            href.strip_prefix(b"/book/")
-                .and_then(|x| x.strip_suffix(b"/"))
-                .ok_or("card href")?,
-        )?;
-        let ni = number(id).ok_or("card identity")?;
-        if seen[..i].contains(&ni) {
-            return Err("card duplicate");
-        };
-        seen[i] = ni;
-        let mut tb = [0; 8192];
-        let title = st(d, b"p.title", &mut tb)?;
-        if title.is_empty() {
-            return Err("card title");
-        };
-        let mut cb = [0; 1024];
-        let cover = sa(d, b"img.img", b"src", &mut cb).ok()
-            .filter(|url| image_url(url).is_ok());
-        if i > 0 {
-            bytes(out, &mut z, b",")?
-        };
-        bytes(out, &mut z, b"{\"id\":")?;
-        let mut ib = [0; 64];
-        q(out, &mut z, make(&[b"ik:zh:", id], &mut ib)?)?;
-        bytes(out, &mut z, b",\"title\":")?;
-        q(out, &mut z, title)?;
-        if let Some(cover) = cover {
-            bytes(out, &mut z, b",\"coverUrl\":")?;
-            q(out, &mut z, cover)?;
-        }
-        bytes(out, &mut z, b",\"contentRating\":\"unknown\"}")?
-    }
-    let more = !search && cards.len == 48;
-    bytes(out, &mut z, b"],\"page\":{\"hasMore\":")?;
-    bytes(out, &mut z, if more { b"true" } else { b"false" })?;
-    bytes(out, &mut z, b",\"nextCursor\":")?;
-    if more {
-        let next = page.checked_add(1).ok_or("page overflow")?;
-        if next > 1024 {
-            return Err("category capacity");
-        };
-        let mut c = [0; 64];
-        let mut cn = 0;
-        bytes(&mut c, &mut cn, b"ikcat:")?;
-        wn(&mut c, &mut cn, next)?;
-        q(out, &mut z, &c[..cn])?
-    } else {
-        bytes(out, &mut z, b"null")?
-    };
-    bytes(out, &mut z, b"}}")?;
-    Ok(z)
-}
 fn doc(id: &[u8]) -> R<Owned> {
     let mut u = [0; 128];
     let d = fetch(make(&[WEB, b"/book/", id, b"/"], &mut u)?)?;
@@ -1280,19 +1174,11 @@ fn run_get_pages(r: &[u8]) -> u32 {
 fn run_get_image_request(r: &[u8]) -> u32 {
     execute("get_image_request", image_request(r))
 }
-fn run_get_listings(_: &[u8]) -> u32 {
-    let s="{\"listings\":[{\"id\":\"listing:category\",\"name\":\"分类\",\"kind\":\"popular\",\"supportsPaging\":true}]}".as_bytes();
-    payload_buf()[..s.len()].copy_from_slice(s);
-    write_success_payload("get_listings", s.len())
-}
 fn run_get_home(_: &[u8]) -> u32 {
     write_error("get_home", "not_supported", "not supported")
 }
 fn run_get_settings(_: &[u8]) -> u32 {
     write_error("get_settings", "not_supported", "not supported")
-}
-fn run_get_filters(_: &[u8]) -> u32 {
-    write_error("get_filters", "not_supported", "not supported")
 }
 // Source-local ABI gate; SDK remains byte-identical. Check before helper forms a slice.
 fn checked_request(ptr: u32, len: u32) -> Option<&'static [u8]> {
@@ -1316,7 +1202,7 @@ pub extern "C" fn koma_source_init(ptr: u32, len: u32) -> i32 {
 pub extern "C" fn koma_source_info() -> u32 {
     response_buffer().write_success_parts("source_info", &[
  b"{\"sourceInfo\":{\"id\":\"", SOURCE_INFO.id.as_bytes(), b"\",\"name\":\"", SOURCE_INFO.name.as_bytes(), b"\",\"version\":\"", SOURCE_INFO.version.as_bytes(), b"\",\"apiVersion\":\"0.2\",\"language\":\"zh\",\"author\":\"Koma\",\"description\":\"",SOURCE_INFO.description.as_bytes(),
- "\",\"contentRating\":\"nsfw\",\"localizedNames\":{\"zh-Hans\":\"爱看漫\",\"zh-Hant\":\"愛看漫\",\"en\":\"Ikmmh (Chinese)\"}},\"capabilities\":{\"search\":true,\"mangaDetail\":true,\"chapters\":true,\"pages\":true,\"listings\":true,\"mangaList\":true,\"imageRequest\":true,\"home\":false,\"filters\":false,\"settings\":false,\"future\":{\"login\":false,\"auth\":false,\"process_page_image\":false,\"page_description\":false,\"base_url\":false,\"deeplink\":false,\"migration\":false}}}".as_bytes()
+ "\",\"contentRating\":\"nsfw\",\"localizedNames\":{\"zh-Hans\":\"爱看漫\",\"zh-Hant\":\"愛看漫\",\"en\":\"Ikmmh (Chinese)\"}},\"capabilities\":{\"search\":true,\"mangaDetail\":true,\"chapters\":true,\"pages\":true,\"listings\":true,\"mangaList\":true,\"imageRequest\":true,\"home\":false,\"filters\":true,\"settings\":false,\"future\":{\"login\":false,\"auth\":false,\"process_page_image\":false,\"page_description\":false,\"base_url\":false,\"deeplink\":false,\"migration\":false}}}".as_bytes()
  ])
 }
 macro_rules! export_op {

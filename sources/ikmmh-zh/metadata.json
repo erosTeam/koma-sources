@@ -28,10 +28,110 @@
         "en": "Chinese manga catalog containing adult titles, Chinese xuanhuan serials, and translated Korean fantasy webtoons, subject to regional restrictions on the origin host.",
         "ja": "中国の玄幻連載や韓国ファンタジー縦読み漫画の中国語訳を収録する成人向け含む漫画目録（一部地域でアクセス制限あり）。",
         "ko": "중국 현환 연재작과 한국 판타지 웹툰 번역본을 수록한 성인 등급 포함 중국어 만화 목록이다(일부 지역 원사이트 제한 있음)."
+      },
+      "listing.catalog": {
+        "zh-Hans": "全部漫画",
+        "zh-Hant": "全部漫畫",
+        "en": "All manga"
+      },
+      "listing.weekly": {
+        "zh-Hans": "本周更新",
+        "zh-Hant": "本週更新",
+        "en": "Weekly updates"
+      },
+      "listing.day": {
+        "zh-Hans": "日点击榜",
+        "zh-Hant": "日點擊榜",
+        "en": "Daily views"
+      },
+      "listing.week": {
+        "zh-Hans": "周点击榜",
+        "zh-Hant": "週點擊榜",
+        "en": "Weekly views"
+      },
+      "listing.month": {
+        "zh-Hans": "月点击榜",
+        "zh-Hant": "月點擊榜",
+        "en": "Monthly views"
+      },
+      "listing.all": {
+        "zh-Hans": "总点击榜",
+        "zh-Hant": "總點擊榜",
+        "en": "Total views"
+      },
+      "listing.favorites": {
+        "zh-Hans": "总收藏榜",
+        "zh-Hant": "總收藏榜",
+        "en": "Most bookmarked"
+      },
+      "filter.area": {
+        "zh-Hans": "地区",
+        "zh-Hant": "地區",
+        "en": "Region"
+      },
+      "filter.genre": {
+        "zh-Hans": "题材",
+        "zh-Hant": "題材",
+        "en": "Genre"
+      },
+      "filter.status": {
+        "zh-Hans": "连载状态",
+        "zh-Hant": "連載狀態",
+        "en": "Publication status"
+      },
+      "filter.all": {
+        "zh-Hans": "全部",
+        "zh-Hant": "全部",
+        "en": "All"
+      },
+      "area.jp": {
+        "zh-Hans": "日漫",
+        "zh-Hant": "日漫",
+        "en": "Japan"
+      },
+      "area.hk_tw": {
+        "zh-Hans": "港台",
+        "zh-Hant": "港台",
+        "en": "Hong Kong and Taiwan"
+      },
+      "area.us": {
+        "zh-Hans": "美漫",
+        "zh-Hant": "美漫",
+        "en": "US"
+      },
+      "area.cn": {
+        "zh-Hans": "国漫",
+        "zh-Hant": "國漫",
+        "en": "China"
+      },
+      "area.kr": {
+        "zh-Hans": "韩漫",
+        "zh-Hant": "韓漫",
+        "en": "Korea"
+      },
+      "area.other": {
+        "zh-Hans": "未分类",
+        "zh-Hant": "未分類",
+        "en": "Uncategorized"
+      },
+      "status.ongoing": {
+        "zh-Hans": "连载中",
+        "zh-Hant": "連載中",
+        "en": "Ongoing"
+      },
+      "status.completed": {
+        "zh-Hans": "已完结",
+        "zh-Hant": "已完結",
+        "en": "Completed"
+      },
+      "genre.harem": {
+        "zh-Hans": "后宫",
+        "zh-Hant": "後宮",
+        "en": "Harem"
       }
     }
   },
-  "version": "0.1.15",
+  "version": "0.1.16",
   "localizedDescriptions": {
     "zh-Hans": "中文综合及成人向漫画目录，收录中国玄幻长篇连载与韩国奇幻条漫译本，部分地区受原站访问限制。",
     "zh-Hant": "中文綜合及成人向漫畫目錄，收錄中國玄幻長篇連載與韓國奇幻條漫譯本，部分地區受原站訪問限制。",

@@ -19,6 +19,7 @@ use sha2::{Digest, Sha256};
 use url::Url;
 
 mod chapters;
+mod comments;
 
 #[global_allocator]
 static ALLOCATOR: dlmalloc::GlobalDlmalloc = dlmalloc::GlobalDlmalloc;
@@ -30,11 +31,12 @@ const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:121.0) Gecko/2010
 const SOURCE_INFO: SourceInfo = SourceInfo {
     id: "com.utifa.koma",
     name: "Utifa",
-    version: "0.1.7",
+    version: "0.1.8",
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
-    description: "按卷次編排的中文漫畫收藏目錄，以單行本、完全版與全彩重製版整理經典日漫，適合整卷連貫閱讀。",
+    author: "erosTeam",
+    description:
+        "按卷次編排的中文漫畫收藏目錄，以單行本、完全版與全彩重製版整理經典日漫，適合整卷連貫閱讀。",
     content_rating: "unknown",
 };
 const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {
@@ -53,6 +55,7 @@ const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {
 koma_source_sdk::koma_source_buffers! {payload:1024*1024,http_out:2*1024*1024,body:1024*1024,http_req:196608,scratch:8192,}
 koma_source_sdk::koma_source_helpers!();
 koma_source_sdk::koma_source_exports!("utifa_source");
+koma_source_sdk::koma_source_comments_export!(comments::run);
 
 type Result<T> = core::result::Result<T, &'static str>;
 
@@ -187,6 +190,72 @@ fn card(data: &Value, full: bool) -> Result<Value> {
     Ok(manga)
 }
 
+// Only project fields already present in the list response; never fetch details
+// for card summaries. Malformed optional text must not invalidate the card.
+fn list_card(data: &Value, request: &[u8]) -> Result<Value> {
+    let mut manga = card(data, false)?;
+    if protocol::feature(request, b"source_manga_list_info_v1") {
+        let mut info = Vec::new();
+        let mut first = Vec::new();
+        if let Some(author) = data["author"]
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && s.len() <= 400 && !s.contains(['<', '>', '&']))
+        {
+            first.push(author.to_string());
+        }
+        match data["updateStatus"].as_str() {
+            Some("0") => first.push("连载中".to_string()),
+            Some("1") => first.push("已完结".to_string()),
+            _ => {}
+        }
+        if !first.is_empty() {
+            info.push(json!({"type":"text","text":first.join(" · ")}));
+        }
+        let mut counts = Vec::new();
+        if let Some(count) = data["chapterCount"].as_u64() {
+            counts.push(format!("{count}章"));
+        }
+        if let Some(views) = data["views"].as_u64() {
+            counts.push(format!("{views}次阅读"));
+        }
+        if !counts.is_empty() {
+            info.push(json!({"type":"text","text":counts.join(" · ")}));
+        }
+        let mut tags = Vec::new();
+        if let Some(language) = data["language"].as_str() {
+            if let Some(label) = data["metadataLabels"][language].as_str() {
+                tags.push(label);
+            }
+        }
+        if let Some(genres) = data["genres"].as_array() {
+            for genre in genres {
+                if let Some(label) = genre
+                    .as_str()
+                    .and_then(|key| data["metadataLabels"][key].as_str())
+                {
+                    tags.push(label);
+                }
+            }
+        }
+        tags.retain(|s| !s.trim().is_empty() && s.len() <= 96 && !s.contains(['<', '>', '&']));
+        tags.truncate(8);
+        if !tags.is_empty() {
+            info.push(json!({"type":"tags","items":tags}));
+        }
+        if !info.is_empty() {
+            manga["listInfo"] = json!(info);
+        }
+    }
+    Ok(manga)
+}
+
+fn scoped(request: &[u8]) -> bool {
+    protocol::feature(request, b"source_listing_filter_scope_v1")
+        && protocol::feature(request, b"source_filter_scope_header_v1")
+        && protocol::feature(request, b"source_filter_fetching_v1")
+}
+
 fn detail(mid: u64) -> Result<Value> {
     let data = fetch(&format!("get?id={mid}"), None)?;
     if provider_id(&data, "id")? != mid {
@@ -212,14 +281,23 @@ fn list(request: &[u8], args: &Value, search: bool) -> Result<Value> {
     let sort = if search {
         filter(args, "orderBy")?.unwrap_or("views")
     } else {
-        match listing {
+        let default = match listing {
             "popular" => "views",
             "latest" => "updateTime",
             _ => return Err("invalid_request"),
+        };
+        if scoped(request) {
+            filter(args, "browse_orderBy")?
+                .filter(|s| !s.is_empty())
+                .unwrap_or(default)
+        } else {
+            default
         }
     };
     let direction = if search {
         filter(args, "order")?.unwrap_or("desc")
+    } else if scoped(request) {
+        filter(args, "browse_order")?.unwrap_or("desc")
     } else {
         "desc"
     };
@@ -245,9 +323,16 @@ fn list(request: &[u8], args: &Value, search: bool) -> Result<Value> {
         if !query.is_empty() {
             body["keyword"] = json!(query);
         }
+    }
+    if search || scoped(request) {
         for key in ["theme", "grade", "updateStatus"] {
+            let field = if search {
+                key.to_string()
+            } else {
+                format!("browse_{key}")
+            };
             if let Some(value) =
-                filter(args, key)?.filter(|value| !value.is_empty() && *value != "all")
+                filter(args, &field)?.filter(|value| !value.is_empty() && *value != "all")
             {
                 body[key] = json!(value);
             }
@@ -263,7 +348,7 @@ fn list(request: &[u8], args: &Value, search: bool) -> Result<Value> {
         .as_array()
         .ok_or("parse_error")?
         .iter()
-        .map(|m| card(m, false))
+        .map(|m| list_card(m, request))
         .collect::<Result<Vec<_>>>()?;
     let next = (current < total).then(|| (current + 1).to_string());
     Ok(json!({"items":items,"page":{"hasMore":next.is_some(),"nextCursor":next}}))
@@ -324,6 +409,26 @@ fn filters(request: &[u8], args: &Value) -> Result<Value> {
                 {"value":"desc","label":"降序"},{"value":"asc","label":"升序"}
             ]}),
         );
+    }
+    if scoped(request) {
+        // Separate IDs keep saved search selections independent from browsing.
+        let browse: Vec<Value> = items
+            .iter()
+            .map(|item| {
+                let mut item = item.clone();
+                let id = item["id"].as_str().unwrap_or("").to_string();
+                item["id"] = json!(format!("browse_{id}"));
+                item["scope"] = json!("browse");
+                if id == "orderBy" {
+                    item["default"] = json!("");
+                    if let Some(options) = item.get_mut("options").and_then(Value::as_array_mut) {
+                        options.insert(0, json!({"value":"","label":"栏目默认"}));
+                    }
+                }
+                item
+            })
+            .collect();
+        items.extend(browse);
     }
     Ok(json!({"filters":items,"supportsFilterFetching":enabled,"useSearchForFilters":false}))
 }
@@ -551,8 +656,8 @@ fn run(op: &str, request: &[u8]) -> u32 {
         let parsed: Value = serde_json::from_slice(raw_args).map_err(|_| "invalid_request")?;
         match op {
             "get_listings" => Ok(
-                json!({"listings":[{"id":"popular","name":"热门","supportsPaging":true,"supportsFilters":false},
-                {"id":"latest","name":"最新","supportsPaging":true,"supportsFilters":false}]}),
+                json!({"listings":[{"id":"popular","name":"热门","supportsPaging":true,"supportsFilters":scoped(request)},
+                {"id":"latest","name":"最新","supportsPaging":true,"supportsFilters":scoped(request)}]}),
             ),
             "get_filters" => filters(request, &parsed),
             "get_manga_list" => list(request, &parsed, false),

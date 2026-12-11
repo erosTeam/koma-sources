@@ -1,0 +1,8 @@
+{
+  "sourceId": "com.woaimanhua.koma",
+  "releases": {
+    "0.1.10": [
+      "新增书单摘要、榜单和分类筛选，并复核原站作品评论。"
+    ]
+  }
+}

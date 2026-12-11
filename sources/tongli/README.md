@@ -16,6 +16,16 @@
 
 - 0.1.9 按 App `args.page.cursor` 读取最近更新页号；站点的周榜和搜索为一次性完整结果，不能按 20 条截断后宣称结束。最近更新仍沿站点每页 20 条与 TotalPage 结束条件。
 
+## 0.1.21：列表与原站评论
+
+支持列表摘要的宿主从现有列表响应读取卷／话、作者与连载杂志名，不额外请求详情。支持筛选作用域的宿主可切换连载排行、漫画排行及周／月榜和榜单内分类；「最近更新」不使用这些筛选。榜单分类是原站各分类排行，不是该分类的完整书目；原站还可通过搜索 `#标签名` 浏览标签结果。旧宿主保留原热门、最近更新、空筛选及原卡片字段，最低版本不变。
+
+作品评论使用公开 `Comment/List/{BookGroupID}`，保留原站无时区的日期；毫秒时间戳按 UTC 转换，无法确认格式的日期不输出。官网作品页虽在函数签名中接收 bookId，但实际请求只发送作品组 ID、排序和页号，页面仅展示平铺评论及点赞，未发现公开章节评论或回复调用，故不声明这两项。
+
+## 移植前的源码对照
+
+对照 Keiyoushi Tongli.kt（本次抓取 blob `3ebe453996580f8855930e2c7e804ea5a92b4d1b`）和官网作品／搜索页：上游热门取 `SellRanking/1` 首组 Week，最新取固定 `SellShelf` 的页号及 `TotalPage`，搜索向 `Search` 提交 `SearchStr`，详情按 `BookGroupID,isSerial`，目录及页表沿用匿名认证和原站授权。Koma 的 `get_manga_list` 从 `args.listingId`、`args.page.cursor`、`args.filters` 进入 `run_get_manga_list`；新宿主在 `run_rank_list` 消费周／月和分类，热门默认仍取首组 Week，最新分页及搜索仍走原路径。网站 `SellRanking/2` 提供漫画排行，两者响应包含各分类的有限榜单；官网标签则通过 `SearchStr=#标签名` 搜索。无新登录、设置或正文权限变更。
+
 ## 章节续读
 
 0.1.14：协商 `chapter_reading_order_v1` 后，SDK 为权限未授予的

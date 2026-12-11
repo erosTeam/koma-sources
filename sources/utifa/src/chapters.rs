@@ -11,7 +11,7 @@ fn number(text: &str, start: usize, end: usize) -> Option<i64> {
     }
 }
 
-fn date(text: &str) -> Option<i64> {
+pub(super) fn date(text: &str) -> Option<i64> {
     let date = text.as_bytes();
     if date.get(4) != Some(&b'-')
         || date.get(7) != Some(&b'-')

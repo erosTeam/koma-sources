@@ -36,8 +36,9 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
-    description: "漫小肆（iKanMH）集中收錄韓國全彩成人條漫的中文譯本，書目以現代都市戀愛長篇連載為主。",
+    author: "erosTeam",
+    description:
+        "漫小肆（iKanMH）集中收錄韓國全彩成人條漫的中文譯本，書目以現代都市戀愛長篇連載為主。",
     content_rating: "nsfw",
 };
 const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {
@@ -109,7 +110,7 @@ fn manga(base: &str, id: &str, title: &str) -> Value {
     json!({"id":id,"title":title,"links":[{"kind":"source","url":format!("{base}{id}")}]})
 }
 
-fn cards(base: &str, page: &Node, search: bool) -> Result<Vec<Value>> {
+fn cards(base: &str, page: &Node, search: bool, request: &[u8]) -> Result<Vec<Value>> {
     let selector = if search {
         "ul.book-list > li"
     } else {
@@ -150,6 +151,30 @@ fn cards(base: &str, page: &Node, search: bool) -> Result<Vec<Value>> {
             "img[data-original]"
         };
         cover(base, &mut item, &node, cover_selector)?;
+        // Only use fields already in this card; older hosts keep the original item.
+        if koma_source_sdk::source_protocol::feature(request, b"source_manga_list_info_v1") {
+            let selectors: &[&str] = if search {
+                &[
+                    ".book-list-info-bottom-item",
+                    ".book-list-info-bottom-right-font",
+                    ".book-list-info-desc",
+                ]
+            } else {
+                &[".manga-list-2-tip"]
+            };
+            let mut info = Vec::new();
+            for selector in selectors {
+                if let Some(value) = node.one(selector).map(|n| n.text()).transpose()? {
+                    let value = value.trim();
+                    if !value.is_empty() && value.len() <= 512 {
+                        info.push(json!({"type":"text","text":value}));
+                    }
+                }
+            }
+            if !info.is_empty() {
+                item["listInfo"] = json!(info);
+            }
+        }
         results.push(item);
     }
     Ok(results)
@@ -288,16 +313,25 @@ fn list(input: &Value, request: &[u8], search: bool) -> Result<Value> {
             let (kind, value) = listing.split_once(':').unwrap_or(("", ""));
             match kind {
                 "" if listing == "popular" => {}
+                "" if listing == "category" && scoped(request) => {}
                 "tag" if TAGS[1..].contains(&value) => {}
                 "area" if AREAS[1..].iter().any(|(id, _)| *id == value) => {}
                 "end" if STATES[1..].iter().any(|(id, _)| *id == value) => {}
                 _ => return Err("invalid_request"),
             }
-            let tag = filter_value(args, "tag", "全部", |v| TAGS.contains(&v))?;
-            let area = filter_value(args, "area", "-1", |v| {
+            // Modern browse values belong only to the category listing. Legacy
+            // callers retain the pre-existing request behavior and listing IDs.
+            let empty = json!({});
+            let selected = if !scoped(request) || listing == "category" {
+                args
+            } else {
+                &empty
+            };
+            let tag = filter_value(selected, "tag", "全部", |v| TAGS.contains(&v))?;
+            let area = filter_value(selected, "area", "-1", |v| {
                 AREAS.iter().any(|(key, _)| *key == v)
             })?;
-            let end = filter_value(args, "end", "-1", |v| {
+            let end = filter_value(selected, "end", "-1", |v| {
                 STATES.iter().any(|(key, _)| *key == v)
             })?;
             url.query_pairs_mut()
@@ -310,7 +344,7 @@ fn list(input: &Value, request: &[u8], search: bool) -> Result<Value> {
         }
     }
     let view = document(url.as_str())?;
-    let items = cards(base, &view, text_search)?;
+    let items = cards(base, &view, text_search, request)?;
     let next = if !text_search
         && view
             .one("div.pagination a.paginate-btn[title='下一页']")
@@ -408,9 +442,19 @@ fn pages(input: &Value) -> Result<Value> {
     Ok(json!({"pages":images}))
 }
 
-fn listings() -> Value {
+fn scoped(request: &[u8]) -> bool {
+    koma_source_sdk::source_protocol::feature(request, b"source_listing_filter_scope_v1")
+        && koma_source_sdk::source_protocol::feature(request, b"source_filter_scope_header_v1")
+}
+
+fn listings(request: &[u8]) -> Value {
     let mut output = port::listing_list(true, true, false);
     if let Some(listings) = output["listings"].as_array_mut() {
+        if scoped(request) {
+            listings.push(
+                json!({"id":"category","name":"分类","supportsPaging":true,"supportsFilters":true}),
+            );
+        }
         for (kind, choices) in [
             ("area", &AREAS[1..]),
             ("end", &STATES[1..]),
@@ -434,11 +478,34 @@ fn listings() -> Value {
     output
 }
 
+fn filters(request: &[u8]) -> Value {
+    if !scoped(request) {
+        return json!({"filters":[],"useSearchForFilters":false});
+    }
+    let tags: Vec<_> = TAGS
+        .iter()
+        .map(|tag| json!({"value":tag,"label":tag}))
+        .collect();
+    let areas: Vec<_> = AREAS
+        .iter()
+        .map(|(value, label)| json!({"value":value,"label":label}))
+        .collect();
+    let states: Vec<_> = STATES
+        .iter()
+        .map(|(value, label)| json!({"value":value,"label":label}))
+        .collect();
+    json!({"useSearchForFilters":false,"filters":[
+        {"type":"select","id":"tag","name":"题材","scope":"browse","default":"全部","options":tags},
+        {"type":"select","id":"area","name":"地区","scope":"browse","default":"-1","options":areas},
+        {"type":"select","id":"end","name":"状态","scope":"browse","default":"-1","options":states}
+    ]})
+}
+
 fn dispatch(operation: &str, request: &[u8]) -> Result<Value> {
     let input = port::input(request)?;
     match operation {
-        "get_listings" => Ok(listings()),
-        "get_filters" => Ok(json!({"filters":[],"useSearchForFilters":false})),
+        "get_listings" => Ok(listings(request)),
+        "get_filters" => Ok(filters(request)),
         "get_settings" => {
             let options = MIRRORS
                 .iter()

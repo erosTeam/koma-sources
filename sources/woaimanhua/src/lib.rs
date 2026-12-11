@@ -8,6 +8,8 @@ mod book_site;
 #[path = "../../port_support.rs"]
 mod port_support;
 
+mod browse;
+
 struct SourceSite(book_site::Site);
 
 impl core::ops::Deref for SourceSite {
@@ -20,23 +22,38 @@ impl core::ops::Deref for SourceSite {
 
 impl SourceSite {
     fn dispatch(&self, operation: &str, request: &[u8]) -> port_support::Result<serde_json::Value> {
-        // The shared adapter only applies these filters on category feeds.
-        // Keep its requests intact and omit those controls for this source.
-        let mut result = self.0.dispatch(operation, request)?;
         match operation {
             "get_listings" => {
-                if let Some(listings) = result["listings"].as_array_mut() {
-                    for listing in listings {
-                        listing["supportsFilters"] = serde_json::Value::Bool(false);
-                    }
-                }
+                port_support::input(request)?;
+                Ok(browse::listings(request))
             }
             "get_filters" => {
-                result = serde_json::json!({"useSearchForFilters": false, "filters": []})
+                port_support::input(request)?;
+                Ok(browse::filters(request))
             }
-            _ => {}
+            "get_manga_list" | "search" => {
+                let input = port_support::input(request)?;
+                let args = &input["args"];
+                // URL searches retain the existing shared URL-to-work handling.
+                let is_url = operation == "search"
+                    && args["query"].as_str().is_some_and(|s| {
+                        s.trim().starts_with("http://") || s.trim().starts_with("https://")
+                    });
+                if is_url {
+                    self.0.dispatch(operation, request)
+                } else if !browse::scoped(request)
+                    && !koma_source_sdk::source_protocol::feature(
+                        request,
+                        b"source_manga_list_info_v1",
+                    )
+                {
+                    self.0.dispatch(operation, request)
+                } else {
+                    browse::list(request, args, operation == "search")
+                }
+            }
+            _ => self.0.dispatch(operation, request),
         }
-        Ok(result)
     }
 }
 
@@ -51,7 +68,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "專注韓國女性向全彩條漫中文譯本的站點（支援原站評論），首頁常見《守護女主的哥哥》《媽媽的契約婚姻》等宮廷奇幻戀愛長篇，部分章節限會員。",
     content_rating: "safe",
 };

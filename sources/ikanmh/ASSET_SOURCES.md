@@ -10,3 +10,8 @@
 - Before: `256x256`
 - After: `icon.png` (`512x512`)
 - Method: Upgraded low-resolution/soft 256x256 icon to crisp 512x512 square PNG via contour-preserving / unsharp vector-grade reconstruction without style mutation.
+
+## Icon Redraw (2026-12-11)
+- Before: Soft `512x512` opaque white background with melted ink silhouette and bottom red bleed.
+- After: `icon.png` (`512x512` RGB PNG, uniform warm-cream square `#FAF6F0` full-bleed background).
+- Method: Extracted the left-side emblem crop from official `header-logo.png` (SHA-256 `4501d99402795bca69161e1ffbc6e4150292912732199b3f0cd96cc640170e26`, excluding right-side `漫小肆` text) and redrew into a vector-crisp vermilion dry-brush ink circle with symmetrical sharp black 3-tier pagoda and zero bottom red bleed; passed `validate-source-icon.py` and light/dark UI preview.

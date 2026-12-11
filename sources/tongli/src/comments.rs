@@ -1,6 +1,5 @@
 use super::{
-    body_buf, fetch_json, payload_buf, split_manga_id, write_error, write_success_payload,
-    API_BASE,
+    body_buf, fetch_json, payload_buf, split_manga_id, write_error, write_success_payload, API_BASE,
 };
 use koma_source_sdk::comments::{self, OPERATION};
 use koma_source_sdk::fetch_error_code;
@@ -18,9 +17,7 @@ fn parse_strict_usize(raw: &[u8]) -> Option<usize> {
     }
     let mut value = 0usize;
     for &b in raw {
-        value = value
-            .checked_mul(10)?
-            .checked_add((b - b'0') as usize)?;
+        value = value.checked_mul(10)?.checked_add((b - b'0') as usize)?;
     }
     Some(value)
 }
@@ -105,12 +102,7 @@ fn build_comments_url(dst: &mut [u8], book_group_id: &[u8], page: usize) -> Opti
 fn load(input: &[u8]) -> core::result::Result<usize, (&'static str, &'static str)> {
     let request = match comments::request(input) {
         Ok(value) if value.chapter_id.is_none() => value,
-        Ok(_) => {
-            return Err((
-                "unsupported_operation",
-                "tongli comments belong to a work",
-            ))
-        }
+        Ok(_) => return Err(("unsupported_operation", "tongli comments belong to a work")),
         Err(code) => return Err((code, "invalid comments request")),
     };
 
@@ -178,9 +170,28 @@ fn load(input: &[u8]) -> core::result::Result<usize, (&'static str, &'static str
             let author_raw = json_object_member(row, b"UserNickName")
                 .and_then(json_string_inner)
                 .unwrap_or(b"");
+            // The public API currently returns a date without timezone. Preserve
+            // it without inventing a time; normalize actual epoch milliseconds.
+            let mut utc = [0u8; 20];
             let created_raw = json_object_member(row, b"DBCreate")
-                .and_then(json_string_inner)
-                .filter(|v| !is_json_text_blank(v));
+                .and_then(|raw| json_string_inner(raw).or(Some(raw)))
+                .and_then(|v| {
+                    if v.len() == 13 && v.iter().all(u8::is_ascii_digit) {
+                        comments::utc_iso_millis(v, &mut utc).map(|n| &utc[..n])
+                    } else if v.len() == 10
+                        && v.iter().enumerate().all(|(i, b)| {
+                            if i == 4 || i == 7 {
+                                *b == b'/' || *b == b'-'
+                            } else {
+                                b.is_ascii_digit()
+                            }
+                        })
+                    {
+                        Some(v)
+                    } else {
+                        None
+                    }
+                });
 
             if written > 0 && !write_bytes(payload, &mut c, b",") {
                 return Err(("internal_error", "overflow"));

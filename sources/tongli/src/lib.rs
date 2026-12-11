@@ -2,7 +2,9 @@
 
 extern crate koma_source_sdk;
 
-use koma_source_sdk::chapters::{Chapter, ChapterNumber, ChapterPage, ChapterPlacement, ChapterResult, GroupedChapters};
+use koma_source_sdk::chapters::{
+    Chapter, ChapterNumber, ChapterPage, ChapterPlacement, ChapterResult, GroupedChapters,
+};
 use koma_source_sdk::host::{http_request, log_info};
 use koma_source_sdk::json_utils::{
     append_json_escaped, append_json_unescaped_then_escaped, contains_bytes, extract_json_string,
@@ -38,7 +40,7 @@ const SOURCE_INFO: SourceInfo = SourceInfo {
     version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
-    author: "Koma",
+    author: "erosTeam",
     description: "台湾东立出版社的繁体中文电子书城，发行旗下漫画单行本及《新少年快报》等连载杂志。",
     content_rating: "safe",
 };
@@ -51,7 +53,7 @@ const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {
     listings: true,
     manga_list: true,
     home: false,
-    filters: false,
+    filters: true,
     settings: false,
     image_request: true,
     credentials: false,
@@ -182,7 +184,8 @@ fn fetch_anon_token() -> core::result::Result<&'static [u8], FetchError> {
     // A refusal, rate limit, server error or transport failure must not switch identities.
     let response = &http_out()[..resp_len];
     let primary_configuration_error = json_object_member(response, b"status")
-        .or_else(|| json_object_member(response, b"statusCode")) == Some(b"400");
+        .or_else(|| json_object_member(response, b"statusCode"))
+        == Some(b"400");
     let primary_len = if primary_configuration_error {
         None
     } else {
@@ -216,7 +219,9 @@ enum AuthorizedError {
 }
 
 impl From<FetchError> for AuthorizedError {
-    fn from(error: FetchError) -> Self { Self::Fetch(error) }
+    fn from(error: FetchError) -> Self {
+        Self::Fetch(error)
+    }
 }
 
 fn write_authorized_error(operation: &str, error: AuthorizedError) -> u32 {
@@ -225,14 +230,19 @@ fn write_authorized_error(operation: &str, error: AuthorizedError) -> u32 {
             let (code, message) = fetch_error_code(error);
             write_error(operation, code, message)
         }
-        AuthorizedError::RegionRestricted => write_error(operation, "region_restricted",
-            "HTTP 400: this work is not available in the current region"),
+        AuthorizedError::RegionRestricted => write_error(
+            operation,
+            "region_restricted",
+            "HTTP 400: this work is not available in the current region",
+        ),
     }
 }
 
 fn region_restricted_response(response: &[u8]) -> bool {
     if json_object_member(response, b"status")
-        .or_else(|| json_object_member(response, b"statusCode")) != Some(b"400") {
+        .or_else(|| json_object_member(response, b"statusCode"))
+        != Some(b"400")
+    {
         return false;
     }
     let raw_body = match json_object_member(response, b"bodyText") {
@@ -244,7 +254,8 @@ fn region_restricted_response(response: &[u8]) -> bool {
     let mut cursor = 0usize;
     if !(write_bytes(&mut wrapper, &mut cursor, br#"{"ok":true,"bodyText":"#)
         && write_bytes(&mut wrapper, &mut cursor, raw_body)
-        && write_bytes(&mut wrapper, &mut cursor, b"}")) {
+        && write_bytes(&mut wrapper, &mut cursor, b"}"))
+    {
         return false;
     }
     let len = match decode_json_body_into(&wrapper[..cursor], body_buf()) {
@@ -252,13 +263,17 @@ fn region_restricted_response(response: &[u8]) -> bool {
         Err(_) => return false,
     };
     let body = &body_buf()[..len];
-    if json_object_member(body, b"Succeeded") != Some(b"false") { return false; }
+    if json_object_member(body, b"Succeeded") != Some(b"false") {
+        return false;
+    }
     let mut errors = match JsonArrayIter::new(body, b"Errors") {
         Some(errors) => errors,
         None => return false,
     };
     while let Some(error) = errors.next_object() {
-        if json_object_member(error, b"Code") == Some(b"3166") { return true; }
+        if json_object_member(error, b"Code") == Some(b"3166") {
+            return true;
+        }
     }
     false
 }
@@ -270,11 +285,19 @@ fn fetch_authorized_json(url: &[u8]) -> core::result::Result<usize, AuthorizedEr
     if !(write_bytes(&mut auth, &mut c, b"Bearer ") && write_bytes(&mut auth, &mut c, token)) {
         return Err(FetchError::Network.into());
     }
-    let req_len = build_get_request(http_req_buf(), url, Some(BASE_URL), &[(b"Authorization", &auth[..c])])
-        .ok_or(FetchError::Network)?;
-    let resp_len = http_request(&http_req_buf()[..req_len], http_out()).map_err(|_| FetchError::Network)?;
+    let req_len = build_get_request(
+        http_req_buf(),
+        url,
+        Some(BASE_URL),
+        &[(b"Authorization", &auth[..c])],
+    )
+    .ok_or(FetchError::Network)?;
+    let resp_len =
+        http_request(&http_req_buf()[..req_len], http_out()).map_err(|_| FetchError::Network)?;
     let response = &http_out()[..resp_len];
-    if region_restricted_response(response) { return Err(AuthorizedError::RegionRestricted); }
+    if region_restricted_response(response) {
+        return Err(AuthorizedError::RegionRestricted);
+    }
     decode_json_body_into(response, body_buf()).map_err(AuthorizedError::Fetch)
 }
 
@@ -343,7 +366,7 @@ fn status_from_serial(is_serial: &[u8]) -> &'static [u8] {
     }
 }
 
-fn write_manga_card(payload: &mut [u8], c: &mut usize, obj: &[u8]) -> bool {
+fn write_manga_card(payload: &mut [u8], c: &mut usize, obj: &[u8], req: &[u8]) -> bool {
     let title = extract_json_string(obj, b"BookTitle")
         .or_else(|| extract_json_string(obj, b"Title"))
         .unwrap_or(b"Unknown");
@@ -360,7 +383,7 @@ fn write_manga_card(payload: &mut [u8], c: &mut usize, obj: &[u8]) -> bool {
         b"false" as &[u8]
     };
 
-    write_bytes(payload, c, br#"{"id":"tl:"#)
+    let ok = write_bytes(payload, c, br#"{"id":"tl:"#)
         && append_json_escaped(payload, c, book_group_id)
         && write_bytes(payload, c, b",")
         && write_bytes(payload, c, is_serial)
@@ -373,8 +396,36 @@ fn write_manga_card(payload: &mut [u8], c: &mut usize, obj: &[u8]) -> bool {
         && write_bytes(
             payload,
             c,
-            br#"","contentRating":"safe","sourceTags":["tongli"]}"#,
-        )
+            br#"","contentRating":"safe","sourceTags":["tongli"]"#,
+        );
+    if !ok {
+        return false;
+    }
+    // Only use the current list response; never request per-work details.
+    let mut vol_buf = [0u8; 512];
+    let mut author_buf = [0u8; 512];
+    let mut tag_buf = [0u8; 512];
+    let decode = koma_source_sdk::plain_text::decode_json_content;
+    let vol = extract_json_string(obj, b"Vol").and_then(|v| decode(v, &mut vol_buf).ok());
+    let author = extract_json_string(obj, b"Author").and_then(|v| decode(v, &mut author_buf).ok());
+    let tag = json_object_member(obj, b"SerialTag")
+        .and_then(|v| extract_json_string(v, b"Title"))
+        .and_then(|v| decode(v, &mut tag_buf).ok());
+    let mut entries = [koma_source_sdk::list_info::ListInfo::Text {
+        text: b"",
+        label: None,
+    }; 3];
+    let mut count = 0;
+    for text in [vol, author, tag].into_iter().flatten() {
+        if !text.is_empty() && !text.iter().any(|b| matches!(*b, b'<' | b'>' | b'&')) {
+            entries[count] = koma_source_sdk::list_info::ListInfo::Text { text, label: None };
+            count += 1;
+        }
+    }
+    if count > 0 {
+        let _ = koma_source_sdk::list_info::append(payload, c, req, &entries[..count]);
+    }
+    write_bytes(payload, c, b"}")
 }
 
 struct RootArrayIter<'a> {
@@ -435,7 +486,7 @@ impl<'a> RootArrayIter<'a> {
     }
 }
 
-fn write_manga_list_from_iter<I>(operation: &str, mut next: I, has_more: bool) -> u32
+fn write_manga_list_from_iter<I>(operation: &str, req: &[u8], mut next: I, has_more: bool) -> u32
 where
     I: FnMut() -> Option<&'static [u8]>,
 {
@@ -449,7 +500,7 @@ where
         if written > 0 && !write_bytes(payload, &mut c, b",") {
             return write_error(operation, "internal_error", "overflow");
         }
-        if !write_manga_card(payload, &mut c, obj) {
+        if !write_manga_card(payload, &mut c, obj, req) {
             return write_error(operation, "internal_error", "overflow");
         }
         written += 1;
@@ -471,8 +522,38 @@ where
     write_success_payload(operation, c)
 }
 
-fn run_popular_list(operation: &str) -> u32 {
-    let len = match fetch_json(b"https://api.tongli.tw/SellRanking/1") {
+// These category rows and Week/Month arrays are returned by SellRanking itself.
+// The legacy host must continue to receive only the original weekly serial chart.
+fn run_rank_list(operation: &str, req: &[u8], kind: &[u8]) -> u32 {
+    let (category, period) = if scoped(req) && operation == "get_manga_list" {
+        let args = json_object_member(req, b"args").unwrap_or(req);
+        let filters = json_object_member(args, b"filters").unwrap_or(b"{}");
+        let category = extract_json_string(filters, b"category").unwrap_or(b"all");
+        let period = extract_json_string(filters, b"period").unwrap_or(b"week");
+        (category, period)
+    } else {
+        (b"all" as &[u8], b"week" as &[u8])
+    };
+    let category_title = match category {
+        b"all" => None,
+        b"shonen" => Some("少年漫畫".as_bytes()),
+        b"shojo" => Some("少女漫畫".as_bytes()),
+        b"purple" => Some("紫界漫畫".as_bytes()),
+        b"beautiful" => Some("唯美漫畫".as_bytes()),
+        b"other" => Some("其他".as_bytes()),
+        _ => return write_error(operation, "invalid_request", "invalid category"),
+    };
+    let field = match period {
+        b"week" => b"Week" as &[u8],
+        b"month" => b"Month",
+        _ => return write_error(operation, "invalid_request", "invalid period"),
+    };
+    let url = if kind == b"comic" {
+        b"https://api.tongli.tw/SellRanking/2" as &[u8]
+    } else {
+        b"https://api.tongli.tw/SellRanking/1"
+    };
+    let len = match fetch_json(url) {
         Ok(v) => v,
         Err(e) => {
             let (c, m) = fetch_error_code(e);
@@ -481,14 +562,41 @@ fn run_popular_list(operation: &str) -> u32 {
     };
     let json =
         unsafe { core::slice::from_raw_parts(core::ptr::addr_of!(BODY_BUF) as *const u8, len) };
-    let mut iter = match JsonArrayIter::new(json, b"Week") {
+    let raw = match json_object_member(json, b"RankingSet") {
         Some(v) => v,
-        None => return write_error(operation, "parse_error", "missing Week"),
+        None => return write_error(operation, "parse_error", "missing RankingSet"),
     };
-    write_manga_list_from_iter(operation, || iter.next_object(), false)
+    let mut sets = match JsonArrayIter::from_raw_array(raw) {
+        Some(v) => v,
+        None => return write_error(operation, "parse_error", "invalid RankingSet"),
+    };
+    let row = match if let Some(title) = category_title {
+        let mut selected = None;
+        while let Some(row) = sets.next_object() {
+            if extract_json_string(row, b"Title") == Some(title) {
+                selected = Some(row);
+                break;
+            }
+        }
+        selected
+    } else {
+        sets.next_object()
+    } {
+        Some(v) => v,
+        None => return write_error(operation, "parse_error", "missing ranking category"),
+    };
+    let raw = match json_object_member(row, field) {
+        Some(v) => v,
+        None => return write_error(operation, "parse_error", "missing ranking period"),
+    };
+    let mut iter = match JsonArrayIter::from_raw_array(raw) {
+        Some(v) => v,
+        None => return write_error(operation, "parse_error", "invalid ranking period"),
+    };
+    write_manga_list_from_iter(operation, req, || iter.next_object(), false)
 }
 
-fn run_latest_list(operation: &str, page: usize) -> u32 {
+fn run_latest_list(operation: &str, req: &[u8], page: usize) -> u32 {
     let url_len = match build_latest_url(page) {
         Some(v) => v,
         None => return write_error(operation, "internal_error", "url overflow"),
@@ -515,7 +623,7 @@ fn run_latest_list(operation: &str, page: usize) -> u32 {
         Some(v) => v,
         None => return write_error(operation, "parse_error", "missing Books"),
     };
-    write_manga_list_from_iter(operation, || iter.next_object(), total > current)
+    write_manga_list_from_iter(operation, req, || iter.next_object(), total > current)
 }
 
 fn run_search(req: &[u8]) -> u32 {
@@ -530,7 +638,7 @@ fn run_search(req: &[u8]) -> u32 {
         return write_error("search", "invalid_request", "invalid query");
     }
     if query.is_empty() {
-        return run_popular_list("search");
+        return run_rank_list("search", req, b"serial");
     }
     let body_len = match build_search_body(query) {
         Some(v) => v,
@@ -556,7 +664,7 @@ fn run_search(req: &[u8]) -> u32 {
         Some(v) => v,
         None => return write_error("search", "parse_error", "missing search array"),
     };
-    write_manga_list_from_iter("search", || iter.next_object(), false)
+    write_manga_list_from_iter("search", req, || iter.next_object(), false)
 }
 
 fn write_authors(payload: &mut [u8], c: &mut usize, obj: &[u8]) -> bool {
@@ -652,7 +760,11 @@ fn explicit_chapter_number(raw: &[u8]) -> Option<usize> {
     // Vol also carries book volume labels. Only a title marked 話 represents chapter progress.
     let mut decoded = [0; 128];
     let title = koma_source_sdk::plain_text::decode_json_content(raw, &mut decoded).ok()?;
-    let ordinal = core::str::from_utf8(title).ok()?.trim().strip_prefix('第')?.strip_suffix(['话', '話'])?;
+    let ordinal = core::str::from_utf8(title)
+        .ok()?
+        .trim()
+        .strip_prefix('第')?
+        .strip_suffix(['话', '話'])?;
     let ordinal = ordinal.trim();
     if ordinal.is_empty() || !ordinal.as_bytes().iter().all(u8::is_ascii_digit) {
         return None;
@@ -698,7 +810,12 @@ fn run_get_chapters(req: &[u8]) -> ChapterResult<'static, ChapterError> {
         unsafe { core::slice::from_raw_parts(core::ptr::addr_of!(BODY_BUF) as *const u8, len) };
     let mut root = match RootArrayIter::new(json) {
         Some(v) => v,
-        None => return Err(ChapterError::Source("parse_error", "missing chapters array")),
+        None => {
+            return Err(ChapterError::Source(
+                "parse_error",
+                "missing chapters array",
+            ))
+        }
     };
     let mut catalog = GroupedChapters::new(payload_buf(), req)
         .map_err(|e| ChapterError::Source(e.code(), e.message()))?;
@@ -736,7 +853,9 @@ fn run_get_chapters(req: &[u8]) -> ChapterResult<'static, ChapterError> {
             (prefix, &mut title[prefix.len()..])
         };
         let len = koma_source_sdk::plain_text::decode_json_content(vol, content)
-            .map_err(|_| ChapterError::Source("internal_error", "overflow"))?.len() + prefix.len();
+            .map_err(|_| ChapterError::Source("internal_error", "overflow"))?
+            .len()
+            + prefix.len();
         let number = explicit_chapter_number(vol);
         let mut chapter = Chapter::new(&id[..id_len], manga_id, &title[..len]);
         chapter.chapter_number = number.map(ChapterNumber::Integer);
@@ -759,7 +878,10 @@ fn run_get_chapters(req: &[u8]) -> ChapterResult<'static, ChapterError> {
             return Err(ChapterError::Source("internal_error", "overflow"));
         }
         let placement = if readable {
-            ChapterPlacement::InGroup { group: &group[..group_len], position: index as u64 }
+            ChapterPlacement::InGroup {
+                group: &group[..group_len],
+                position: index as u64,
+            }
         } else {
             // Preserve the existing lock representation and body authorization.
             // Later readable entries must not bridge a locked provider row.
@@ -767,9 +889,13 @@ fn run_get_chapters(req: &[u8]) -> ChapterResult<'static, ChapterError> {
             run_start = index + 1;
             ChapterPlacement::ManualOnly
         };
-        catalog.push(chapter, placement).map_err(|e| ChapterError::Source(e.code(), e.message()))?;
+        catalog
+            .push(chapter, placement)
+            .map_err(|e| ChapterError::Source(e.code(), e.message()))?;
     }
-    catalog.finish(ChapterPage::Complete).map_err(|e| ChapterError::Source(e.code(), e.message()))
+    catalog
+        .finish(ChapterPage::Complete)
+        .map_err(|e| ChapterError::Source(e.code(), e.message()))
 }
 
 fn run_get_pages(req: &[u8]) -> u32 {
@@ -835,26 +961,33 @@ fn run_get_pages(req: &[u8]) -> u32 {
     write_success_payload("get_pages", c)
 }
 
-fn run_get_listings(_req: &[u8]) -> u32 {
+// Both features are required to keep rank filters out of search and latest.
+fn scoped(req: &[u8]) -> bool {
+    koma_source_sdk::source_protocol::feature(req, b"source_listing_filter_scope_v1")
+        && koma_source_sdk::source_protocol::feature(req, b"source_filter_scope_header_v1")
+}
+
+fn run_get_listings(req: &[u8]) -> u32 {
+    let body = if scoped(req) {
+        r#"{"listings":[{"id":"popular","name":"连载排行","kind":"popular","supportsFilters":true},{"id":"comic_rank","name":"漫画排行","supportsFilters":true},{"id":"latest","name":"最近更新","kind":"latest","supportsFilters":false}]}"#.as_bytes()
+    } else {
+        br#"{"listings":[{"id":"popular","name":"Popular"},{"id":"latest","name":"Latest"}]}"#
+    };
     let payload = payload_buf();
-    let mut c = 0usize;
-    let ok = write_bytes(
-        payload,
-        &mut c,
-        br#"{"listings":[{"id":"popular","name":"Popular"},{"id":"latest","name":"Latest"}]}"#,
-    );
-    if !ok {
+    let mut c = 0;
+    if !write_bytes(payload, &mut c, body) {
         return write_error("get_listings", "internal_error", "overflow");
     }
     write_success_payload("get_listings", c)
 }
 
 fn run_get_manga_list(req: &[u8]) -> u32 {
-    let listing = extract_json_string(req, b"listingId").unwrap_or(b"latest");
-    if listing == b"popular" {
-        run_popular_list("get_manga_list")
-    } else {
-        run_latest_list("get_manga_list", request_page(req))
+    let args = json_object_member(req, b"args").unwrap_or(req);
+    let listing = extract_json_string(args, b"listingId").unwrap_or(b"latest");
+    match listing {
+        b"popular" => run_rank_list("get_manga_list", req, b"serial"),
+        b"comic_rank" if scoped(req) => run_rank_list("get_manga_list", req, b"comic"),
+        _ => run_latest_list("get_manga_list", req, request_page(req)),
     }
 }
 
@@ -863,10 +996,15 @@ fn run_get_home(_req: &[u8]) -> u32 {
     write_error("get_home", "not_implemented", "not supported")
 }
 
-fn run_get_filters(_req: &[u8]) -> u32 {
+fn run_get_filters(req: &[u8]) -> u32 {
+    let body = if scoped(req) {
+        r#"{"filters":[{"type":"select","id":"period","name":"排行周期","scope":"browse","default":"week","options":[{"value":"week","label":"周榜"},{"value":"month","label":"月榜"}]},{"type":"select","id":"category","name":"榜单分类","scope":"browse","default":"all","options":[{"value":"all","label":"全部"},{"value":"shonen","label":"少年漫画"},{"value":"shojo","label":"少女漫画"},{"value":"purple","label":"紫界漫画"},{"value":"beautiful","label":"唯美漫画"},{"value":"other","label":"其他"}]}]}"#.as_bytes()
+    } else {
+        br#"{"filters":[]}"#
+    };
     let payload = payload_buf();
-    let mut c = 0usize;
-    if !write_bytes(payload, &mut c, br#"{"filters":[]}"#) {
+    let mut c = 0;
+    if !write_bytes(payload, &mut c, body) {
         return write_error("get_filters", "internal_error", "overflow");
     }
     write_success_payload("get_filters", c)

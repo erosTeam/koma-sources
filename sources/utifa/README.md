@@ -1,6 +1,6 @@
 # Utifa
 
-## 0.1.3 簡介與多語言顯示
+## 0.1.8 簡介與多語言顯示
 
 中文漫畫按完全版和單行本整卷編排，適合一口氣補完長篇連載，也能挑選全彩重製版，換個畫面重溫舊作。
 
@@ -33,3 +33,10 @@ Filters.kt，原参考 Apache-2.0。沿用 `https://bx.yaimer.com` 的匿名入�
 同章第二图不再取网。未将本地结果当真机验收。
 
 237 通过普通入口核对热门、精确搜索和三个目录／阅读样本。V2 候选可打开同一作品完全版的第 1 与第 121 页及单行本版首图。正式依赖锁重建的候选可打开另一部作品的 69 章目录及第一卷首图。两种候选在相同网页原体上逐操作返回与请求轨迹等价。
+
+## 0.1.8 列表、筛选与原站评论
+
+- 延续上表固定的 Keiyoushi `fc7a827769f612dfa6dccb51e819f5b4eecaeab5` 对照：`Utifa.kt` 的热门和最新分别按 `views`、`updateTime` 降序，搜索将 `theme`、`grade`、`updateStatus` 与排序字段／方向提交至同一 `list`。本版在宿主同时声明筛选作用域和动态获取能力时，将同一接口的筛选扩展到栏目；`browse_*` 与搜索字段分离，栏目默认排序仍分别为热门与最新。旧宿主及缺少完整能力的宿主保留原筛选和栏目行为。
+- 列表与普通关键词搜索仅使用原 `list` 响应的作者、状态、`chapterCount`、`views` 和 `metadataLabels` 对照语言／题材生成摘要；仅在 `source_manga_list_info_v1` 下输出，不逐本请求详情。2026-12-11 的 `categoryTree` 包含分类、分级、进度与五个排序字段，未提供地区维度。
+- 2026-12-11 经代理匿名 GET `/api/manga/common/commentsPage?mangaId=2294&pageNum=1&pageSize=20&sort=latest&replyPreview=true` 返回 HTTP 200、业务码 1000、`records:[]`；共检查 125 部作品均为零条。网页资源 `BKfPjE9o.js` 调用该接口，`CbAIuCv4.js` 调用 `/api/manga/common/commentReplies?parentId=...&afterId=...&limit=20`；对不存在的 `parentId=1` 请求返回 HTTP 200、业务码 1001、`MANGA_PARENT_COMMENT_NOT_FOUND`。阅读页面 `BTz5sTjN.js` 调用 `imageCommentSummary?chapterId=12948` 与 `imageCommentsPage?chapterId=12948&imageId=0&pageNum=1&pageSize=20&sort=latest&replyPreview=true`，均为 HTTP 200、业务码 1000 的空结果。原站评论按图片而非整章归属，本源章节评论按有评论的页号顺序加载，回复仍使用原站楼中楼接口；图片评论仅能以文字标识图片附件。
+- 作品和章节评论的空结果及错误路径已通过 WASM 开发宿主验证；由于上述真实样本均为空，非空评论字段、图片附件、回复数和分页尚未取得实站验收证据。时间只接受带时区的合法站点时间并转换为 UTC，含 HTML 或无效时间不会输出为 `createdAt`。

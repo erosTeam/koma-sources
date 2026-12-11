@@ -2,7 +2,7 @@
   "id": "com.jumprookie.ja.koma",
   "sourceId": "com.jumprookie.ja.koma",
   "name": "ジャンプルーキー！",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "language": "ja",
   "homepage": "https://rookie.shonenjump.com",
   "nsfw": false,
@@ -147,8 +147,8 @@
         "ko": "사이트에서 읽을 수 없는 응답을 반환했습니다."
       },
       "error.host_feature_required": {
-        "zh-Hans": "宿主缺少此功能所需的运行时能力。",
-        "zh-Hant": "宿主缺少此功能所需的執行階段能力。",
+        "zh-Hans": "当前 Koma 版本不支持此功能，请更新后重试。",
+        "zh-Hant": "目前 Koma 版本不支援此功能，請更新後再試。",
         "en": "The host does not support the runtime feature required here.",
         "ja": "この操作に必要なランタイム機能に対応していません。",
         "ko": "이 작업에 필요한 런타임 기능을 지원하지 않습니다."
@@ -168,8 +168,8 @@
         "ko": "인기"
       },
       "listing.latest": {
-        "zh-Hans": "最新更新",
-        "zh-Hant": "最新更新",
+        "zh-Hans": "最近更新",
+        "zh-Hant": "最近更新",
         "en": "Latest updates",
         "ja": "最新更新",
         "ko": "최근 업데이트"
@@ -231,15 +231,15 @@
         "ko": "완결"
       },
       "status.hiatus": {
-        "zh-Hans": "休载中",
-        "zh-Hant": "休載中",
+        "zh-Hans": "暂停更新",
+        "zh-Hant": "暫停更新",
         "en": "On hiatus",
         "ja": "休載中",
         "ko": "휴재 중"
       },
       "status.cancelled": {
-        "zh-Hans": "已终止",
-        "zh-Hant": "已終止",
+        "zh-Hans": "已停更",
+        "zh-Hant": "已停更",
         "en": "Cancelled",
         "ja": "連載中止",
         "ko": "연재 중단"
@@ -343,15 +343,15 @@
         "ko": "직장"
       },
       "genre.bl": {
-        "zh-Hans": "男生恋爱",
-        "zh-Hant": "男生戀愛",
+        "zh-Hans": "BL",
+        "zh-Hant": "BL",
         "en": "Boys’ love",
         "ja": "BL",
         "ko": "보이즈 러브"
       },
       "genre.yuri": {
-        "zh-Hans": "女生恋爱",
-        "zh-Hant": "女生戀愛",
+        "zh-Hans": "百合",
+        "zh-Hant": "百合",
         "en": "Girls’ love",
         "ja": "百合",
         "ko": "걸즈 러브"

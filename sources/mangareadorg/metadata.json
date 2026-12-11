@@ -150,8 +150,8 @@
         "ko": "인기"
       },
       "listing.latest": {
-        "zh-Hans": "最新更新",
-        "zh-Hant": "最新更新",
+        "zh-Hans": "最近更新",
+        "zh-Hant": "最近更新",
         "en": "Latest updates",
         "ja": "最新更新",
         "ko": "최신 업데이트"
@@ -332,8 +332,8 @@
         "ko": "{number}화"
       },
       "error.host_feature_required": {
-        "zh-Hans": "当前宿主不支持此图片还原方式。",
-        "zh-Hant": "目前宿主不支援此圖片還原方式。",
+        "zh-Hans": "当前 Koma 版本不支持此图片还原方式，请更新后重试。",
+        "zh-Hant": "目前 Koma 版本不支援此圖片還原方式，請更新後再試。",
         "en": "This host does not support the required image decoder.",
         "ja": "このホストは必要な画像復元に対応していません。",
         "ko": "현재 호스트에서 필요한 이미지 복원을 지원하지 않습니다."
@@ -419,7 +419,7 @@
       "processing": "Extract the complete independent 197x197 M emblem from the official 1039x197 header logo without resampling; matches the official favicon identity. No redraw, upscaling, white removal or added mask."
     }
   },
-  "version": "0.1.5",
+  "version": "0.1.6",
   "localizedDescriptions": {
     "zh-Hans": "综合英语漫画目录站点，聚合日本冒险长篇、韩国武侠与异世界条漫及中国修仙网络漫画的英文译本。",
     "zh-Hant": "綜合英語漫畫目錄站點，聚合日本冒險長篇、韓國武俠與異世界條漫及中國修仙網路漫畫的英文譯本。",

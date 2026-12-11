@@ -46,14 +46,14 @@
       },
       "listing.latest": {
         "zh-Hans": "最新发布",
-        "zh-Hant": "最新發佈",
+        "zh-Hant": "最新發布",
         "en": "Latest releases",
         "ja": "新着",
         "ko": "최신 게시물"
       },
       "chapter.gallery": {
-        "zh-Hans": "整册相册",
-        "zh-Hant": "整冊相簿",
+        "zh-Hans": "完整图集",
+        "zh-Hant": "完整圖集",
         "en": "Full gallery",
         "ja": "全ページ",
         "ko": "전체 화보"
@@ -67,7 +67,7 @@
       },
       "error.network": {
         "zh-Hans": "原站请求未完成，请稍后重试。",
-        "zh-Hant": "原站要求未完成，請稍後再試。",
+        "zh-Hant": "原站請求未完成，請稍後再試。",
         "en": "Could not complete the website request. Try again later.",
         "ja": "配信元へのアクセスに失敗しました。時間をおいて再試行してください。",
         "ko": "사이트에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."
@@ -94,8 +94,8 @@
         "ko": "인기"
       },
       "listing.cosplay": {
-        "zh-Hans": "角色扮演",
-        "zh-Hant": "角色扮演",
+        "zh-Hans": "Cosplay",
+        "zh-Hant": "Cosplay",
         "en": "Cosplay",
         "ja": "コスプレ",
         "ko": "코스프레"

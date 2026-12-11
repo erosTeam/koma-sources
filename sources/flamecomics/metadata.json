@@ -150,8 +150,8 @@
         "ko": "인기"
       },
       "listing.latest": {
-        "zh-Hans": "最新更新",
-        "zh-Hant": "最新更新",
+        "zh-Hans": "最近更新",
+        "zh-Hant": "最近更新",
         "en": "Latest updates",
         "ja": "最近の更新",
         "ko": "최신 업데이트"
@@ -192,8 +192,8 @@
         "ko": "완결"
       },
       "filter.hiatus": {
-        "zh-Hans": "休刊中",
-        "zh-Hant": "休刊中",
+        "zh-Hans": "暂停更新",
+        "zh-Hant": "暫停更新",
         "en": "On hiatus",
         "ja": "休載中",
         "ko": "휴재 중"
@@ -248,8 +248,8 @@
         "ko": "분류"
       },
       "filter.series": {
-        "zh-Hans": "连载漫画池",
-        "zh-Hant": "連載漫畫池",
+        "zh-Hans": "连载合集",
+        "zh-Hant": "連載合集",
         "en": "Series pools",
         "ja": "漫画シリーズ",
         "ko": "연재 만화 모음"
@@ -262,8 +262,8 @@
         "ko": "일러스트 모음"
       },
       "filter.tag": {
-        "zh-Hans": "标签（一个）",
-        "zh-Hant": "標籤（一個）",
+        "zh-Hans": "单个标签",
+        "zh-Hant": "單個標籤",
         "en": "Tag (one)",
         "ja": "タグ（1つ）",
         "ko": "태그 1개"
@@ -276,8 +276,8 @@
         "ko": "정렬"
       },
       "filter.updated": {
-        "zh-Hans": "活跃更新",
-        "zh-Hant": "活躍更新",
+        "zh-Hans": "最近更新",
+        "zh-Hant": "最近更新",
         "en": "Recently updated",
         "ja": "更新順",
         "ko": "업데이트순"
@@ -304,8 +304,8 @@
         "ko": "연재 중"
       },
       "filter.archive": {
-        "zh-Hans": "完结档案",
-        "zh-Hant": "完結檔案",
+        "zh-Hans": "完结归档",
+        "zh-Hant": "完結歸檔",
         "en": "Completed archive",
         "ja": "過去の作品",
         "ko": "완결 보관함"
@@ -410,5 +410,5 @@
       "samePageOrder": true
     }
   },
-  "version": "0.1.5"
+  "version": "0.1.6"
 }

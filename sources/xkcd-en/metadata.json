@@ -20,7 +20,7 @@
     "ko": "xkcd는 랜들 먼로의 영어 웹코믹으로, 막대인간 그림과 부가 설명을 통해 수학, 과학, 컴퓨팅, 일상생활을 다룬다."
   },
   "useSearchForFilters": false,
-  "version": "0.1.4",
+  "version": "0.1.5",
   "localizedNames": {
     "zh-Hans": "xkcd",
     "zh-Hant": "xkcd",
@@ -49,8 +49,8 @@
         "ko": "xkcd 만화"
       },
       "setting.organization": {
-        "zh-Hans": "组织方式",
-        "zh-Hant": "組織方式",
+        "zh-Hans": "目录分组方式",
+        "zh-Hant": "目錄分組方式",
         "en": "Organization method",
         "ja": "まとめ方",
         "ko": "작품 구성"

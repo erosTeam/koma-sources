@@ -6,7 +6,7 @@
     "ja": "VoyceMeは英語のオリジナル漫画を刊行するデジタル出版プラットフォーム。アクションやファンタジーのフルカラー縦読み作品を中心に扱う。",
     "ko": "VoyceMe는 영어 창작 만화를 발행하는 디지털 플랫폼으로, 액션과 판타지 장르의 컬러 세로 스크롤 연재작을 주로 싣는다."
   },
-  "version": "0.1.7",
+  "version": "0.1.8",
   "icon": "icon.png",
   "nsfw": false,
   "contentRating": "safe",
@@ -158,8 +158,8 @@
         "ko": "인기"
       },
       "listing.latest": {
-        "zh-Hans": "最新更新",
-        "zh-Hant": "最新更新",
+        "zh-Hans": "最近更新",
+        "zh-Hant": "最近更新",
         "en": "Latest updates",
         "ja": "最新更新",
         "ko": "최신 업데이트"
@@ -172,8 +172,8 @@
         "ko": "{number}화"
       },
       "error.host_feature_required": {
-        "zh-Hans": "宿主缺少此功能所需的运行时能力。",
-        "zh-Hant": "宿主缺少此功能所需的執行階段能力。",
+        "zh-Hans": "当前 Koma 版本不支持此功能，请更新后重试。",
+        "zh-Hant": "目前 Koma 版本不支援此功能，請更新後再試。",
         "en": "The host does not support the runtime feature required here.",
         "ja": "この操作に必要なランタイム機能に対応していません。",
         "ko": "이 작업에 필요한 런타임 기능을 지원하지 않습니다."
@@ -354,8 +354,8 @@
         "ko": "VoyceMe는 영어 창작 만화를 발행하는 디지털 플랫폼으로, 액션과 판타지 장르의 컬러 세로 스크롤 연재작을 주로 싣는다."
       },
       "chapter.limited": {
-        "zh-Hans": "[访客范围外]",
-        "zh-Hant": "[訪客範圍外]",
+        "zh-Hans": "[需登录]",
+        "zh-Hant": "[需登入]",
         "en": "[Outside guest access]",
         "ja": "[ゲスト対象外]",
         "ko": "[비로그인 열람 범위 밖]"

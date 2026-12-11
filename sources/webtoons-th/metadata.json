@@ -1,5 +1,5 @@
 {
-  "version": "0.1.5",
+  "version": "0.1.6",
   "localizedNames": {
     "zh-Hans": "WEBTOON（泰语）",
     "zh-Hant": "WEBTOON（泰語）",
@@ -34,8 +34,8 @@
         "ko": "이 회차는 현재 잠겨 있습니다."
       },
       "error.unavailable": {
-        "zh-Hans": "原站没有提供此内容。",
-        "zh-Hant": "原站沒有提供此內容。",
+        "zh-Hans": "原站未提供此内容。",
+        "zh-Hant": "原站未提供此內容。",
         "en": "This content is unavailable on the website.",
         "ja": "配信元でこのコンテンツは公開されていません。",
         "ko": "사이트에서 이 콘텐츠를 제공하지 않습니다."
@@ -98,7 +98,7 @@
       },
       "error.unsupported": {
         "zh-Hans": "此书源不提供该功能。",
-        "zh-Hant": "此書源不提供此功能。",
+        "zh-Hant": "此書源不提供該功能。",
         "en": "This source does not provide this feature.",
         "ja": "このソースではこの機能を利用できません。",
         "ko": "이 소스는 해당 기능을 제공하지 않습니다."
@@ -188,15 +188,15 @@
         "ko": "회차 제목과 순서를 유지하며 목록 순서대로 번호를 매깁니다."
       },
       "setting.notes": {
-        "zh-Hans": "作者备注",
-        "zh-Hant": "作者備註",
+        "zh-Hans": "作者附言",
+        "zh-Hant": "作者附言",
         "en": "Author’s notes",
         "ja": "作者のコメント",
         "ko": "작가의 말"
       },
       "setting.notes.description": {
-        "zh-Hans": "在章末显示原站作者备注。",
-        "zh-Hant": "在章末顯示原站作者備註。",
+        "zh-Hans": "在章末显示原站作者附言。",
+        "zh-Hant": "在章末顯示原站作者附言。",
         "en": "Show the author’s notes from the website after the chapter.",
         "ja": "話の最後にサイトの作者コメントを表示します。",
         "ko": "회차 끝에 사이트의 작가의 말을 표시합니다."

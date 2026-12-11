@@ -81,6 +81,15 @@ COPULA_SAFE_WEI_RE = re.compile(
     r"(?:成|变|變|作|名|称|稱|分|定|化|列|设|設|译|譯|标|標)(?:为|為)|(?:为|為)(?:期|止|限))"
 )
 COPULA_OPEN_ZH_RE = re.compile(r"^[^，。！？]{0,40}(?:是|为|為)[^，。]{2,}")
+AWKWARD_UI_COPY_RE = re.compile(
+    r"(?:整册相册|整冊相簿|宿主|运行时能力|執行階段能力|原站要求未完成|访客范围外|訪客範圍外|"
+    r"较旧优先|較舊優先|较新优先|較新優先|反向顺序|反向順序|类型题材|類型題材|"
+    r"读切|单篇短作|單篇短作|男生恋爱|女生恋爱|男男恋爱|女女恋爱|"
+    r"男生戀愛|女生戀愛|男男戀愛|女女戀愛|正太情结|正太情結|萝莉情结|蘿莉情結|"
+    r"擦边喜剧|擦邊喜劇|连载漫画池|連載漫畫池|活跃更新|活躍更新|"
+    r"标签（一个）|標籤（一個）|标签（单个）|標籤（單個）|最新更新|"
+    r"官网顺序|官網順序|组织方式|組織方式|按分页拆分为多节|依分頁拆分為多節)"
+)
 
 # Map common Traditional Chinese characters to Simplified for self-name matching
 _T2S_MAP = str.maketrans(
@@ -273,6 +282,22 @@ def validate_single_source(src_dir: Path) -> tuple[list[str], str]:
             errors.append(f"{name} [en]: rhetorical '?' or '!' outside title/brand: {en}")
         if BOILERPLATE_EN_RE.search(en):
             errors.append(f"{name} [en]: boilerplate/story phrase forbidden: {en}")
+
+    # UI terminology and machine-translation guardrails on non-description messages
+    all_messages = meta.get("localization", {}).get("messages", {})
+    if isinstance(all_messages, dict):
+        for msg_key, msg_val in all_messages.items():
+            if msg_key.startswith("source.") or not isinstance(msg_val, dict):
+                continue
+            for loc in ("zh-Hans", "zh-Hant"):
+                txt = msg_val.get(loc)
+                if not isinstance(txt, str) or not txt:
+                    continue
+                m = AWKWARD_UI_COPY_RE.search(txt)
+                if m:
+                    errors.append(f"{name} [{loc}] {msg_key}: awkward/inconsistent UI term '{m.group(0)}': {txt}")
+                elif loc == "zh-Hans" and "相簿" in txt:
+                    errors.append(f"{name} [zh-Hans] {msg_key}: Traditional term '相簿' used in zh-Hans: {txt}")
 
     # README ## 书源简介 and Rust description string check
     readme_path = src_dir / "README.md"

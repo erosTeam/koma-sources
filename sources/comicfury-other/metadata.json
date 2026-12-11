@@ -1,5 +1,5 @@
 {
-  "version": "0.1.5",
+  "version": "0.1.6",
   "localizedDescriptions": {
     "zh-Hans": "独立网络漫画托管社区的其他语种分区，汇集创作者在自建站点发表的小语种网络漫画。",
     "zh-Hant": "獨立網路漫畫託管社群的其他語種分區，匯集創作者在自建站點發表的小語種網路漫畫。",
@@ -35,8 +35,8 @@
         "ko": "인기"
       },
       "listing.latest": {
-        "zh-Hans": "最新更新",
-        "zh-Hant": "最新更新",
+        "zh-Hans": "最近更新",
+        "zh-Hant": "最近更新",
         "en": "Latest updates",
         "ja": "最近の更新",
         "ko": "최신 업데이트"

@@ -150,8 +150,8 @@
         "ko": "인기"
       },
       "listing.latest": {
-        "zh-Hans": "最新更新",
-        "zh-Hant": "最新更新",
+        "zh-Hans": "最近更新",
+        "zh-Hant": "最近更新",
         "en": "Latest updates",
         "ja": "最新更新",
         "ko": "최신 업데이트"
@@ -332,8 +332,8 @@
         "ko": "{number}화"
       },
       "error.host_feature_required": {
-        "zh-Hans": "当前宿主不支持此图片还原方式。",
-        "zh-Hant": "目前宿主不支援此圖片還原方式。",
+        "zh-Hans": "当前 Koma 版本不支持此图片还原方式，请更新后重试。",
+        "zh-Hant": "目前 Koma 版本不支援此圖片還原方式，請更新後再試。",
         "en": "This host does not support the required image decoder.",
         "ja": "このホストは必要な画像復元に対応していません。",
         "ko": "현재 호스트에서 필요한 이미지 복원을 지원하지 않습니다."
@@ -416,7 +416,7 @@
       "processing": "Official native 229x229 touch artwork. Retain the original white mark at native pixel scale; reconstruct only its blue underlay from unshadowed official background samples to remove the diagonal UI shadow/rounded mask, then crop blue padding to 159x159. No glyph redraw or upscaling. Original and reconstruction are reviewed together."
     }
   },
-  "version": "0.1.5",
+  "version": "0.1.6",
   "localizedDescriptions": {
     "zh-Hans": "由日本公司 DeNA 创办的日语漫画平台，最初以手机漫画杂志形式发行，刊载原创连载与改编作品。",
     "zh-Hant": "由日本公司 DeNA 創辦的日語漫畫平台，最初以手機漫畫雜誌形式發行，刊載原創連載與改編作品。",

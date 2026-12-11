@@ -1,5 +1,5 @@
 {
-  "version": "0.1.2",
+  "version": "0.1.3",
   "icon": "icon.png",
   "homepage": "https://ourfeel.jp",
   "minAppVersion": "1.5.5",
@@ -21,8 +21,8 @@
         "ko": "이 회차는 현재 잠겨 있습니다."
       },
       "error.unavailable": {
-        "zh-Hans": "原站没有提供此内容。",
-        "zh-Hant": "原站沒有提供此內容。",
+        "zh-Hans": "原站未提供此内容。",
+        "zh-Hant": "原站未提供此內容。",
         "en": "This content is unavailable on the website.",
         "ja": "配信元でこのコンテンツは公開されていません。",
         "ko": "사이트에서 이 콘텐츠를 제공하지 않습니다."
@@ -161,8 +161,8 @@
         "ko": "SNS 만화"
       },
       "collection.oneshot": {
-        "zh-Hans": "短篇读切",
-        "zh-Hant": "短篇單篇",
+        "zh-Hans": "短篇作品",
+        "zh-Hant": "短篇作品",
         "en": "One-shots",
         "ja": "読切",
         "ko": "단편"

@@ -2,7 +2,7 @@
   "id": "com.saizensen.ja.koma",
   "sourceId": "com.saizensen.ja.koma",
   "name": "最前線コミックス",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "language": "ja",
   "homepage": "https://sai-zen-sen.jp",
   "nsfw": false,
@@ -166,8 +166,8 @@
         "ko": "사이트에서 읽을 수 없는 응답을 반환했습니다."
       },
       "error.host_feature_required": {
-        "zh-Hans": "宿主缺少此功能所需的运行时能力。",
-        "zh-Hant": "宿主缺少此功能所需的執行階段能力。",
+        "zh-Hans": "当前 Koma 版本不支持此功能，请更新后重试。",
+        "zh-Hant": "目前 Koma 版本不支援此功能，請更新後再試。",
         "en": "The host does not support the runtime feature required here.",
         "ja": "この操作に必要なランタイム機能に対応していません。",
         "ko": "이 작업에 필요한 런타임 기능을 지원하지 않습니다."
@@ -202,14 +202,14 @@
       },
       "sort.asc": {
         "zh-Hans": "从旧到新",
-        "zh-Hant": "從舊到新",
+        "zh-Hant": "由舊到新",
         "en": "Oldest first",
         "ja": "古い順",
         "ko": "오래된 순"
       },
       "sort.desc": {
         "zh-Hans": "从新到旧",
-        "zh-Hant": "從新到舊",
+        "zh-Hant": "由新到舊",
         "en": "Newest first",
         "ja": "新しい順",
         "ko": "최신순"
@@ -257,8 +257,8 @@
         "ko": "세이카이샤의 일본어 출판 사이트 사이젠센의 만화 코너다. 오리지널 연재와 《공의 경계》, 《달의 산호》 등 소설을 만화로 각색한 작품을 싣는다."
       },
       "sort.site": {
-        "zh-Hans": "官网顺序",
-        "zh-Hant": "官網順序",
+        "zh-Hans": "原站顺序",
+        "zh-Hant": "原站順序",
         "en": "Site order",
         "ja": "サイト掲載順",
         "ko": "사이트 순서"

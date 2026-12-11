@@ -1,5 +1,5 @@
 {
-  "version": "0.1.5",
+  "version": "0.1.6",
   "presentation": {
     "version": 1,
     "defaultLocale": "en",
@@ -52,8 +52,8 @@
         "ko": "이 회차는 구매 또는 로그인이 필요합니다."
       },
       "error.unavailable": {
-        "zh-Hans": "原站没有提供此内容。",
-        "zh-Hant": "原站沒有提供此內容。",
+        "zh-Hans": "原站未提供此内容。",
+        "zh-Hant": "原站未提供此內容。",
         "en": "This content is unavailable on the website.",
         "ja": "配信元でこのコンテンツは公開されていません。",
         "ko": "사이트에서 이 콘텐츠를 제공하지 않습니다."

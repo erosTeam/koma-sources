@@ -1,0 +1,8 @@
+{
+  "sourceId": "com.skywingknights.en.koma",
+  "releases": {
+    "0.1.4": [
+      "将不兼容功能提示文案调整为面向用户的 Koma 版本提示"
+    ]
+  }
+}

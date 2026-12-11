@@ -1,5 +1,5 @@
 {
-  "version": "0.1.4",
+  "version": "0.1.5",
   "icon": "icon.png",
   "localizedNames": {
     "zh-Hans": "Comic Fury（全部语言）",
@@ -28,8 +28,8 @@
         "ko": "인기"
       },
       "listing.latest": {
-        "zh-Hans": "最新更新",
-        "zh-Hant": "最新更新",
+        "zh-Hans": "最近更新",
+        "zh-Hant": "最近更新",
         "en": "Latest updates",
         "ja": "最近の更新",
         "ko": "최신 업데이트"

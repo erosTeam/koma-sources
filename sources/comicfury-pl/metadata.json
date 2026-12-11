@@ -1,5 +1,5 @@
 {
-  "version": "0.1.5",
+  "version": "0.1.6",
   "localizedDescriptions": {
     "zh-Hans": "独立网络漫画托管社区的波兰语分区，收录创作者在自建站点发布的波兰语网络漫画。",
     "zh-Hant": "獨立網路漫畫託管社群的波蘭語分區，收錄創作者在自建站點發布的波蘭語網路漫畫。",
@@ -35,8 +35,8 @@
         "ko": "인기"
       },
       "listing.latest": {
-        "zh-Hans": "最新更新",
-        "zh-Hant": "最新更新",
+        "zh-Hans": "最近更新",
+        "zh-Hant": "最近更新",
         "en": "Latest updates",
         "ja": "最近の更新",
         "ko": "최신 업데이트"

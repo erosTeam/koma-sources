@@ -99,8 +99,8 @@
         "ko": "erosTeam"
       },
       "filter.genre": {
-        "zh-Hans": "类型题材",
-        "zh-Hant": "類型題材",
+        "zh-Hans": "题材",
+        "zh-Hant": "題材",
         "en": "Genre",
         "ja": "ジャンル",
         "ko": "장르"
@@ -512,15 +512,15 @@
         "ko": "완결"
       },
       "option.status.on hiatus": {
-        "zh-Hans": "休刊中",
-        "zh-Hant": "休刊中",
+        "zh-Hans": "暂停更新",
+        "zh-Hant": "暫停更新",
         "en": "On hiatus",
         "ja": "休載中",
         "ko": "휴재 중"
       },
       "option.status.discontinued": {
-        "zh-Hans": "已停刊",
-        "zh-Hant": "已停刊",
+        "zh-Hans": "已停更",
+        "zh-Hant": "已停更",
         "en": "Discontinued",
         "ja": "連載中止",
         "ko": "연재 중단"
@@ -569,5 +569,5 @@
       }
     }
   },
-  "version": "0.1.5"
+  "version": "0.1.6"
 }

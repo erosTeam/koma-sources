@@ -9,7 +9,7 @@
   "id": "com.standstillstaysilent.en.koma",
   "sourceId": "com.standstillstaysilent.en.koma",
   "name": "Stand Still. Stay Silent",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "language": "en",
   "homepage": "https://www.sssscomic.com/?id=archive",
   "author": "erosTeam",
@@ -185,8 +185,8 @@
         "ko": "사이트에서 읽을 수 없는 응답을 반환했습니다."
       },
       "error.host_feature_required": {
-        "zh-Hans": "宿主缺少此功能所需的运行时能力。",
-        "zh-Hant": "宿主缺少此功能所需的執行階段能力。",
+        "zh-Hans": "当前 Koma 版本不支持此功能，请更新后重试。",
+        "zh-Hant": "目前 Koma 版本不支援此功能，請更新後再試。",
         "en": "The host does not support the runtime feature required here.",
         "ja": "この操作に必要なランタイム機能に対応していません。",
         "ko": "이 작업에 필요한 런타임 기능을 지원하지 않습니다."

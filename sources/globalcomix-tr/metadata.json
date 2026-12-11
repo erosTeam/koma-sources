@@ -74,8 +74,8 @@
         "ko": "이 회차는 현재 잠겨 있습니다."
       },
       "error.unavailable": {
-        "zh-Hans": "原站没有提供此内容。",
-        "zh-Hant": "原站沒有提供此內容。",
+        "zh-Hans": "原站未提供此内容。",
+        "zh-Hant": "原站未提供此內容。",
         "en": "This content is unavailable on the website.",
         "ja": "配信元でこのコンテンツは公開されていません。",
         "ko": "사이트에서 이 콘텐츠를 제공하지 않습니다."
@@ -138,7 +138,7 @@
       },
       "error.unsupported": {
         "zh-Hans": "此书源不提供该功能。",
-        "zh-Hant": "此書源不提供此功能。",
+        "zh-Hant": "此書源不提供該功能。",
         "en": "This source does not provide this feature.",
         "ja": "このソースではこの機能を利用できません。",
         "ko": "이 소스는 해당 기능을 제공하지 않습니다."
@@ -208,7 +208,7 @@
   "id": "com.globalcomix.tr.koma",
   "nsfw": true,
   "contentRating": "nsfw",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "localizedDescriptions": {
     "zh-Hans": "数字漫画发行平台的土耳其语目录，收录独立创作者以该语言发表的作品，支持原站评论。",
     "zh-Hant": "數位漫畫發行平台的土耳其語目錄，收錄獨立創作者以該語言發表的作品，支援原站評論。",

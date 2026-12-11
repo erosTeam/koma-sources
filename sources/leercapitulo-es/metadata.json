@@ -108,8 +108,8 @@
         "ko": "카탈로그"
       },
       "filter.genre": {
-        "zh-Hans": "类型题材",
-        "zh-Hant": "類型題材",
+        "zh-Hans": "题材",
+        "zh-Hant": "題材",
         "en": "Genre",
         "ja": "ジャンル",
         "ko": "장르"
@@ -185,15 +185,15 @@
         "ko": "연재 중"
       },
       "option.status.paused": {
-        "zh-Hans": "暂停",
-        "zh-Hant": "暫停",
+        "zh-Hans": "暂停更新",
+        "zh-Hant": "暫停更新",
         "en": "On hiatus",
         "ja": "休載中",
         "ko": "휴재"
       },
       "option.status.cancelled": {
-        "zh-Hans": "已取消",
-        "zh-Hant": "已取消",
+        "zh-Hans": "已停更",
+        "zh-Hant": "已停更",
         "en": "Cancelled",
         "ja": "打ち切り",
         "ko": "연재 중단"
@@ -234,8 +234,8 @@
         "ko": "모험"
       },
       "option.genre.boys-love": {
-        "zh-Hans": "男男恋爱",
-        "zh-Hant": "男男戀愛",
+        "zh-Hans": "BL",
+        "zh-Hant": "BL",
         "en": "Boys’ Love",
         "ja": "ボーイズラブ",
         "ko": "보이즈 러브"
@@ -269,8 +269,8 @@
         "ko": "판타지"
       },
       "option.genre.girls-love": {
-        "zh-Hans": "女女恋爱",
-        "zh-Hant": "女女戀愛",
+        "zh-Hans": "GL / 百合",
+        "zh-Hant": "GL / 百合",
         "en": "Girls’ Love",
         "ja": "ガールズラブ",
         "ko": "걸즈 러브"
@@ -451,8 +451,8 @@
         "ko": "성별 전환"
       },
       "option.genre.shotacon": {
-        "zh-Hans": "正太情结",
-        "zh-Hant": "正太情結",
+        "zh-Hans": "正太控",
+        "zh-Hant": "正太控",
         "en": "Shotacon",
         "ja": "ショタコン",
         "ko": "쇼타콘"
@@ -766,8 +766,8 @@
         "ko": "아동"
       },
       "option.genre.lolicon": {
-        "zh-Hans": "萝莉情结",
-        "zh-Hant": "蘿莉情結",
+        "zh-Hans": "萝莉控",
+        "zh-Hant": "蘿莉控",
         "en": "Lolicon",
         "ja": "ロリコン",
         "ko": "로리콘"
@@ -1059,5 +1059,5 @@
       }
     }
   },
-  "version": "0.1.5"
+  "version": "0.1.6"
 }

@@ -2,7 +2,7 @@
   "id": "net.grisebouille.koma",
   "sourceId": "net.grisebouille.koma",
   "name": "Grise Bouille",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "language": "all",
   "homepage": "https://grisebouille.net/",
   "nsfw": false,
@@ -34,8 +34,8 @@
         "ko": "만화 시리즈"
       },
       "listing.archive": {
-        "zh-Hans": "漫画档案",
-        "zh-Hant": "漫畫檔案",
+        "zh-Hans": "漫画归档",
+        "zh-Hant": "漫畫歸檔",
         "en": "Comic archive",
         "ja": "漫画アーカイブ",
         "ko": "만화 아카이브"

@@ -6,7 +6,7 @@
     "ja": "WebKom PHはフィリピンの独立系ウェブ漫画コミュニティ。現地作家による英語やタガログ語の連載と短編を掲載する。",
     "ko": "WebKom PH는 필리핀의 독립 웹코믹 커뮤니티로, 현지 작가가 영어와 타갈로그어로 그린 창작 연재작과 단편을 싣는다."
   },
-  "version": "0.1.5",
+  "version": "0.1.6",
   "icon": "icon.png",
   "nsfw": false,
   "contentRating": "mixed",
@@ -151,8 +151,8 @@
         "ko": "사이트에서 읽을 수 없는 응답을 반환했습니다."
       },
       "error.host_feature_required": {
-        "zh-Hans": "宿主缺少此功能所需的运行时能力。",
-        "zh-Hant": "宿主缺少此功能所需的執行階段能力。",
+        "zh-Hans": "当前 Koma 版本不支持此功能，请更新后重试。",
+        "zh-Hant": "目前 Koma 版本不支援此功能，請更新後再試。",
         "en": "The host does not support the runtime feature required here.",
         "ja": "この操作に必要なランタイム機能に対応していません。",
         "ko": "이 작업에 필요한 런타임 기능을 지원하지 않습니다."
@@ -361,15 +361,15 @@
         "ko": "가족·결혼"
       },
       "genre.bl": {
-        "zh-Hans": "男生恋爱",
-        "zh-Hant": "男生戀愛",
+        "zh-Hans": "BL",
+        "zh-Hant": "BL",
         "en": "Boys’ love",
         "ja": "BL",
         "ko": "보이즈 러브"
       },
       "genre.yuri": {
-        "zh-Hans": "女生恋爱",
-        "zh-Hant": "女生戀愛",
+        "zh-Hans": "百合",
+        "zh-Hant": "百合",
         "en": "Girls’ love",
         "ja": "百合",
         "ko": "걸즈 러브"

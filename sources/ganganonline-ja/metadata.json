@@ -43,7 +43,7 @@
       },
       "error.network": {
         "zh-Hans": "原站请求未完成，请稍后重试。",
-        "zh-Hant": "原站要求未完成，請稍後再試。",
+        "zh-Hant": "原站請求未完成，請稍後再試。",
         "en": "Could not complete the website request. Try again later.",
         "ja": "配信元へのアクセスに失敗しました。時間をおいて再試行してください。",
         "ko": "사이트에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."

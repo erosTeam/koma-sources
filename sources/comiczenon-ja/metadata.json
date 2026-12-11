@@ -1,5 +1,5 @@
 {
-  "version": "0.1.4",
+  "version": "0.1.5",
   "localizedDescriptions": {
     "zh-Hans": "日本科阿米克斯旗下的官方漫画平台，刊载《月刊 Comic Zenon》作品、网络原创连载和漫画奖获奖短篇。",
     "zh-Hant": "日本 Coamix 旗下的官方漫畫平台，刊載《月刊 Comic Zenon》作品、網路原創連載和漫畫獎得獎短篇。",
@@ -41,8 +41,8 @@
         "ko": "이 회차는 현재 잠겨 있습니다."
       },
       "error.unavailable": {
-        "zh-Hans": "原站没有提供此内容。",
-        "zh-Hant": "原站沒有提供此內容。",
+        "zh-Hans": "原站未提供此内容。",
+        "zh-Hant": "原站未提供此內容。",
         "en": "This content is unavailable on the website.",
         "ja": "配信元でこのコンテンツは公開されていません。",
         "ko": "사이트에서 이 콘텐츠를 제공하지 않습니다."

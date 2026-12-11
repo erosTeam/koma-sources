@@ -66,8 +66,8 @@
         "ko": "인기"
       },
       "listing.latest": {
-        "zh-Hans": "最新更新",
-        "zh-Hant": "最新更新",
+        "zh-Hans": "最近更新",
+        "zh-Hant": "最近更新",
         "en": "Latest",
         "ja": "新着",
         "ko": "최신"
@@ -80,8 +80,8 @@
         "ko": "태그 ID"
       },
       "setting.split_pages": {
-        "zh-Hans": "按分页拆分为多节",
-        "zh-Hant": "依分頁拆分為多節",
+        "zh-Hans": "按分页拆分为多话",
+        "zh-Hant": "依分頁拆分為多話",
         "en": "Split into multiple pages",
         "ja": "ページごとに分割",
         "ko": "페이지별 분할"

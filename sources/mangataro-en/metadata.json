@@ -1,5 +1,5 @@
 {
-  "version": "0.1.5",
+  "version": "0.1.6",
   "icon": "icon.png",
   "homepage": "https://mangataro.org/",
   "minAppVersion": "1.5.5",
@@ -127,8 +127,8 @@
         "ko": "《원피스》《가치아쿠타》 같은 일본 모험 만화, 한국 무협 웹툰, 중국 수선 연재물의 영어 번역본을 장르 및 완결 상태별로 정리한 영어 서고(소설 제외)."
       },
       "filter.genre": {
-        "zh-Hans": "类型题材",
-        "zh-Hant": "類型題材",
+        "zh-Hans": "题材",
+        "zh-Hant": "題材",
         "en": "Genre",
         "ja": "ジャンル",
         "ko": "장르"

@@ -1,5 +1,5 @@
 {
-  "version": "0.1.5",
+  "version": "0.1.6",
   "icon": "icon.png",
   "homepage": "https://weebcentral.com",
   "requestLimits": [
@@ -39,8 +39,8 @@
         "ko": "인기"
       },
       "listing.latest": {
-        "zh-Hans": "最新更新",
-        "zh-Hant": "最新更新",
+        "zh-Hans": "最近更新",
+        "zh-Hant": "最近更新",
         "en": "Latest updates",
         "ja": "最近の更新",
         "ko": "최신 업데이트"
@@ -193,8 +193,8 @@
         "ko": "등록일"
       },
       "option.sort.5": {
-        "zh-Hans": "最新更新",
-        "zh-Hant": "最新更新",
+        "zh-Hans": "最近更新",
+        "zh-Hant": "最近更新",
         "en": "Latest updates",
         "ja": "更新日",
         "ko": "업데이트일"
@@ -249,8 +249,8 @@
         "ko": "완결"
       },
       "option.status.2": {
-        "zh-Hans": "暂停连载",
-        "zh-Hant": "暫停連載",
+        "zh-Hans": "暂停更新",
+        "zh-Hant": "暫停更新",
         "en": "On hiatus",
         "ja": "休載中",
         "ko": "휴재"
@@ -333,8 +333,8 @@
         "ko": "드라마"
       },
       "option.tag.6": {
-        "zh-Hans": "擦边喜剧",
-        "zh-Hant": "擦邊喜劇",
+        "zh-Hans": "轻度情色",
+        "zh-Hant": "輕度情色",
         "en": "Ecchi",
         "ja": "お色気",
         "ko": "선정적 코미디"

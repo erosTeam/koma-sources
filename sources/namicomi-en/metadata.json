@@ -188,15 +188,15 @@
         "ko": "완결"
       },
       "filter.status.hiatus": {
-        "zh-Hans": "暂停连载",
-        "zh-Hant": "暫停連載",
+        "zh-Hans": "暂停更新",
+        "zh-Hant": "暫停更新",
         "en": "On hiatus",
         "ja": "休載中",
         "ko": "휴재 중"
       },
       "filter.status.cancelled": {
-        "zh-Hans": "已取消",
-        "zh-Hant": "已取消",
+        "zh-Hans": "已停更",
+        "zh-Hant": "已停更",
         "en": "Cancelled",
         "ja": "打ち切り",
         "ko": "연재 중단"
@@ -336,14 +336,14 @@
       },
       "filter.sort.publishedAt.asc": {
         "zh-Hans": "发布日期（升序）",
-        "zh-Hant": "發佈日期（遞增）",
+        "zh-Hant": "發布日期（遞增）",
         "en": "Publication date (ascending)",
         "ja": "公開日（昇順）",
         "ko": "게시일 (오름차순)"
       },
       "filter.sort.publishedAt.desc": {
         "zh-Hans": "发布日期（降序）",
-        "zh-Hant": "發佈日期（遞減）",
+        "zh-Hant": "發布日期（遞減）",
         "en": "Publication date (descending)",
         "ja": "公開日（降順）",
         "ko": "게시일 (내림차순)"
@@ -412,5 +412,5 @@
       }
     }
   },
-  "version": "0.1.5"
+  "version": "0.1.6"
 }

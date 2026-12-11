@@ -87,15 +87,15 @@
         "ko": "애니·게임 코스프레와 일본(japan), 한국(korea), 성인(r18) 4개 섹션으로 구성된 중국어 포토 아카이브다."
       },
       "listing.latest": {
-        "zh-Hans": "最新相册",
-        "zh-Hant": "最新相簿",
+        "zh-Hans": "最新图集",
+        "zh-Hant": "最新圖集",
         "en": "Latest galleries",
         "ja": "新着写真集",
         "ko": "최신 화보"
       },
       "listing.cosplay": {
-        "zh-Hans": "角色扮演",
-        "zh-Hant": "角色扮演",
+        "zh-Hans": "Cosplay",
+        "zh-Hant": "Cosplay",
         "en": "Cosplay",
         "ja": "コスプレ",
         "ko": "코스프레"
@@ -150,8 +150,8 @@
         "ko": "사이트의 태그 코드나 태그 페이지 링크를 입력하세요."
       },
       "chapter.gallery": {
-        "zh-Hans": "相册",
-        "zh-Hant": "相簿",
+        "zh-Hans": "图集",
+        "zh-Hant": "圖集",
         "en": "Gallery",
         "ja": "写真集",
         "ko": "화보"

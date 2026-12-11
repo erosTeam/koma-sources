@@ -1,0 +1,8 @@
+{
+  "sourceId": "com.spookyelectric.en.koma",
+  "releases": {
+    "0.1.4": [
+      "统一界面常见术语（如最近更新、原站顺序、暂停更新等）并优化提示文案"
+    ]
+  }
+}

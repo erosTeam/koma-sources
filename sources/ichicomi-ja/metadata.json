@@ -20,8 +20,8 @@
         "ko": "이 회차는 현재 잠겨 있습니다."
       },
       "error.unavailable": {
-        "zh-Hans": "原站没有提供此内容。",
-        "zh-Hant": "原站沒有提供此內容。",
+        "zh-Hans": "原站未提供此内容。",
+        "zh-Hant": "原站未提供此內容。",
         "en": "This content is unavailable on the website.",
         "ja": "配信元でこのコンテンツは公開されていません。",
         "ko": "사이트에서 이 콘텐츠를 제공하지 않습니다."
@@ -356,7 +356,7 @@
         "ko": "미디어화 작품"
       },
       "collection.newcomers": {
-        "zh-Hans": "新人作品与读切",
+        "zh-Hans": "新人作品与短篇",
         "zh-Hant": "新人作品與短篇",
         "en": "New talent and one-shots",
         "ja": "新人・読切",
@@ -395,7 +395,7 @@
     "ja": "一迅プラス",
     "ko": "이치진 플러스"
   },
-  "version": "0.1.5",
+  "version": "0.1.6",
   "localizedDescriptions": {
     "zh-Hans": "日本一迅社官方综合漫画平台，刊载《Comic百合姬》《Comic REX》及旗下网络漫画品牌的日语连载。",
     "zh-Hant": "日本一迅社官方綜合漫畫平台，刊載《Comic百合姬》《Comic REX》及旗下網路漫畫品牌的日語連載。",

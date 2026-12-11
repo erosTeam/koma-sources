@@ -88,7 +88,7 @@ impl From<&'static str> for E {
                 "challenge_required" => "需要完成网页验证，请先打开原网页确认访问状态。",
                 "network_error" => "网络传输未完成，请稍后重试。",
                 "rate_limit" => "请求过于频繁，请稍后重试。",
-                "chapter_unavailable" => "相册网页未提供图片，请打开原网页确认。",
+                "chapter_unavailable" => "图集网页未提供图片，请打开原网页确认。",
                 _ => "紳士漫畫返回异常，请稍后重试或打开原网页确认。",
             }
             .to_string(),

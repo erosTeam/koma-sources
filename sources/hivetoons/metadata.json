@@ -150,8 +150,8 @@
         "ko": "인기"
       },
       "listing.latest": {
-        "zh-Hans": "最新更新",
-        "zh-Hant": "最新更新",
+        "zh-Hans": "最近更新",
+        "zh-Hant": "最近更新",
         "en": "Latest updates",
         "ja": "最新更新",
         "ko": "최신 업데이트"
@@ -332,8 +332,8 @@
         "ko": "{number}화"
       },
       "error.host_feature_required": {
-        "zh-Hans": "当前宿主不支持此图片还原方式。",
-        "zh-Hant": "目前宿主不支援此圖片還原方式。",
+        "zh-Hans": "当前 Koma 版本不支持此图片还原方式，请更新后重试。",
+        "zh-Hant": "目前 Koma 版本不支援此圖片還原方式，請更新後再試。",
         "en": "This host does not support the required image decoder.",
         "ja": "このホストは必要な画像復元に対応していません。",
         "ko": "현재 호스트에서 필요한 이미지 복원을 지원하지 않습니다."
@@ -411,7 +411,7 @@
       "processing": "Use the official native 512x527 header mark, not the blurred 180px/PWA derivatives. Flood-fill only background connected to the outer image border, stopping at the complete original red ring; remove outside matte/shadow, retain inner black/red artwork. Crop transparent exterior and center at native resolution, no upscaling or redraw."
     }
   },
-  "version": "0.1.5",
+  "version": "0.1.6",
   "localizedDescriptions": {
     "zh-Hans": "英语韩国条漫翻译站，主打校园群架、武侠江湖与奇幻动作连载英译本，部分抢先话数须在原站付费解锁。",
     "zh-Hant": "英語韓國條漫翻譯站，主打校園群架、武俠江湖與奇幻動作連載英譯本，部分搶先話數須在原站付費解鎖。",

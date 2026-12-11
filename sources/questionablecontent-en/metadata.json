@@ -43,22 +43,22 @@
         "ko": "만화 아카이브"
       },
       "setting.showAuthorsNotes": {
-        "zh-Hans": "显示作者附注",
-        "zh-Hant": "顯示作者附註",
+        "zh-Hans": "显示作者附言",
+        "zh-Hant": "顯示作者附言",
         "en": "Show author’s notes",
         "ja": "作者のコメントを表示",
         "ko": "작가 후기 표시"
       },
       "setting.showAuthorsNotes_hint": {
-        "zh-Hans": "原站有附注时，显示在正文图片后。",
-        "zh-Hant": "原站有附註時，顯示於正文圖片後。",
+        "zh-Hans": "原站有附言时，显示在正文图片后。",
+        "zh-Hant": "原站有附言時，顯示於正文圖片後。",
         "en": "Append the website’s notes after the comic when available.",
         "ja": "配信元にコメントがある場合、コミックの後に表示します。",
         "ko": "사이트에 후기가 있는 경우 본문 이미지 뒤에 표시합니다."
       },
       "notes.heading": {
-        "zh-Hans": "作者附注",
-        "zh-Hant": "作者附註",
+        "zh-Hans": "作者附言",
+        "zh-Hant": "作者附言",
         "en": "Author’s notes",
         "ja": "作者のコメント",
         "ko": "작가 후기"
@@ -72,7 +72,7 @@
       },
       "error.network": {
         "zh-Hans": "原站请求未完成，请稍后重试。",
-        "zh-Hant": "原站要求未完成，請稍後再試。",
+        "zh-Hant": "原站請求未完成，請稍後再試。",
         "en": "Could not complete the website request. Try again later.",
         "ja": "配信元へのアクセスに失敗しました。時間をおいて再試行してください。",
         "ko": "사이트에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."
@@ -113,5 +113,5 @@
       }
     }
   },
-  "version": "0.1.7"
+  "version": "0.1.8"
 }

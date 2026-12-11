@@ -1,5 +1,5 @@
 {
-  "version": "0.1.4",
+  "version": "0.1.5",
   "localizedDescriptions": {
     "zh-Hans": "日本集英社集团旗下 Home社开设的日语漫画平台，刊载原创连载与独立短篇。",
     "zh-Hant": "日本集英社集團旗下 Home社開設的日語漫畫平台，刊載原創連載與單篇漫畫。",
@@ -28,8 +28,8 @@
         "ko": "이 회차는 현재 잠겨 있습니다."
       },
       "error.unavailable": {
-        "zh-Hans": "原站没有提供此内容。",
-        "zh-Hant": "原站沒有提供此內容。",
+        "zh-Hans": "原站未提供此内容。",
+        "zh-Hant": "原站未提供此內容。",
         "en": "This content is unavailable on the website.",
         "ja": "配信元でこのコンテンツは公開されていません。",
         "ko": "사이트에서 이 콘텐츠를 제공하지 않습니다."

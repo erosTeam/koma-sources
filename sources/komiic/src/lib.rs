@@ -27,11 +27,11 @@ const BASE: &[u8] = b"https://komiic.com";
 const MIRROR: &[u8] = b"https://komiic.cc";
 const IMAGE_BASE: &[u8] = b"https://komiic.com/api/image/";
 const MIRROR_IMAGE_BASE: &[u8] = b"https://komiic.cc/api/image/";
-// Explicit selection retains the old default, source homepage and chapter/page identities.
+// Keep the fallback aligned with get_settings and the package homepage.
 fn selected_base(req: &[u8]) -> &'static [u8] {
     match json_object_member(req, b"settings").and_then(|s| extract_json_string(s, b"preferredMirror")) {
-        Some(b"https://komiic.cc") => MIRROR,
-        _ => BASE,
+        Some(b"https://komiic.com") => BASE,
+        _ => MIRROR,
     }
 }
 koma_source_sdk::koma_source_buffers! {
@@ -1049,7 +1049,7 @@ koma_source_sdk::koma_source_authentication_exports!("komiic");
 #[no_mangle]
 pub extern "C" fn koma_source_get_settings(req_ptr: u32, req_len: u32) -> u32 {
     let req = match read_request(req_ptr, req_len) { Some(req) => req, None => return write_error("get_settings", "invalid_request", "empty") };
-    let p = "{\"settings\":[{\"id\":\"CHAPTER_FILTER\",\"name\":\"章節列表顯示\",\"kind\":\"select\",\"options\":[{\"value\":\"all\",\"label\":\"同時顯示卷和章節\"},{\"value\":\"chapter\",\"label\":\"僅顯示章節\"},{\"value\":\"book\",\"label\":\"僅顯示卷\"}],\"default\":\"all\"},{\"id\":\"preferredMirror\",\"name\":\"首選鏡像\",\"kind\":\"select\",\"options\":[{\"value\":\"https://komiic.com\",\"label\":\"komiic.com\"},{\"value\":\"https://komiic.cc\",\"label\":\"komiic.cc\"}],\"default\":\"https://komiic.com\"}]}".as_bytes();
+    let p = "{\"settings\":[{\"id\":\"CHAPTER_FILTER\",\"name\":\"章節列表顯示\",\"kind\":\"select\",\"options\":[{\"value\":\"all\",\"label\":\"同時顯示卷和章節\"},{\"value\":\"chapter\",\"label\":\"僅顯示章節\"},{\"value\":\"book\",\"label\":\"僅顯示卷\"}],\"default\":\"all\"},{\"id\":\"preferredMirror\",\"name\":\"首選鏡像\",\"kind\":\"select\",\"options\":[{\"value\":\"https://komiic.com\",\"label\":\"komiic.com\"},{\"value\":\"https://komiic.cc\",\"label\":\"komiic.cc\"}],\"default\":\"https://komiic.cc\"}]}".as_bytes();
     payload_buf()[..p.len()].copy_from_slice(p);
     write_ui_payload("get_settings", req, p.len())
 }

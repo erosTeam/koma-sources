@@ -16,7 +16,7 @@ Komiic 的繁中書庫有《堀桑與宮村君》等日漫，作品同時有單�
 
 支持 `source_chapter_exclusions_v1` 的宿主在显式筛选时接收已验证完整目录中的实际 `excludedChapterIds`，只隐藏被筛掉的章节，不删除库、进度或下载。仅对属于该作品的精确旧章请求绕过筛选；目录不完整、ID重复或作品身份不符时返回错误，不发布排除集合。旧宿主及默认 all 保持原行为。非标准章节类型不能判定为已排除，返回错误并保留已有章节。
 
-固定参考 949dea252eb8e867b7b40834a26e13088764ff55 的同一源以 mirrors 声明两个域并生成首选镜像设置；此前“独立源变体”说明有误。`preferredMirror` 默认 komiic.com，显式选择 komiic.cc 才切换 GraphQL 和图片描述域，不自动试探或更换；旧 komiic.com 图片描述在切换后仍按相同 kid 取得票据。旧书章 ID、默认请求、官网入口和 App 样式保持，不增加敏感明文字段或 Host import。
+固定参考 949dea252eb8e867b7b40834a26e13088764ff55 的同一源以 mirrors 声明两个域并生成首选镜像设置；此前“独立源变体”说明有误。`preferredMirror` 自 0.1.34 起默认 komiic.cc，官网入口随镜像选择，显式选择 komiic.com 可切换 GraphQL 和图片描述域，不自动试探或更换；旧 komiic.com 图片描述在切换后仍按相同 kid 取得票据。旧书章 ID 和 App 样式保持，不增加敏感明文字段或 Host import。
 
 已缓存的两种镜像页描述仍按原 kid 取票据。.com 保留 img.komiic.com；.cc 保留服务端路径，使用同镜像 img.komiic.cc，失败不回退。封面 URL 不受正文 CDN 规则影响。
 

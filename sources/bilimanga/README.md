@@ -43,7 +43,7 @@ bilimanga.net 的中文译漫站，能找到《王者天下》《学生会也有
 | 目录 | `fetchMangaUpdate` 对应 `chapters`。按原分卷、锚点、标题和顺序返回。不按网页标题的总话数补造目录。保留原生成的 `#prev`、`#next` 章节身份。 |
 | 正文 | `ChapterInterceptor`、`getPageList` 对应 `pages`。片段仅是本地跳转指示，第一跳不增加 `night=1`。次跳由网页给出的同书导航解析为 `_2.html`。缺失或非同书导航明确失败，不猜章节号。按官网 `chapterlog.js` 的现行种子公式复原网页阅读顺序：前五页保持原位，之后依网页声明的章节 ID 反转洗牌；保留原始图片地址、重复页与附页。排列结构参考 [上游 PageOrder.kt](https://github.com/keiyoushi/extensions-source/pull/21600/files)，种子参数以官网脚本为准。已实测的桌面浏览提示保留具体原因。书架续读时宿主可能传 `source://` 内部定位串，正文请求只把它当无 URL，不参与作品路由校验；作品身份仍由 `mangaId` 约束。 |
 | 封面与图片 | `KeiSource` 的 `Fetch.IMAGE` 对应 `write_cover` 和 `image_request`。同站封面按路径作品归属。正文沿用网页的原地址，在页表和取图时共用校验，仅接受已确认的两个 HTTPS 图片域。兼容旧的 `/img/<内容摘要>.<格式>` 与站点现行的 `/<分桶>/<作品>/<章节>/<图片编号>.<格式>`，保留 AVIF 和 JPEG。现行路径校验作品，生成页表时也核对实际打开的章节；旧 `#prev`、`#next` 页身份仍保留原锚点，取图时按已核对的页表 URL 请求。公开图片头不携游客、登录或夜间 Cookie。 官网 `c.motiezw.com` 的作品封面先校验路径作品归属，再使用官网同域的 `/files/cartoon/image/` 对应地址，保留尺寸后缀与时间戳。浏览、详情及已保存 CDN 地址共用此转换，正文仍沿用实际图片 CDN。 |
-| 设置 | `POPULAR_MANGA_DISPLAY`、`RATE_LIMIT`、`DESCRIPTION`。热门默认周点击榜。请求速率默认 10/10，由 Koma 宿主共享限速并在进程重启后应用新设置。简介默认显示公告、别名、小说链接。速率在宿主读取时校验，源设置仍是文本字段。兼容宿主另提供上游的 `SOLVE_CAPTCHA`，默认关闭。 |
+| 设置 | `POPULAR_MANGA_DISPLAY`、`RATE_LIMIT`、`DESCRIPTION`。热门默认周点击榜。请求速率默认 10/10，由 Koma 宿主共享限速并在进程重启后应用新设置。简介默认显示公告、别名、小说链接。速率在宿主读取时校验，源设置仍是文本字段。兼容宿主另提供上游的 `SOLVE_CAPTCHA`，自 0.1.26 起默认开启，显式关闭时仍走手动验证。 |
 
 支持 `source_http_response_metadata_v1` 的宿主可在同一搜索请求里返回最终地址并保留原验证码请求标识。精确命中跳转到作品详情时，从同源的最终作品地址取 ID，旧宿主继续读取公开目录链接。
 

@@ -598,7 +598,7 @@ fn has_search_next(label: &[u8]) -> bool {
 
 fn automatic_search_enabled(r: &[u8]) -> bool {
     let settings = json_object_member(r, b"settings").unwrap_or(b"{}");
-    protocol::direct(settings, b"SOLVE_CAPTCHA").ok().flatten().is_some_and(|value| matches!(value, b"true" | b"\"true\""))
+    matches!(protocol::direct(settings, b"SOLVE_CAPTCHA"), Ok(None | Some(b"true" | b"\"true\"")))
         && protocol::feature(r, b"source_http_bytes_v1")
         && protocol::feature(r, b"source_http_cookie_session_v1")
 }
@@ -1342,7 +1342,7 @@ fn run_get_settings(r: &[u8]) -> u32 {
     let schema = schema::SETTINGS.as_bytes();
     let mut n = 0;
     if w(out, &mut n, &schema[..schema.len() - 2]).is_err() ||
-        w(out, &mut n, r#",{"id":"SOLVE_CAPTCHA","name":"自动输入搜索验证码","kind":"toggle","default":"false","description":"搜索需要验证码时自动识别并提交；关闭时在网页手动验证"}]}"#.as_bytes()).is_err() {
+        w(out, &mut n, r#",{"id":"SOLVE_CAPTCHA","name":"自动输入搜索验证码","kind":"toggle","default":"true","description":"搜索需要验证码时自动识别并提交；关闭时在网页手动验证"}]}"#.as_bytes()).is_err() {
         return write_error("get_settings", "capacity_exceeded", "settings exceed buffer");
     }
     write_success_payload("get_settings", n)

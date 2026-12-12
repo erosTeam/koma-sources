@@ -16,7 +16,7 @@
       }
     }
   },
-  "homepage": "https://komiic.com/",
+  "homepage": "https://komiic.cc/",
   "websitePolicy": {
     "homepageChoices": {
       "setting": "preferredMirror",
@@ -199,7 +199,7 @@
       }
     }
   },
-  "version": "0.1.33",
+  "version": "0.1.34",
   "localizedDescriptions": {
     "zh-Hans": "繁体中文日本漫画书库（如《堀桑与宫村君》），将同一作品的连载分话与单行本分别编目；支持双域名镜像、登录与原站评论，浏览受每日图片额度限制。",
     "zh-Hant": "繁體中文日本漫畫書庫（如《堀桑與宮村君》），將同一作品的連載分話與單行本分別編目；支援雙網域鏡像、登入與原站評論，瀏覽受每日圖片額度限制。",

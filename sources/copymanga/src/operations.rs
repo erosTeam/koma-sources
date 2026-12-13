@@ -201,7 +201,33 @@ fn html_page(cx: &Context, pairs: &[(&str, String)]) -> R<ApiData> {
         groups: None,
     })
 }
-fn list_card(cx: &Context, row: &Value, include_list_info: bool) -> R<Value> {
+// Presets never feed into latest_* preferences. The ranking channel is shared.
+const PRESETS: &[(&str, &str, &str, &str)] = &[
+    ("rank:day", "日榜", "ranking", "day"),
+    ("rank:week", "周榜", "ranking", "week"),
+    ("rank:month", "月榜", "ranking", "month"),
+    ("rank:total", "总榜", "ranking", "total"),
+    ("region:0", "日漫", "region", "0"),
+    ("region:1", "韩漫", "region", "1"),
+    ("region:2", "美漫", "region", "2"),
+    ("status:1", "已完结", "status", "1"),
+    ("status:2", "短篇", "status", "2"),
+];
+
+fn listings() -> Value {
+    let mut rows = Vec::new();
+    let mut add = |id: &str, name: &str| {
+        rows.push(json!({"id":id,"name":name,"supportsPaging":true,"supportsFilters":false}));
+    };
+    add("latest", "最新");
+    add("popular", "热门");
+    for &(id, name, _, _) in PRESETS {
+        add(id, name);
+    }
+    json!({"listings":rows})
+}
+
+fn list_card(cx: &Context, row: &Value, include_list_info: bool, rank: Option<u64>) -> R<Value> {
     let mut item = comic(cx, row)?;
     if !include_list_info {
         return Ok(item);
@@ -211,9 +237,7 @@ fn list_card(cx: &Context, row: &Value, include_list_info: bool) -> R<Value> {
         .and_then(|time| time.get(..10))
         .filter(|day| date(day).is_some());
     let popularity = row["popular"].as_u64().filter(|&count| count > 0);
-    if updated.is_none() && popularity.is_none() {
-        return Ok(item);
-    }
+
 
     let mut info = Vec::new();
     let mut credit = item["authors"]
@@ -225,6 +249,7 @@ fn list_card(cx: &Context, row: &Value, include_list_info: bool) -> R<Value> {
         .collect::<Vec<_>>()
         .join(" · ");
     let status = match item["status"].as_str() {
+        _ if row["status"]["value"] == 2 => "短篇",
         Some("ongoing") => "連載中",
         Some("completed") => "已完結",
         _ => "",
@@ -241,13 +266,18 @@ fn list_card(cx: &Context, row: &Value, include_list_info: bool) -> R<Value> {
 
     // The provider gives a date and a popularity value, with no view-count unit.
     let mut stats = Vec::new();
+    if let Some(n) = rank.filter(|n| *n > 0) {
+        stats.push(format!("第 {} 名", n));
+    }
     if let Some(day) = updated {
         stats.push(format!("{} {}", cx.display("更新"), day));
     }
     if let Some(count) = popularity {
         stats.push(format!("{} {}", cx.display("人氣"), count));
     }
-    info.push(json!({"type":"text","text":stats.join(" · ")}));
+    if !stats.is_empty() {
+        info.push(json!({"type":"text","text":stats.join(" · ")}));
+    }
     let mut tags = Vec::new();
     for name in item["tags"].as_array().into_iter().flatten().filter_map(Value::as_str) {
         let name = name.trim();
@@ -261,7 +291,9 @@ fn list_card(cx: &Context, row: &Value, include_list_info: bool) -> R<Value> {
     if !tags.is_empty() {
         info.push(json!({"type":"tags","items":tags}));
     }
-    item["listInfo"] = json!(info);
+    if !info.is_empty() {
+        item["listInfo"] = json!(info);
+    }
     Ok(item)
 }
 
@@ -308,24 +340,19 @@ fn list(cx: &Context, v: &Value, search: bool, request: &[u8]) -> R<Value> {
             ],
             false,
         )
-    } else {
-        if !search
-            && v["args"]["listingId"]
-                .as_str()
-                .is_some_and(|s| s != "latest")
-        {
-            return Err("invalid_request".into());
+    } else if search {
+        browse(&v["args"]["filters"], 21, offset, false)?
+    } else if let Some(id) = v["args"]["listingId"].as_str().filter(|id| *id != "latest") {
+        let &(_, _, key, value) = PRESETS.iter().find(|p| p.0 == id)
+            .ok_or_else(|| E::from("invalid_request"))?;
+        let mut preset = json!({});
+        preset[key] = json!(value);
+        if key == "ranking" && v["settings"]["latest_ranking_channel"] == "female" {
+            preset["ranking_channel"] = json!("female");
         }
-        browse(
-            if search {
-                &v["args"]["filters"]
-            } else {
-                &v["settings"]
-            },
-            21,
-            offset,
-            !search,
-        )?
+        browse(&preset, 21, offset, false)?
+    } else {
+        browse(&v["settings"], 21, offset, true)?
     };
     let result = if html {
         html_page(cx, &pairs)?
@@ -339,7 +366,8 @@ fn list(cx: &Context, v: &Value, search: bool, request: &[u8]) -> R<Value> {
         } else {
             item
         };
-        items.push(list_card(cx, row, include_list_info)?);
+        let rank = if path == "ranks" { item["sort"].as_u64() } else { None };
+        items.push(list_card(cx, row, include_list_info, rank)?);
     }
     let actual = result["offset"]
         .as_u64()
@@ -604,9 +632,7 @@ pub fn dispatch(op: &str, r: &[u8], v: &Value) -> R<Value> {
         protocol::feature(r, b"source_public_cover_client_headers_v1"),
     )?;
     match op {
-        "get_listings" => Ok(
-            json!({"listings":[{"id":"latest","name":"最新","supportsPaging":true,"supportsFilters":false},{"id":"popular","name":"热门","supportsPaging":true,"supportsFilters":false}]}),
-        ),
+        "get_listings" => Ok(listings()),
         "get_settings" => settings(&cx),
         // Only the directory branch consumes the catalog parameters.
         "get_filters" => Ok(json!({"useSearchForFilters":false,"filters":[]})),

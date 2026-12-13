@@ -669,7 +669,15 @@ fn search_document(r: &[u8], route: &[u8], challenge: &mut SearchChallenge) -> R
     // Upstream makes at most three recognition/submission attempts. Exhaustion
     // preserves the final form as a normal manual verification request.
     for attempt in 0..=3 {
-        let Ok(form) = doc.select(b"form:has(input[name=search_code])") else { return Ok((response, doc)); };
+        // Some host selector engines lack :has(). A verification form is never an empty result.
+        if doc.select(b"form input[name=search_code]").is_err() {
+            return Ok((response, doc));
+        }
+        let form = doc.select(b"form:has(input[name=search_code])").or_else(|_| {
+            let form = doc.select(b"form")?;
+            form.select(b"input[name=search_code]")?;
+            Ok::<_, &str>(form)
+        }).map_err(|_| "search_captcha_required")?;
         if let Ok(Some(id)) = protocol::text(response.as_json(), b"challengeRequestId", &mut challenge.request_id) {
             challenge.request_id_len = id.len();
         }
@@ -687,7 +695,10 @@ fn search_document(r: &[u8], route: &[u8], challenge: &mut SearchChallenge) -> R
         let mut image_url = [0; 8192];
         let image = absolute(image, &mut image_url)?;
         if !image.starts_with(BASE) || image.get(BASE.len()) != Some(&b'/') { return Err("parse_error"); }
-        let image_response = search_http(r, image, None, true)?;
+        let image_response = match search_http(r, image, None, true) {
+            Err("http_error" | "forbidden") => return Err("search_captcha_required"),
+            result => result?,
+        };
         static mut IMAGE: [u8; 65536] = [0; 65536];
         let image = unsafe { &mut *core::ptr::addr_of_mut!(IMAGE) };
         let size = if protocol::feature(r, b"source_http_body_v1") && protocol::feature(r, b"source_body_v1") {
@@ -1103,13 +1114,23 @@ fn navigation_target<'a>(body: &'a [u8], marker: &[u8], mid: &[u8]) -> R<&'a [u8
 }
 
 fn reader_script_url<'a>(d: &Node, out: &'a mut [u8]) -> R<&'a [u8]> {
-    const SCRIPT: &[u8] = b"/themes/mobile/js/chapterlog.js";
+    const PREFIX: &[u8] = b"/themes/mobile/js/";
     const ERROR: &str = "reader_order_unavailable";
-    let script = d.select(b"script[src*='/themes/mobile/js/chapterlog.js']").map_err(|_| ERROR)?;
+    // The site now rotates the filename. Only accept the reader script immediately
+    // following json2.js, or the original chapterlog.js on older chapter pages.
+    let script = d.select(b"script[src*='/themes/mobile/js/chapterlog.js']")
+        .or_else(|_| d.select(b"script[src$='/scripts/json2.js'] + script[src]"))
+        .map_err(|_| ERROR)?;
     let mut url = [0; 1024];
     let src = script.attr(b"src", &mut url).map_err(|_| ERROR)?;
     let src = src.strip_prefix(BASE).unwrap_or(src);
-    let version = src.strip_prefix(SCRIPT).ok_or(ERROR)?;
+    let path = src.strip_prefix(PREFIX).ok_or(ERROR)?;
+    let name = path.split(|b| *b == b'?').next().ok_or(ERROR)?;
+    let stem = name.strip_suffix(b".js").ok_or(ERROR)?;
+    if stem.is_empty() || stem.len() > 64 || !stem.iter().all(u8::is_ascii_alphanumeric) {
+        return Err(ERROR);
+    }
+    let version = &path[name.len()..];
     if !version.is_empty() {
         let version = version.strip_prefix(b"?v=").ok_or(ERROR)?;
         if version.is_empty() || !version.iter().all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(c)) {
@@ -1151,11 +1172,17 @@ fn restore_reader_order(images: &mut [i32], d: &Node, chapter_id: u64, reader_pa
     let mut spec = RequestSpec::get(url);
     spec.headers = &headers;
     spec.final_url = true;
-    let request = spec.encode(http_req_buf())?;
-    let response = match send_http(request.as_json()) {
+    // Keep the same explicit ABI version as the chapter document request.
+    let prefix = br#"{"version":1,"#;
+    let buf = http_req_buf();
+    let start = prefix.len() - 1;
+    let end = start + spec.encode(&mut buf[start..])?.as_json().len();
+    buf[..prefix.len()].copy_from_slice(prefix);
+    let response = match send_http(&buf[..end]) {
         Ok(response) => response,
         Err("forbidden") => {
-            let version = url.splitn(2, |b| *b == b'?').nth(1)
+            let version = url.strip_prefix(BASE)
+                .and_then(|path| path.strip_prefix(b"/themes/mobile/js/chapterlog.js?"))
                 .and_then(|query| query.strip_prefix(b"v="))
                 .and_then(reader_rule::known_version)
                 .ok_or(ERROR)?;

@@ -41,7 +41,7 @@ bilimanga.net 的中文译漫站，能找到《王者天下》《学生会也有
 | 浏览与分页 | `BiliManga.getPopularManga`、`getLatestUpdates`、`mangaPageParse`。`get_manga_list` 的 `list` 沿用 11 个热门榜、最新和 10 个分类字段，从 `args.page.cursor` 读页数。榜单按 50 项，分类按真实当前页与尾页。`lightNovel` 复用分类路由的 `novel=1`，与[官网的轻改漫画选项](https://www.bilimanga.net/taglist/1.html)对应。分类浏览提供目录筛选，关键词仍走独立搜索。栏目地址和摘要取值见上文。 |
 | 作品地址与关键词搜索 | 同站的作品地址仍直接解析详情。关键词依据 [Keiyoushi 1aba299d](https://github.com/keiyoushi/extensions-source/commit/1aba299dd03549a98d6f4461f6022d1e9adf04c0) 的 `searchDocument` 直接 GET `/search/{关键词}_{页}.html`。收到图片验证码表单时沿用宿主网页验证，支持 HTTP 200 文档因果标识的宿主直接打开本次搜索的验证码页。用户输入验证码后，支持网页就绪声明的宿主看到搜索结果或直接跳转的作品详情，自动关闭并沿原查询重试。旧宿主仍可手动完成。区分普通结果页和精确命中跳转的详情。 |
 | 目录 | `fetchMangaUpdate` 对应 `chapters`。按原分卷、锚点、标题和顺序返回。不按网页标题的总话数补造目录。保留原生成的 `#prev`、`#next` 章节身份。 |
-| 正文 | `ChapterInterceptor`、`getPageList` 对应 `pages`。片段仅是本地跳转指示，第一跳不增加 `night=1`。次跳由网页给出的同书导航解析为 `_2.html`。缺失或非同书导航明确失败，不猜章节号。按官网 `chapterlog.js` 的现行种子公式复原网页阅读顺序：前五页保持原位，之后依网页声明的章节 ID 反转洗牌；保留原始图片地址、重复页与附页。排列结构参考 [上游 PageOrder.kt](https://github.com/keiyoushi/extensions-source/pull/21600/files)，种子参数以官网脚本为准。已实测的桌面浏览提示保留具体原因。书架续读时宿主可能传 `source://` 内部定位串，正文请求只把它当无 URL，不参与作品路由校验；作品身份仍由 `mangaId` 约束。 |
+| 正文 | `ChapterInterceptor`、`getPageList` 对应 `pages`。片段仅是本地跳转指示，第一跳不增加 `night=1`。次跳由网页给出的同书导航解析为 `_2.html`。缺失或非同书导航明确失败，不猜章节号。按官网章节实际引用脚本的现行种子公式复原网页阅读顺序：前五页保持原位，之后依网页声明的章节 ID 反转洗牌；保留原始图片地址、重复页与附页。排列结构参考 [上游 PageOrder.kt](https://github.com/keiyoushi/extensions-source/pull/21600/files)，种子参数以官网脚本为准。已实测的桌面浏览提示保留具体原因。书架续读时宿主可能传 `source://` 内部定位串，正文请求只把它当无 URL，不参与作品路由校验；作品身份仍由 `mangaId` 约束。 |
 | 封面与图片 | `KeiSource` 的 `Fetch.IMAGE` 对应 `write_cover` 和 `image_request`。同站封面按路径作品归属。正文沿用网页的原地址，在页表和取图时共用校验，仅接受已确认的两个 HTTPS 图片域。兼容旧的 `/img/<内容摘要>.<格式>` 与站点现行的 `/<分桶>/<作品>/<章节>/<图片编号>.<格式>`，保留 AVIF 和 JPEG。现行路径校验作品，生成页表时也核对实际打开的章节；旧 `#prev`、`#next` 页身份仍保留原锚点，取图时按已核对的页表 URL 请求。公开图片头不携游客、登录或夜间 Cookie。 官网 `c.motiezw.com` 的作品封面先校验路径作品归属，再使用官网同域的 `/files/cartoon/image/` 对应地址，保留尺寸后缀与时间戳。浏览、详情及已保存 CDN 地址共用此转换，正文仍沿用实际图片 CDN。 |
 | 设置 | `POPULAR_MANGA_DISPLAY`、`RATE_LIMIT`、`DESCRIPTION`。热门默认周点击榜。请求速率默认 10/10，由 Koma 宿主共享限速并在进程重启后应用新设置。简介默认显示公告、别名、小说链接。速率在宿主读取时校验，源设置仍是文本字段。兼容宿主另提供上游的 `SOLVE_CAPTCHA`，自 0.1.26 起默认开启，显式关闭时仍走手动验证。 |
 
@@ -82,4 +82,6 @@ bilimanga.net 的中文译漫站，能找到《王者天下》《学生会也有
 
 作品评论读取原站详情中公开展示的「書評感想」。网站完整书评列表要求登录，访客只看到详情公开的书评，隐藏剧透维持原样。
 
-正文页序读取章节引用的同站排页规则，按网页当前参数处理图片顺序。无法识别的规则会提示打开原网页。
+0.1.27 搜索验证先检查表单内的验证码输入框，兼容不支持 :has 的选择器。验证码图片请求返回 HTTP 错误或拒绝时保留手动验证入口。
+
+正文页序兼容旧版 chapterlog.js 和 json2.js 紧邻的同站移动端动态脚本，只解析标记内已知结构，不执行网站脚本。仅旧文件的已验证版本允许在拒绝访问时复用历史参数。无法识别的规则会提示打开原网页。

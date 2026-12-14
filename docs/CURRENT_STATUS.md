@@ -144,6 +144,12 @@
 | 兼容条件 | 禁漫天堂 0.1.6 的最低版本为 1.4.3，保留必需的图片还原声明。Komiic 0.1.17 的最低版本为 1.3.0，原网络或账号下的额度错误仍待复验。 |
 | 插件与日志 | 包子横幅 v10 验证两张原图的首尾横幅和页尾白线。花火漫画的两条更新日志已上线。 |
 
+## 时间线
+
+### S054 爱看漫
+
+- 2026-12-14 · 上游周检，详情题材待同步。原参考 `1319949c` 的 `Ikmmh.kt` 读取 `og:cartoon:category`，当前上游改读 `og:novel:category`，并按 [Keiyoushi #21940](https://github.com/keiyoushi/extensions-source/pull/21940) 逐项输出题材。Koma 0.1.17 的 `sources/ikmmh-zh/src/lib.rs` 详情未返回 `tags`，因此原站有题材的作品在 Koma 详情缺少这组标签。用两份 12 月 11 日原站详情回放正式包，原站分别有 2 和 5 个题材，包均未返回标签。本轮三个公开详情的直连请求均返回地区限制，真机未复测。页表令牌和榜单封面沿用已交付结果。
+
 ## 怎么验证
 
 - 在本仓运行 `node scripts/test_source_dist.mjs`，核对 `dist/index.json`、归档内容和索引中的图标。用 `KOMA_SOURCES_DIST` 指向包含索引及包文件的其他目录。

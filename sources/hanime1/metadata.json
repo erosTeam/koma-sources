@@ -1,5 +1,18 @@
 {
-  "version": "0.1.3",
+  "websitePolicy": {
+    "webSessionAndroidAgent": true,
+    "webFetchBridge": true,
+    "httpProfiles": [
+      {
+        "origin": "https://hanimeone.me",
+        "profile": "chrome145"
+      }
+    ],
+    "renderedDocumentFallback": {
+      "readySelector": "div.comic-rows-videos-div, h3.title.comics-metadata-top-row, img#current-page-image"
+    }
+  },
+  "version": "0.1.4",
   "supportsFilters": false,
   "localizedDescriptions": {
     "zh-Hans": "Hanime1 的成人漫画专区收录日文原作及中文译本，作品页面可见作者、创作团体和汉化署名。",

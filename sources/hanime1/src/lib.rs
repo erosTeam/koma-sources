@@ -118,6 +118,19 @@ fn card(node: &Node) -> Result<(String, String)> {
     ))
 }
 
+// All five endpoints return navigable HTML, including the reader. Match
+// upstream DOCUMENT negotiation. The host takes over UA on a granted session.
+fn document_get(url: &str) -> Result<String> {
+    let agent = core::str::from_utf8(koma_source_sdk::image_headers::DEFAULT_HTTP_USER_AGENT)
+        .map_err(|_| "internal_error")?;
+    port::request(url, "GET", json!({
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+        "Accept-Language": "zh-TW,zh;q=0.9,en;q=0.8",
+        "User-Agent": agent,
+        "Referer": format!("{BASE}/")
+    }), None)
+}
+
 fn list(request: &[u8], args: &Value, search: bool) -> Result<Value> {
     let page = request_page_number(request);
     let listing = args["listingId"].as_str().unwrap_or("popular");
@@ -139,7 +152,7 @@ fn list(request: &[u8], args: &Value, search: bool) -> Result<Value> {
             _ => return Err("invalid_request"),
         }
     }
-    let html = port::get(url.as_str())?;
+    let html = document_get(url.as_str())?;
     let document = Node::parse(&html)?;
     let cards = if search {
         document.all("#comics-search-tag-top-row + div div.comic-rows-videos-div")?
@@ -206,7 +219,7 @@ fn metadata(document: &Node, label: &str) -> Result<Option<String>> {
 fn details(args: &Value) -> Result<Value> {
     let id = work(args)?;
     let url = format!("{BASE}{id}");
-    let html = port::get(&url)?;
+    let html = document_get(&url)?;
     let document = Node::parse(&html)?;
     let title = document
         .require("h3.title.comics-metadata-top-row")?
@@ -236,7 +249,7 @@ fn chapter_id(owner: &str, episode: &str) -> String {
 fn run_get_chapters(request: &[u8]) -> ChapterResult<'static, &'static str> {
     let value = port::input(request)?;
     let owner = work(&value["args"])?;
-    let html = port::get(&format!("{BASE}{owner}"))?;
+    let html = document_get(&format!("{BASE}{owner}"))?;
     let document = Node::parse(&html)?;
     document.require("h3.title.comics-metadata-top-row")?;
     let mut rows = Vec::new();
@@ -300,7 +313,7 @@ fn pages(args: &Value) -> Result<Value> {
         return Err("invalid_request");
     }
     let reader_url = format!("{BASE}{reader}");
-    let html = port::get(&reader_url)?;
+    let html = document_get(&reader_url)?;
     let reader_document = Node::parse(&html)?;
     let first = reader_document.require("img#current-page-image")?;
     let raw_default = first.attr("data-extension")?;
@@ -315,7 +328,7 @@ fn pages(args: &Value) -> Result<Value> {
         .ok_or("chapter_unavailable")?;
 
     let gallery_url = format!("{BASE}{episode}");
-    let gallery_html = port::get(&gallery_url)?;
+    let gallery_html = document_get(&gallery_url)?;
     let gallery = Node::parse(&gallery_html)?;
     let mut extensions = BTreeMap::new();
     for link in gallery.all(&format!(

@@ -58,18 +58,29 @@ fn fetch(url: &[u8]) -> Result<usize, E> {
     let mut n = 0;
     bytes(req, &mut n, b"{\"version\":1,\"method\":\"GET\",\"url\":")?;
     q(req, &mut n, url)?;
-    bytes(req,&mut n,b",\"headers\":{\"User-Agent\":\"Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:109.0) Gecko/20100101 Firefox/121.0\",\"Referer\":\"https://hentaihand.com/\",\"Origin\":\"https://hentaihand.com\",\"Cache-Control\":\"max-age=600\"}}")?;
+    bytes(req, &mut n, br#","responseKind":"bodyText","headers":{"Accept":"application/json","Referer":"https://hentaihand.com/","Origin":"https://hentaihand.com"}"#)?;
+    if scratch_a()[0] != 0 {
+        bytes(req, &mut n, br#","wantChallengeRequestId":true"#)?;
+    }
+    bytes(req, &mut n, b"}")?;
     let len = host::http_request(&http_req_buf()[..n], http_out()).map_err(|_| "HTTP transport")?;
     if len == 0 || len > MAX {
         return Err("HTTP capacity");
     }
-    valid_json(&http_out()[..len])?;
-    let status = field_num(&http_out()[..len], b"status")?;
-    if !(200..300).contains(&status) {
-        return Err("HTTP status");
+    let response = &http_out()[..len];
+    let status = json_object_member(response, b"status");
+    if matches!(status, Some(b"401" | b"403" | b"503"))
+        && json_object_member(response, b"accessSignal") == Some(br#""challenge_required""#)
+    {
+        // The host correlates the precise rejected GET, including a second API
+        // call during search. Never turn an ordinary denial into a challenge.
+        let id = extract_json_string(response, b"challengeRequestId").unwrap_or_default();
+        let id = if id.len() <= 64 { id } else { b"" };
+        scratch_a()[0] = id.len() as u8;
+        scratch_a()[1..1 + id.len()].copy_from_slice(id);
+        return Err("challenge_required");
     }
-    let size = koma_source_sdk::decode_json_body_into(&http_out()[..len], body_buf())
-        .map_err(|_| "HTTP body")?;
+    let size = koma_source_sdk::source_protocol::body(response, body_buf())?;
     if size == 0 || size > MAX {
         return Err("body capacity");
     }
@@ -656,6 +667,13 @@ fn image_request(r: &[u8]) -> Result<usize, E> {
 fn execute(op: &str, res: Result<usize, E>) -> u32 {
     match res {
         Ok(n) => write_success_payload(op, n),
+        Err("challenge_required") => {
+            let state = scratch_a();
+            response_buffer().write_challenge(op, "请完成网页验证", &state[1..1 + state[0] as usize])
+        }
+        Err("forbidden") => write_error(op, "forbidden", "站点未允许访问"),
+        Err("rate_limit") => write_error(op, "rate_limit", "请求过于频繁，请稍后重试"),
+        Err("network_error" | "HTTP transport") => write_error(op, "network_error", "网络请求失败"),
         Err(e) => write_error(op, "source_contract_error", e),
     }
 }
@@ -933,7 +951,7 @@ fn run_get_settings(_: &[u8]) -> u32 {
     write_error("get_settings", "not_supported", "not supported")
 }
 
-const INFO_JSON: &str = r#"{"sourceInfo":{"id":"com.hentaihand.zh.koma","name":"HentaiHand","version":"0.1.9","apiVersion":"0.2","language":"zh","author":"erosTeam","contentRating":"nsfw","description":"中文成人漫画与图册书库，兼收全彩成人漫画与无对白短篇作品，以单册独立图集形式刊载。","localizedNames":{"zh-Hans":"HentaiHand","zh-Hant":"HentaiHand","en":"HentaiHand"}},"capabilities":{"search":true,"mangaDetail":true,"chapters":true,"pages":true,"listings":true,"mangaList":true,"imageRequest":true,"home":false,"filters":true,"settings":false,"future":{"login":false,"auth":false,"process_page_image":false,"page_description":false,"base_url":false,"deeplink":false,"migration":false}}}"#;
+const INFO_JSON: &str = r#"{"sourceInfo":{"id":"com.hentaihand.zh.koma","name":"HentaiHand","version":"0.1.10","apiVersion":"0.2","language":"zh","author":"erosTeam","contentRating":"nsfw","description":"中文成人漫画与图册书库，兼收全彩成人漫画与无对白短篇作品，以单册独立图集形式刊载。","localizedNames":{"zh-Hans":"HentaiHand","zh-Hant":"HentaiHand","en":"HentaiHand"}},"capabilities":{"search":true,"mangaDetail":true,"chapters":true,"pages":true,"listings":true,"mangaList":true,"imageRequest":true,"home":false,"filters":true,"settings":false,"future":{"login":false,"auth":false,"process_page_image":false,"page_description":false,"base_url":false,"deeplink":false,"migration":false}}}"#;
 // Source-local ABI gate; SDK remains byte-identical. Check before helper forms a slice.
 fn checked_request(ptr: u32, len: u32) -> Option<&'static [u8]> {
     let cap = core::arch::wasm32::memory_size::<0>().checked_mul(65536)?;
@@ -961,7 +979,10 @@ macro_rules! export_op {
         #[no_mangle]
         pub extern "C" fn $f(ptr: u32, len: u32) -> u32 {
             match checked_request(ptr, len) {
-                Some(r) => $run(r),
+                Some(r) => {
+                    scratch_a()[0] = koma_source_sdk::source_protocol::feature(r, b"source_http_challenge_cause_v1") as u8;
+                    $run(r)
+                }
                 None => write_error($op, "invalid_request", "invalid ABI request range"),
             }
         }

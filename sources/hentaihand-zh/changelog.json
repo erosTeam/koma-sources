@@ -1,0 +1,8 @@
+{
+  "sourceId": "com.hentaihand.zh.koma",
+  "releases": {
+    "0.1.10": [
+      "修复浏览时遇到网页验证却直接报错的问题，验证后可继续加载列表。"
+    ]
+  }
+}

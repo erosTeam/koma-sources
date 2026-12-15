@@ -1,4 +1,14 @@
 {
+  "websitePolicy": {
+    "webSessionAndroidAgent": true,
+    "webFetchBridge": true,
+    "httpProfiles": [
+      {
+        "origin": "https://hentaihand.com",
+        "profile": "chrome145"
+      }
+    ]
+  },
   "localizedNames": {
     "zh-Hans": "HentaiHand",
     "zh-Hant": "HentaiHand",
@@ -18,7 +28,7 @@
       }
     }
   },
-  "version": "0.1.9",
+  "version": "0.1.10",
   "localizedDescriptions": {
     "zh-Hans": "中文成人漫画与图册书库，兼收全彩成人漫画与无对白短篇作品，以单册独立图集形式刊载。",
     "zh-Hant": "中文成人漫畫與圖冊書庫，兼收全彩成人漫畫與無對白短篇作品，以單冊獨立圖集形式刊載。",

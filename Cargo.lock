@@ -2921,7 +2921,7 @@ dependencies = [
 
 [[package]]
 name = "koma_hentaihand_zh_source"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "koma_source_sdk",
 ]

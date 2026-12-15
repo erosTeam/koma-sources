@@ -73,11 +73,15 @@ pub(super) fn parse(script: &[u8]) -> R<ReaderRule> {
     let modulus = cursor.number_group()?;
     cursor.expect(b";var ")?;
     let swap = cursor.identifier()?;
-    cursor.expect(b"=Math[")?;
-    cursor.identifier()?;
-    cursor.expect(b"(")?;
-    cursor.integer()?;
-    cursor.expect(b")](")?;
+    // The site's bundler alternates between literal and lookup-table property names.
+    cursor.expect(b"=Math")?;
+    if !cursor.take(b".floor(") && !cursor.take(b"['floor'](") && !cursor.take(br#"["floor"]("#) {
+        cursor.expect(b"[")?;
+        cursor.identifier()?;
+        cursor.expect(b"(")?;
+        cursor.integer()?;
+        cursor.expect(b")](")?;
+    }
     cursor.expect(state)?;
     cursor.expect(b"/")?;
     if cursor.number_group()? != modulus {

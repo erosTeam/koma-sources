@@ -82,6 +82,9 @@ bilimanga.net 的中文译漫站，能找到《王者天下》《学生会也有
 
 作品评论读取原站详情中公开展示的「書評感想」。网站完整书评列表要求登录，访客只看到详情公开的书评，隐藏剧透维持原样。
 
+0.1.28 兼容排页脚本中 Math.floor 的直接访问、字符串属性和原有查表写法。
+[上游 BiliManga.kt](https://github.com/keiyoushi/extensions-source/blob/master/src/zh/bilimanga/src/eu/kanade/tachiyomi/extension/zh/bilimanga/BiliManga.kt) 在网页执行前标记原图，按执行后文档顺序取回原图。Koma 当前仍由书源解析排页规则，保留图片数量和重复页，不能将脚本插入的副本计入正文。
+
 0.1.27 搜索验证先检查表单内的验证码输入框，兼容不支持 :has 的选择器。验证码图片请求返回 HTTP 错误或拒绝时保留手动验证入口。
 
 正文页序兼容旧版 chapterlog.js 和 json2.js 紧邻的同站移动端动态脚本，只解析标记内已知结构，不执行网站脚本。仅旧文件的已验证版本允许在拒绝访问时复用历史参数。无法识别的规则会提示打开原网页。

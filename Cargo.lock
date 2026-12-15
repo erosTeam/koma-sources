@@ -1506,7 +1506,7 @@ dependencies = [
 
 [[package]]
 name = "koma_bilimanga_source"
-version = "0.1.27"
+version = "0.1.28"
 dependencies = [
  "dlmalloc",
  "koma_source_sdk",

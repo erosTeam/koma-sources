@@ -1,4 +1,4 @@
-# 动漫屋 / DM5 0.1.35
+# 动漫屋 / DM5 0.1.41
 
 ## 站点简介
 
@@ -32,11 +32,15 @@ Android CookieManager 的清 Cookie 动作不是普通可保存设置，本源�
 章节列表容器内含嵌套封面和信息 div；以完整匹配容器为界，保留原章节身份、顺序与显式排序，结构缺失、未闭合或无法识别时仍失败。仅无目录且本作品详情主栏明确显示站点不再提供该作品时返回 `not_found`；核作品路径及名称，不扫描推荐区，也不让警告覆盖有效目录。
 
 
-## 列表章节信息对照
+## 分类、搜索与卡片
 
-[上游 DM5 多源实现](https://github.com/keiyoushi/extensions-source/blob/main/lib-multisrc/dm5/src/eu/kanade/tachiyomi/multisrc/dm5/Dm5.kt) 的热门和最新分别请求 `/manhua-list-p{page}/`、`/manhua-list-s2-p{page}/`，共用卡片读取标题、链接和封面；搜索使用 `/search`。本源保留既有列表、搜索、ID 和分页行为，协商 `source_manga_list_info_v1` 后，才从同一作品 `<li>` 内 `p.chapter > a` 读取原站显示的最新章节文字；卡片身份无法确认或文字不可用时省略增强，不增加请求。最新栏目同一位置的评分行是更新时间，`star-4` 和 `ts=4` 表示星级，未转换为十分制；作者和星级暂不加入列表信息。
+[上游 DM5 多源实现](https://github.com/keiyoushi/extensions-source/blob/949dea2/lib-multisrc/dm5/src/eu/kanade/tachiyomi/multisrc/dm5/Dm5.kt) 的热门和最新分别使用 `/manhua-list-p{page}/` 和 `/manhua-list-s2-p{page}/`。本源保留两栏的 ID、顺序及 kind，另按官网目录提供新品上架、连载中、已完结、免费、4 个地区和 10 个题材。共 20 栏，无独立首页或组合筛选。
 
-2026-12-06 使用现场热门 HTML 和实际最新栏目 HTML 对照当前原址源码编译的 WASM：两栏各 70 张卡片，章节文字逐项一致；不协商能力的响应与改前一致，开启能力后去掉 `listInfo` 的响应与旧输出一致，各栏均为一次 HTTP 请求。普通搜索共用此解析路径，非对应卡片的链接不附加章节。以上为本地 WASM 响应验证，尚非发布包或真机验收。
+Koma 的 `BrowseViewModel.pageCursor` 将游标放入 `args.page.cursor`。源内 `run_get_manga_list` 按 `listingId` 匹配 `ROUTES`，首次取第 1 页，后续沿用 `directory_next` 核对过的同栏下一页链接，兼容数字页码。无下一页时结束。普通搜索由 `run_search` 请求 `/search?title=…&language=1&page=…`，按下一页链接返回数字游标。原站两页可能重叠，保留站点顺序，由宿主 `appendUniqueSourceManga` 合并去重。
+
+`original_card` 按作品 ID 关联同一 li 内的封面和资料，兼容搜索封面类名末尾的空格。协商 `source_manga_list_info_v1` 后，`append_card_info` 读取同卡 au 作者、可见章节、完结标记、ts 五星值和可用的更新时间。作者名及其编码链接都可能含连字符，按中间分隔符拆分。搜索首位的独立横幅只读自身封面、作者、状态和原始分数，不把开始阅读链接当作最新章。缺项省略，不追加详情请求。
+
+2026-12-15 候选 WASM 实网核对 20 栏各前两页，每页 70 条，同栏两页无重复。搜索「爱」两页分别 22、21 条，原站跨页重复「魔爱恋爱药水」。逐卡对照官网 HTML，最新栏的相对时间随抓取时间变化，重新取样后吻合。未做设备验收。
 
 ## Mihon 恢复
 
@@ -77,5 +81,3 @@ static-provider-dm5-chapters.json，候选结果另记static-*，不替代真机
 章序、邻章函数及反向显示投影，get_pages代表回归独立记录。原件同响应回放
 与最终包代表性真实HTTP均保留于Koma审计static-expanded/及static-final-packages.json。
 这些结果不冒充设备安装、图片解码或普通App UI验收。
-
-列表摘要读取原站卡片中的作者及最新章节，评分采用卡片悬浮提示的 1 至 5 星。最近更新栏目还显示同卡的更新时间。字段缺失时省略，无需额外请求作品详情。

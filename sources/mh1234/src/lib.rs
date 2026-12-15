@@ -332,10 +332,34 @@ fn append_card_summary(payload: &mut [u8], c: &mut usize, card: host::HtmlDescri
     if !koma_source_sdk::source_protocol::feature(req, list_info::HOST_FEATURE) {
         return;
     }
+    // The homepage mixes editorial picks, updates and genre cards.
+    let mut text = [0; 1024];
+    let mut detail = [0; 2048];
+    if let Some(author) = select_text(card, b".mint-feature__body h2 + p", &mut text) {
+        let mut entries = [ListInfo::Text { text: author, label: None }; 2];
+        let mut count = 1;
+        if let Some(desc) = select_text(card, b".mint-feature__description", &mut detail) {
+            if !desc.is_empty() && desc.len() <= 240 {
+                entries[1] = ListInfo::Text { text: desc, label: None };
+                count += 1;
+            }
+        }
+        let _ = list_info::append(payload, c, req, &entries[..count]);
+        return;
+    }
     let mut chapter_buf = [0; 512];
-    let Some(chapter) = select_text(card, b".comic-card__chapter", &mut chapter_buf)
+    let Some(chapter) = select_text(card, b".comic-card__chapter, .mint-update-card__body small", &mut chapter_buf)
         .filter(|chapter| !chapter.is_empty())
     else {
+        if let Some(genres) = select_text(card, b"h3 + p", &mut detail) {
+            let mut tags = [b"".as_slice(); 8];
+            let mut n = 0;
+            for tag in genres.split(|b| b.is_ascii_whitespace()).filter(|t| !t.is_empty()).take(8) {
+                tags[n] = tag;
+                n += 1;
+            }
+            let _ = list_info::append(payload, c, req, &[ListInfo::Tags { items: &tags[..n] }]);
+        }
         return;
     };
     let chapter = chapter.strip_prefix("更至 ".as_bytes()).unwrap_or(chapter);
@@ -345,6 +369,14 @@ fn append_card_summary(payload: &mut [u8], c: &mut usize, card: host::HtmlDescri
         && write_bytes(&mut line, &mut len, "▤ ".as_bytes())
         && write_bytes(&mut line, &mut len, chapter)
     {
+        if let Some(status) = select_text(card, b".mint-tag", &mut text) {
+            let _ = write_bytes(&mut line, &mut len, " · ".as_bytes());
+            let _ = write_bytes(&mut line, &mut len, status);
+        }
+        if let Some(date) = select_text(card, b"time", &mut detail) {
+            let _ = write_bytes(&mut line, &mut len, " · ◷ ".as_bytes());
+            let _ = write_bytes(&mut line, &mut len, date);
+        }
         let entries = [ListInfo::Text { text: &line[..len], label: None }];
         let _ = list_info::append(payload, c, req, &entries);
     }
@@ -376,12 +408,13 @@ fn parse_list(html: &[u8], operation: &str, page: usize, route: &[u8], req: &[u8
         Ok(d) => OwnedDescriptor(d),
         Err(_) => return write_error(operation, "parse_error", "html_parse failed"),
     };
-    if html_select(document.0, b".comic-grid")
+    let home = route == b"/";
+    // Search has a second grid of unrelated recommendations even on zero hits.
+    let Ok(grid) = html_select(document.0, if home { b".mint-shell" } else { b".comic-grid" })
         .map(OwnedDescriptor)
-        .is_err()
-    {
+    else {
         return write_error(operation, "parse_error", "manga grid missing");
-    }
+    };
     let payload = payload_buf();
     let mut c = 0;
     if !write_bytes(payload, &mut c, br#"{"items":["#) {
@@ -389,7 +422,7 @@ fn parse_list(html: &[u8], operation: &str, page: usize, route: &[u8], req: &[u8
     }
     let mut written = 0;
     {
-        let batch = match DescriptorBatch::select(document.0, b".comic-card") {
+        let batch = match DescriptorBatch::select(grid.0, if home { b".mint-feature, a.mint-update-card, a.mint-cover-card" } else { b".comic-card" }) {
             Ok(b) if b.count <= 500 => b,
             _ => return write_error(operation, "parse_error", "manga list exceeds limit"),
         };
@@ -404,17 +437,21 @@ fn parse_list(html: &[u8], operation: &str, page: usize, route: &[u8], req: &[u8
             let mut href_buf = [0; 1024];
             let mut cover_buf = [0; 2048];
             let Some(title) =
-                select_text(d, b".comic-card__title", &mut title_buf).filter(|t| !t.is_empty())
+                select_text(d, if home { b".mint-feature__body h2, strong, h3" } else { b".comic-card__title" }, &mut title_buf).filter(|t| !t.is_empty())
             else {
                 return write_error(operation, "parse_error", "manga title missing");
             };
-            let Some(href) = select_attr(d, b"a.comic-card__link", b"href", &mut href_buf) else {
+            let Some(href) = (if home && html_select(d, b".mint-feature__cover").map(OwnedDescriptor).is_err() {
+                attr_into(d, b"href", &mut href_buf)
+            } else {
+                select_attr(d, b"a.comic-card__link, .mint-feature__cover", b"href", &mut href_buf)
+            }) else {
                 return write_error(operation, "parse_error", "manga link missing");
             };
             let Some(path) = path_from_href(href).filter(|p| manga_path(p)) else {
                 return write_error(operation, "parse_error", "invalid manga link");
             };
-            let Some(cover) = select_attr(d, b"img.comic-card__image", b"data-src", &mut cover_buf)
+            let Some(cover) = select_attr(d, if home { b"img" } else { b"img.comic-card__image" }, if home { b"src" } else { b"data-src" }, &mut cover_buf)
                 .filter(|s| !s.is_empty())
             else {
                 return write_error(operation, "parse_error", "manga cover missing");
@@ -426,7 +463,7 @@ fn parse_list(html: &[u8], operation: &str, page: usize, route: &[u8], req: &[u8
         }
     }
     let mut has_more = false;
-    {
+    if !home && written > 0 {
         let batch = match DescriptorBatch::select(document.0, b".pagination-wrapper a") {
             Ok(b) if b.count <= 64 => b,
             _ => return write_error(operation, "parse_error", "invalid pagination"),
@@ -441,6 +478,21 @@ fn parse_list(html: &[u8], operation: &str, page: usize, route: &[u8], req: &[u8
             let Some(href) = attr_into(d, b"href", &mut href_buf) else {
                 return write_error(operation, "parse_error", "next-page link missing");
             };
+            // Search links contain the literal keyword, while the request is URL encoded.
+            let mut encoded = [0; 2048];
+            let mut len = 0;
+            let href = if let Some(rest) = href.strip_prefix(b"/search/").filter(|_| route.starts_with(b"/search/")) {
+                let Some(split) = rest.iter().rposition(|&b| b == b'/') else { continue };
+                if !write_bytes(&mut encoded, &mut len, b"/search/")
+                    || !write_url_encoded(&mut encoded, &mut len, &rest[..split])
+                    || !write_bytes(&mut encoded, &mut len, &rest[split..])
+                {
+                    continue;
+                }
+                &encoded[..len]
+            } else {
+                href
+            };
             let Some(path) = path_from_href(href) else {
                 return write_error(operation, "parse_error", "invalid next-page link");
             };
@@ -451,7 +503,7 @@ fn parse_list(html: &[u8], operation: &str, page: usize, route: &[u8], req: &[u8
                 return write_error(operation, "invalid_request", "page overflow");
             };
             if !write_bytes(&mut expected, &mut n, route)
-                || !write_bytes(&mut expected, &mut n, b"/page/")
+                || !write_bytes(&mut expected, &mut n, page_separator(route))
                 || !write_usize(&mut expected, &mut n, next)
             {
                 return write_error(operation, "internal_error", "pagination overflow");
@@ -476,12 +528,16 @@ fn parse_list(html: &[u8], operation: &str, page: usize, route: &[u8], req: &[u8
     write_success_payload(operation, c)
 }
 
+fn page_separator(route: &[u8]) -> &'static [u8] {
+    if route.starts_with(b"/search/") { b"/" } else { b"/page/" }
+}
+
 fn fetch_list(operation: &str, route: &[u8], page: usize, req: &[u8]) -> u32 {
     let mut c = 0;
     if !write_bytes(scratch_a(), &mut c, BASE_URL)
         || !write_bytes(scratch_a(), &mut c, route)
         || !(page == 1
-            || (write_bytes(scratch_a(), &mut c, b"/page/")
+            || (write_bytes(scratch_a(), &mut c, page_separator(route))
                 && write_usize(scratch_a(), &mut c, page)))
     {
         return write_error(operation, "invalid_request", "url overflow");
@@ -540,13 +596,62 @@ fn run_search(req: &[u8]) -> u32 {
     if !write_bytes(&mut route, &mut n, b"/search/") || !write_url_encoded(&mut route, &mut n, query) { return write_error("search", "invalid_request", "query too long"); }
     fetch_list("search", &route[..n], page, req)
 }
+struct Listing {
+    id: &'static [u8],
+    route: &'static [u8],
+}
+
+// Keep route lookup and the advertised order together. Only the first three
+// entries have special host semantics.
+macro_rules! directory {
+    ($(($id:literal, $title:literal, $route:literal)),+ $(,)?) => {
+        const ROUTES: &[Listing] = &[
+            Listing { id: b"popular", route: b"/category/order/hits" },
+            Listing { id: b"latest", route: b"/category/order/addtime" },
+            Listing { id: b"home", route: b"/" },
+            $(Listing { id: $id.as_bytes(), route: $route.as_bytes() }),+
+        ];
+        const CATALOG: &[u8] = concat!(
+            r#"{"listings":[{"id":"popular","name":"热门","supportsFilters":false,"kind":"popular"}"#,
+            r#",{"id":"latest","name":"最近更新","supportsFilters":false,"kind":"latest"}"#,
+            r#",{"id":"home","name":"首页推荐","supportsFilters":false,"supportsPaging":false}"#,
+            $(r#",{"id":""#, $id, r#"","name":""#, $title, r#"","supportsFilters":false}"#,)+
+            "]}"
+        ).as_bytes();
+    };
+}
+
+directory! {
+    ("new", "新上架", "/category/order/id"),
+    ("ongoing", "连载中", "/category/finish/1/order/hits"),
+    ("completed", "已完结", "/category/finish/2/order/hits"),
+    ("cn", "国漫", "/category/tags/257/order/hits"),
+    ("jp", "日漫", "/category/tags/240/order/hits"),
+    ("kr", "韩漫", "/category/tags/209/order/hits"),
+    ("west", "欧美", "/category/tags/258/order/hits"),
+    ("fan", "同人", "/category/tags/22/order/hits"),
+    ("romance", "恋爱", "/category/tags/17/order/hits"),
+    ("comedy", "搞笑", "/category/tags/13/order/hits"),
+    ("action", "热血", "/category/tags/6/order/hits"),
+    ("adventure", "冒险", "/category/tags/7/order/hits"),
+    ("fantasy", "奇幻", "/category/tags/96/order/hits"),
+    ("mystery", "悬疑", "/category/tags/18/order/hits"),
+}
+
 fn run_get_manga_list(req: &[u8]) -> u32 {
     let Some(page) = page_number(req) else { return write_error("get_manga_list", "invalid_request", "invalid page cursor"); };
     let listing = extract_json_string(args(req), b"listingId").unwrap_or(b"popular");
-    let (route, sort) = match listing {
-        b"popular" => (b"/category/order/hits".as_slice(), b"hits".as_slice()),
-        b"latest" => (b"/category/order/addtime".as_slice(), b"addtime".as_slice()),
-        _ => return write_error("get_manga_list", "invalid_request", "unknown listing"),
+    let Some(entry) = ROUTES.iter().find(|entry| entry.id == listing) else {
+        return write_error("get_manga_list", "invalid_request", "unknown listing");
+    };
+    if listing == b"home" && page != 1 {
+        return write_error("get_manga_list", "invalid_request", "homepage has no next page");
+    }
+    let route = entry.route;
+    let sort = match listing {
+        b"popular" => b"hits".as_slice(),
+        b"latest" => b"addtime".as_slice(),
+        _ => return fetch_list("get_manga_list", route, page, req),
     };
     let mut filtered = [0; 256];
     match filtered_route(req, sort, &mut filtered) {
@@ -1043,7 +1148,7 @@ pub extern "C" fn koma_source_get_pages(req_ptr: u32, req_len: u32) -> u32 {
 
 #[no_mangle]
 pub extern "C" fn koma_source_get_listings(_req_ptr: u32, _req_len: u32) -> u32 {
-    response_buffer().write_success("get_listings", "{\"listings\":[{\"id\":\"popular\",\"name\":\"热门\",\"supportsFilters\":false},{\"id\":\"latest\",\"name\":\"最新\",\"supportsFilters\":false}]}".as_bytes())
+    response_buffer().write_success("get_listings", CATALOG)
 }
 
 #[no_mangle]

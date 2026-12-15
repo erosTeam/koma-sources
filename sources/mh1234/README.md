@@ -42,6 +42,16 @@
 
 参照固定上游的动态题材、状态和排序；非空文字搜索沿用上游的独立搜索路由，不应用筛选。热门和最新各保留原有 hits 与 addtime 默认。Koma 的栏目关闭筛选，`get_filters` 返回空列表，旧目录请求仍由 `filtered_route` 处理。
 
+## 分类与搜索
+
+对照 Keiyoushi 的 MH1234.kt（本轮快照 SHA-1 `a5646b47729506a5af5ad56a595bbbfef336a1d5`）。Koma 的 BrowseViewModel 从 get_listings 读取栏目，按 args.listingId 请求 get_manga_list，后续把响应的 page.nextCursor 传回 args.page.cursor。源内 run_get_manga_list 查表，page_number 将空游标视为第 1 页。
+
+- 热门与最近更新沿用上游 hits、addtime。新上架取站点 id 排序。连载中、已完结分别用 finish/1、finish/2。国漫、日漫、韩漫、欧美、同人、恋爱、搞笑、热血、冒险、奇幻、悬疑取站点同名标签。状态和标签栏目按热门排序，分类翻页用 /page/N。
+- 首页推荐是单页栏目，取移动站根路径的今日推荐、更新卡和封面卡，按页面顺序输出，不改变 get_home。
+- run_search 的空关键词保留 Koma 原有热门默认值和旧筛选入口。非空关键词沿用上游独立搜索，按实网修正两处差异。上游 mangaListParse 选全页 .comic-card，会带入下方推荐漫画，零命中也有推荐。parse_list 只读首个结果网格。上游的 /search/关键词/page/2 在实测中重复首屏，站点实际链接为 /search/关键词/2。将链接里的中文关键词按请求方式编码后，只接受同一关键词且页码恰好递增的下一页，末页指回首页时停止。
+
 ## 列表卡片摘要
 
-热门、最新与关键词搜索共用当前移动卡片。协商 `source_manga_list_info_v1` 后，从当前 `.comic-card__chapter` 读取最新章节并加上单色 ▤。现场所用的三个移动列表未提供同卡作者、题材或日期。缺少章节时保留原基础条目；兼容路径保持原字段，不额外请求作品详情。
+SourceHostFeatures 协商 source_manga_list_info_v1 后，append_card_summary 只取同卡文字。分类和搜索用 .comic-card__chapter 显示 ▤ 章节，现场卡片未提供作者、题材或日期。首页今日推荐取作者和短简介（超过 240 字节省略简介），更新卡取章节、状态和 ◷ 日期，封面卡取题材。缺字段不补猜，不请求详情。未协商时保留基础条目，省略 listInfo。
+
+2026-12-15 CLI 实网复验覆盖 16 个分页栏目前两页、单页首页推荐及「我」前两页，逐卡对照站点 HTML。「海贼」单页结束，无匹配关键词返回空列表。未做设备显示验收。

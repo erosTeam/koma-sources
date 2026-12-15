@@ -185,6 +185,19 @@ fn write_card_item(
 // Read the cover only from this title's original card parent. A nearby image
 // outside the li (for example the hidden search-empty image) is not a cover.
 fn original_card<'a>(html: &'a [u8], title_at: usize, id: &[u8]) -> Option<&'a [u8]> {
+    // Search may lead with a separate result. Bind only its title anchor,
+    // never a share icon or the next result outside the banner.
+    if let Some(start) = find_last_subslice(&html[..title_at], BANNER) {
+        if !contains_bytes(&html[start..title_at], b"<li>") {
+            let end = chapter_element_end(html, start, b"div")?;
+            let card = &html[start..end];
+            let title = find_subslice(card, br#"<p class="title">"#)?;
+            if start + title + find_subslice(&card[title..], b"<a ")? == title_at {
+                return Some(card);
+            }
+            return None;
+        }
+    }
     let start = find_last_subslice(&html[..title_at], b"<li>")?;
     let end = start + find_subslice(&html[start..], b"</li>")?;
     if title_at >= end {
@@ -199,8 +212,20 @@ fn original_card<'a>(html: &'a [u8], title_at: usize, id: &[u8]) -> Option<&'a [
     Some(card)
 }
 
+const BANNER: &[u8] = br#"<div class="banner_detail_form">"#;
+
 fn card_cover(card: &[u8]) -> Option<&[u8]> {
-    let marker = b"class=\"mh-cover\"";
+    if card.starts_with(BANNER) {
+        let start = find_subslice(card, br#"<div class="cover">"#)?;
+        let end = chapter_element_end(card, start, b"div")?;
+        return extract_attr_after(&card[start..end], b"<img ", b"src");
+    }
+    // Search renders class="mh-cover " with a trailing space.
+    let marker: &[u8] = if contains_bytes(card, br#"class="mh-cover ""#) {
+        br#"class="mh-cover ""#
+    } else {
+        br#"class="mh-cover""#
+    };
     let at = find_subslice(card, marker)?;
     if contains_bytes(&card[at + marker.len()..], marker) { return None; }
     let style = extract_attr_after(card, marker, b"style")?;
@@ -227,6 +252,25 @@ fn append_card_info(card: &[u8], request: &[u8], output: &mut [u8], cursor: &mut
     let mut entries = [ListInfo::Text { text: b"", label: None }; 3];
     let mut used = 0;
 
+    if card.starts_with(BANNER) {
+        let mut author = [0; 512];
+        let mut status = [0; 64];
+        let mut score = [0; 64];
+        for text in [
+            card_text(document.0, b"p.subtitle", &mut author)
+                .and_then(|s| s.strip_prefix("作者：")).map(str::trim).filter(|s| !s.is_empty()),
+            card_text(document.0, b"p.tip > span.block:first-child > span", &mut status),
+            card_text(document.0, b"p.title .score", &mut score),
+        ].into_iter().flatten() {
+            entries[used] = ListInfo::Text { text: text.as_bytes(), label: None };
+            used += 1;
+        }
+        if used > 0 {
+            let _ = list_info::append(output, cursor, request, &entries[..used]);
+        }
+        return;
+    }
+
     let mut names = [0; 512];
     let mut name_len = 0;
     let mut score = None;
@@ -235,7 +279,13 @@ fn append_card_info(card: &[u8], request: &[u8], output: &mut [u8], cursor: &mut
         let mut authors = [0; 4096];
         if let Ok(len) = host::html_attr(node.0, b"au", &mut authors) {
             if let Some(raw) = authors.get(..len).and_then(|v| core::str::from_utf8(v).ok()) {
-                for name in raw.split(',').filter_map(|entry| entry.split('-').next()).map(str::trim).filter(|name| !name.is_empty()) {
+                for name in raw.split(',').filter_map(|entry| {
+                    // Both name and encoded link retain hyphens (TYPE-MOON-TYPE-MOON).
+                    let count = entry.matches('-').count();
+                    if count % 2 == 0 { return None; }
+                    let (i, _) = entry.match_indices('-').nth(count / 2)?;
+                    Some(&entry[..i])
+                }).map(str::trim).filter(|name| !name.is_empty()) {
                     let separator = if name_len == 0 { b"".as_slice() } else { "、".as_bytes() };
                     if name_len + separator.len() + name.len() > names.len() {
                         break;
@@ -262,6 +312,10 @@ fn append_card_info(card: &[u8], request: &[u8], output: &mut [u8], cursor: &mut
         if write_bytes(&mut chapter_line, &mut len, "▤ ".as_bytes())
             && write_bytes(&mut chapter_line, &mut len, chapter.as_bytes())
         {
+            let mut status = [0; 64];
+            if card_text(document.0, b"p.chapter > span", &mut status) == Some("完结") {
+                let _ = write_bytes(&mut chapter_line, &mut len, " · 已完结".as_bytes());
+            }
             entries[used] = ListInfo::Text { text: &chapter_line[..len], label: None };
             used += 1;
         }
@@ -1552,23 +1606,58 @@ fn extract_js_number<'a>(data: &'a [u8], marker: &[u8]) -> Option<&'a [u8]> {
 }
 
 #[derive(Clone, Copy)]
-enum Listing { Popular, Latest }
+struct Listing {
+    id: &'static [u8],
+    prefix: &'static [u8],
+    first: &'static [u8],
+}
+
+// The two established kinds precede the site's ordinary categories.
+macro_rules! directory {
+    (($first:literal, $name:literal, $path:literal, $first_kind:literal), $(($id:literal, $title:literal, $route:literal $(, $kind:literal)?)),+ $(,)?) => {
+        const ROUTES: &[Listing] = &[
+            directory!(@route $first, $path), $(directory!(@route $id, $route)),+
+        ];
+        const CATALOG: &[u8] = concat!(
+            r#"{"listings":[{"id":""#, $first, r#"","name":""#, $name,
+            r#"","supportsFilters":false,"kind":""#, $first_kind, r#""}"#,
+            $(r#",{"id":""#, $id, r#"","name":""#, $title, r#"","supportsFilters":false"#,
+              $(r#","kind":""#, $kind, r#"""#,)? "}",)+ "]}"
+        ).as_bytes();
+    };
+    (@route $id:literal, $route:literal) => {
+        Listing { id: $id.as_bytes(), prefix: concat!($route, "-p").as_bytes(), first: concat!($route, "-p1/").as_bytes() }
+    };
+}
+
+directory! {
+    ("popular", "热门漫画", "/manhua-list", "popular"),
+    ("latest", "最新更新", "/manhua-list-s2", "latest"),
+    ("new", "新品上架", "/manhua-list-s18"),
+    ("ongoing", "连载中", "/manhua-list-st1"),
+    ("completed", "已完结", "/manhua-list-st2"),
+    ("free", "免费", "/manhua-list-pay0"),
+    ("china", "大陆", "/manhua-china"),
+    ("hktw", "港台", "/manhua-hktw"),
+    ("jpkr", "日韩", "/manhua-jpkr"),
+    ("euus", "欧美", "/manhua-euus"),
+    ("rexue", "热血", "/manhua-rexue"),
+    ("aiqing", "恋爱", "/manhua-aiqing"),
+    ("xiaoyuan", "校园", "/manhua-xiaoyuan"),
+    ("maoxian", "冒险", "/manhua-maoxian"),
+    ("kehuan", "科幻", "/manhua-kehuan"),
+    ("xuanyi", "悬疑", "/manhua-xuanyi"),
+    ("zhentan", "推理", "/manhua-zhentan"),
+    ("gaoxiao", "搞笑", "/manhua-gaoxiao"),
+    ("qihuan", "奇幻", "/manhua-qihuan"),
+    ("mofa", "魔法", "/manhua-mofa"),
+}
 
 impl Listing {
-    fn id(self) -> &'static [u8] {
-        match self { Self::Popular => b"popular", Self::Latest => b"latest" }
-    }
-    fn prefix(self) -> &'static [u8] {
-        match self { Self::Popular => b"/manhua-list-p", Self::Latest => b"/manhua-list-s2-p" }
-    }
-    fn first(self) -> &'static [u8] {
-        match self { Self::Popular => b"/manhua-list-p1/", Self::Latest => b"/manhua-list-s2-p1/" }
-    }
-    fn page<'a>(self, uri: &'a [u8]) -> Option<&'a [u8]> {
+    fn page(self, uri: &[u8]) -> Option<&[u8]> {
         let path = uri.strip_prefix(BASE_URL).unwrap_or(uri);
-        if matches!(self, Self::Popular) && path == b"/manhua-list/" { return Some(b"1"); }
-        if matches!(self, Self::Latest) && path == b"/manhua-list-s2/" { return Some(b"1"); }
-        let digits = path.strip_prefix(self.prefix())?.strip_suffix(b"/")?;
+        if path.strip_suffix(b"/") == self.prefix.strip_suffix(b"-p") { return Some(b"1"); }
+        let digits = path.strip_prefix(self.prefix)?.strip_suffix(b"/")?;
         decimal(digits)
     }
 }
@@ -1688,7 +1777,7 @@ fn directory_next(html: &[u8], listing: Listing, current: &[u8], dst: &mut [u8])
 fn listing_path(uri: &[u8]) -> &[u8] { uri.strip_prefix(BASE_URL).unwrap_or(uri) }
 
 fn run_get_listings(_req: &[u8]) -> u32 {
-    let json = r#"{"listings":[{"id":"popular","name":"热门漫画","kind":"popular","supportsFilters":false},{"id":"latest","name":"最新更新","kind":"latest","supportsFilters":false}]}"#.as_bytes();
+    let json = CATALOG;
     payload_buf()[..json.len()].copy_from_slice(json);
     write_success_payload("get_listings", json.len())
 }
@@ -1700,10 +1789,9 @@ fn run_get_manga_list(req: &[u8]) -> u32 {
         Some(id) => id,
         None => return write_error("get_manga_list", "invalid_request", "listing ID capacity exceeded"),
     };
-    let listing = match id {
-        b"popular" | b"listing:popular" => Listing::Popular,
-        b"latest" | b"listing:latest" => Listing::Latest,
-        _ => return write_error("get_manga_list", "invalid_request", "unknown listing"),
+    let id = id.strip_prefix(b"listing:").unwrap_or(id);
+    let Some(&listing) = ROUTES.iter().find(|entry| entry.id == id) else {
+        return write_error("get_manga_list", "invalid_request", "unknown listing");
     };
     let raw_page = json_object_member(args, b"page");
     let raw_cursor = raw_page.and_then(|page| json_object_member(page, b"cursor"));
@@ -1721,7 +1809,7 @@ fn run_get_manga_list(req: &[u8]) -> u32 {
         };
         if decimal(value).is_some() {
             let url = scratch_a(); let mut n = 0;
-            if !(write_bytes(url, &mut n, listing.prefix()) && write_bytes(url, &mut n, value) && write_bytes(url, &mut n, b"/")) {
+            if !(write_bytes(url, &mut n, listing.prefix) && write_bytes(url, &mut n, value) && write_bytes(url, &mut n, b"/")) {
                 return write_error("get_manga_list", "internal_error", "URL capacity exceeded");
             }
             unsafe { core::slice::from_raw_parts(SCRATCH_A.as_ptr(), n) }
@@ -1737,11 +1825,11 @@ fn run_get_manga_list(req: &[u8]) -> u32 {
             None => return write_error("get_manga_list", "invalid_request", "invalid numeric page"),
         };
         let mut n = 0;
-        if !(write_bytes(scratch_a(), &mut n, listing.prefix()) && write_bytes(scratch_a(), &mut n, value) && write_bytes(scratch_a(), &mut n, b"/")) {
+        if !(write_bytes(scratch_a(), &mut n, listing.prefix) && write_bytes(scratch_a(), &mut n, value) && write_bytes(scratch_a(), &mut n, b"/")) {
             return write_error("get_manga_list", "internal_error", "URL capacity exceeded");
         }
         unsafe { core::slice::from_raw_parts(SCRATCH_A.as_ptr(), n) }
-    } else { listing.first() };
+    } else { listing.first };
     let mut n = 0;
     if !(write_bytes(scratch_b(), &mut n, BASE_URL) && write_bytes(scratch_b(), &mut n, path)) {
         return write_error("get_manga_list", "internal_error", "URL capacity exceeded");
@@ -1763,7 +1851,7 @@ fn run_get_manga_list(req: &[u8]) -> u32 {
     };
     let html = unsafe { core::slice::from_raw_parts(BODY_BUF.as_ptr(), html_len) };
     let payload = payload_buf(); let mut c = 0;
-    if !(write_bytes(payload, &mut c, br#"{"listingId":""#) && write_bytes(payload, &mut c, listing.id()) && write_bytes(payload, &mut c, br#"","items":["#)) {
+    if !(write_bytes(payload, &mut c, br#"{"listingId":""#) && write_bytes(payload, &mut c, listing.id) && write_bytes(payload, &mut c, br#"","items":["#)) {
         return write_error("get_manga_list", "internal_error", "payload overflow");
     }
     if let Err(message) = parse_cards(html, payload, &mut c, b"dm5", req) {

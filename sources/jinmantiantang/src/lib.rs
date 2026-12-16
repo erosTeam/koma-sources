@@ -188,7 +188,13 @@ fn http(url: &str, headers: Value) -> R<Vec<u8>> {
     if host::check_cancel() {
         return Err("cancelled".into());
     }
-    let request = serde_json::to_vec(&json!({"url":url,"method":"GET","headers":headers}))
+    let mut envelope = json!({"url":url,"method":"GET","headers":headers});
+    // /album can take over 30 s before the first byte, including when
+    // verifying a chapter for get_pages. Keep discovery and other APIs fast.
+    if url.split_once('?').is_some_and(|(path, _)| path.ends_with("/album")) {
+        envelope["timeoutMs"] = json!(45000);
+    }
+    let request = serde_json::to_vec(&envelope)
         .map_err(|_| E::from("capacity_exceeded"))?;
     let n = host::http_request(&request, http_out()).map_err(|_| E::from("network_error"))?;
     let n = protocol::body(&http_out()[..n], body_buf()).map_err(E::from)?;

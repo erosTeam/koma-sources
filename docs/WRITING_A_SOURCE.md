@@ -31,6 +31,8 @@ Sources are compiled to WebAssembly (`wasm32-unknown-unknown`, `#![no_std]`) and
 原有写法仍可打包，每个源只声明一份。书源更新后保持作品和章节标识稳定，
 确有历史标识变化时使用该规则衔接已有进度和下载。
 
+订阅索引只公开 `mihonSourceIds` 字符串数组，便于未安装时查找原书源。作品、章节与页序转换只读取安装包的规则。
+
 若源可读取 Mihon 扩展所记录的同一目录，在 `identity.mihon` 声明对应的十进制来源编号字符串（`sourceIds`）及 `work` 路径规则。规则去掉站内地址的 `pathPrefix` 与可选 `pathSuffix`，将剩余标识加上 `idPrefix` 与可选 `idSuffix`，交给现有详情接口。若 Mihon 同时记录 `/works/123/` 与 `/works/123/标题`，作品规则可保留 `pathSuffix: "/"` 并声明 `pathTitleAfterId: true`。宿主只取标题前的稳定标识。裸 ID 可用空前缀。固定查询键写进路径前缀，源记录完整地址时可声明固定 HTTPS 前缀。变量部分是普通标识或路径，一些源使用逗号分隔标识。宿主只把转换后的标识传给书源自己的接口。可选 `chapter` 使用同样规则，生成的标识须存在于该作品当前目录。可用 `pathIdSegment` 指定变量路径按斜杠拆分后的稳定标识位置，`0` 指第一段，`-1` 指最后一段。固定前缀为空时，两种带或不带首个斜杠的写法均支持。章节 ID 包含可变页数时，`targetIdSegment` 可声明按冒号拆分后从 0 开始的稳定标识位置。只有确认两端图片顺序一致才设置 `samePageOrder: true`。打包器输出可选字段 `mihonImport`，旧客户端仍通过原操作浏览和阅读。 章地址包含作品 ID 和章节 ID 时，可用固定 `pathWorkIdSeparator` 分隔两者，适用语义见 [Koma 源运行时 ABI](https://github.com/honjow/Koma/blob/master/docs/source-runtime-abi.md#作品与章节身份)。
 
 站点行为由对应书源实现或声明，宿主按通用合同执行。包内规则与认证授权各有自己的校验，

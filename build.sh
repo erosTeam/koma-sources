@@ -787,6 +787,7 @@ build_source() {
   distribution="$(jq -ce '.distribution // {available: true} |
     select(type == "object" and (.available | type == "boolean") and
       ((.reason == null) or (.reason | type == "string")))' "$src_path/metadata.json")"
+  # Publish discovery IDs only. Work and progress conversion require the installed package.
   # Output index entry JSON to stdout (only line on stdout)
   jq -n \
     --arg id "$src_id" \
@@ -803,7 +804,7 @@ build_source() {
     --arg minAppVersion "$min_app_version" \
     --argjson sourceMetadata "$source_metadata" \
     --argjson distribution "$distribution" \
-    '{id: $id, name: $name, version: $version, lang: $lang, nsfw: $nsfw, author: $author, description: $description, contentRating: $contentRating, pkg: $pkg, sha256: $sha256, icon: $icon, minAppVersion: $minAppVersion} + ($sourceMetadata | del(.mihonImport, .comments)) + $distribution'
+    '{id: $id, name: $name, version: $version, lang: $lang, nsfw: $nsfw, author: $author, description: $description, contentRating: $contentRating, pkg: $pkg, sha256: $sha256, icon: $icon, minAppVersion: $minAppVersion} + ($sourceMetadata | del(.mihonImport, .comments)) + (if $sourceMetadata.mihonImport then {mihonSourceIds: $sourceMetadata.mihonImport.sourceIds} else {} end) + $distribution'
 }
 
 validate_index_packages() {

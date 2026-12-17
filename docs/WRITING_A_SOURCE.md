@@ -1,8 +1,8 @@
-# Writing a Koma Source
+# 本仓库的书源适配与打包指南
 
-A complete guide to creating manga sources for [Koma](https://github.com/honjow/Koma).
+Koma 主项目制定[书源接口规范](https://github.com/honjow/Koma/blob/master/docs/source-runtime-abi.md)。独立开发可从[制作指南](https://github.com/honjow/Koma/blob/master/docs/source-package-sdk.md)和[离线示例](https://github.com/honjow/Koma/tree/master/examples/offline-source)开始。
 
-Sources are compiled to WebAssembly (`wasm32-unknown-unknown`, `#![no_std]`) and run inside the Koma app. The host provides HTTP, HTML parsing, and logging — your source handles site-specific logic.
+本文说明本仓库如何使用 Rust SDK 实现站点适配、验收素材、测试和发布。下文的工程结构、宏、脚本及收录要求只适用于本仓库。
 
 ## 书源声明
 
@@ -86,6 +86,9 @@ cd koma-sources
 # 3. Implement the run_* functions
 # 4. `--scaffold` already adds name|crate_dir|false|0.1.0 to SOURCE_ENTRIES
 #    and adds the crate to workspace Cargo.toml; raise minAppVersion only when needed.
+
+# 5. Build the local runner (requires Rust with wasm32-unknown-unknown, jq, zip, Python 3 and Pillow)
+cargo build --locked --release -p koma-source-dev
 
 # 6. Add exactly one real local source icon: icon.png/jpg/jpeg/gif/webp/ico
 # 7. Build
@@ -707,6 +710,10 @@ let quality = get_setting_or(b"image_quality", b"high");
 
 ## Testing
 
+本地运行器支持普通 HTTP 和最多 5 项的串行批量 HTTP；请求组先整体校验，逐项保留 HTTP 结果及顺序。`bodyBase64` 与 `body` 都按 UTF-8 原文发送，字符串 `bodyBase64` 优先，其次为字符串 `body`，不进行 Base64 解码。私有会话与 Java 正则未在此运行器实现，返回 `host_feature_required`，不能据此判书源故障。
+
+足量覆盖可设置 `KOMA_COVERAGE_DENIAL_DIR`，由调用方按源 ID 与包 SHA-256 分配独立目录。该选项只保存完整请求身份的 SHA-256 空标记，收到 401、403、429 后抑制同一请求；400 和传输失败不写拒绝标记。目录不可写或头部身份有歧义时停止联网。调用方须在守卫不可用时停止该轮，并将抑制、能力缺失与真正站点样本分开；默认不启用，不改变普通请求行为。
+
 ### Individual operations
 
 ```bash
@@ -799,6 +806,10 @@ When writing Chinese text to JSON output, use `append_json_escaped` — it handl
 
 ## Distribution
 
+[index.json](https://github.com/erosTeam/koma-sources/releases/latest/download/index.json) 是 Koma 可安装源列表；[catalogue.json](https://github.com/erosTeam/koma-sources/releases/latest/download/catalogue.json) 是完整生产源目录。包和图标与索引位于同一发行目录，条目中的 pkg、icon 使用相对路径。
+
+同目录可选的 `repo.json` 使用 `{"meta":{"name":"订阅名","website":"https://项目页"}}` 提供订阅信息；两个字段均可省略，website 为 HTTP(S) 地址。它独立于数组格式的安装索引，旧客户端无需读取即可继续安装和更新。
+
 ### Building packages
 
 ```bash
@@ -857,35 +868,3 @@ python3 scripts/apply-release-package-pins.py --pins release-package-pins.json -
 复用。日志沿用关于页的版本切换界面，默认打开该条目提供的最新记录，可切换到此前
 版本。单次请求的文件上限为 1 MiB。字段缺省的第三方订阅沿用现有安装与更新流程。
 远程内容以纯文本显示。
-
-### Third-party source repos
-
-Create your own repo with the same structure. Users add your release index URL in Koma settings.
-
-Minimum:
-1. A `sources/your-source/` crate depending on `koma_source_sdk`
-2. A `build.sh` that produces `.koma` packages + `index.json`
-3. GitHub releases with downloadable assets
-
-The `index.json` format:
-```json
-{
-  "sources": [
-    {
-      "id": "com.example.mysource",
-      "name": "My Source",
-      "version": "0.1.0",
-      "lang": "en",
-      "nsfw": false,
-      "author": "Example author",
-      "description": "A concise source description.",
-      "contentRating": "safe",
-      "minAppVersion": "0.1.0",
-      "pkg": "mysource-0.1.0.koma",
-      "icon": "sources/mysource/icon.png"
-    }
-  ]
-}
-```
-
-`pkg` must be a safe relative `.koma` path resolved from the index document's directory. For a GitHub Release, `index.json` and `mysource-0.1.0.koma` are sibling release assets, so the flat filename above resolves correctly. Koma then fetches the package and lists the available source for download.

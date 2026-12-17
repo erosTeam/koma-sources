@@ -2,6 +2,8 @@
 
 Thanks for your interest in contributing! This guide covers the process for adding new manga sources or fixing existing ones.
 
+For the public contract and a standalone example, see the [Koma authoring guide](https://github.com/honjow/Koma/blob/master/docs/source-package-sdk.md). The Rust SDK and build workflow below are specific to this repository.
+
 ## Quick Start
 
 ```bash

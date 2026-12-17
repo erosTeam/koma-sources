@@ -4,13 +4,35 @@ Koma 主项目制定[书源接口规范](https://github.com/honjow/Koma/blob/mas
 
 本文说明本仓库如何使用 Rust SDK 实现站点适配、验收素材、测试和发布。下文的工程结构、宏、脚本及收录要求只适用于本仓库。
 
+## 创建与构建
+
+从仓库根目录运行，准备 Bash、Rust 和 Cargo、jq、Python 3 与 Pillow。下文解包示例还使用 unzip。移植前先做[源码对照](#移植前的源码对照)。
+
+```bash
+rustup target add wasm32-unknown-unknown
+./build.sh --scaffold mysource
+```
+
+[脚手架](../scripts/scaffold-source.sh)接受匹配 `^[a-z][a-z0-9_]*$` 的新名称，生成 crate 和操作骨架，更新根 Cargo.toml 及 [build.sh](../build.sh) 的 `SOURCE_ENTRIES`。维护已有源时跳过创建步骤。
+
+1. 编辑 `sources/mysource/src/lib.rs`，替换占位地址和资料，实现声明的操作。登记行依次为源名、目录名、成人标记和最低 Koma 版本，按实际内容和必需能力核准。
+2. 在同目录创建 `metadata.json`。生产源至少提供 `{"homepage":"https://example.org/"}` 中的 homepage，换成核实过的官方 HTTP(S) 前台地址，保留必要路径。不要从详情 URL 推断，也不要填 API 域名。主页不授予访问或会话权限。
+3. 按[素材规范](#素材制作与验收)准备图标和来源说明，保留上游许可、署名及移植依据。新增 workspace 成员时先用 Cargo 更新并核对 Cargo.lock，再使用锁定构建。
+
+```bash
+cargo check --release --target wasm32-unknown-unknown -p koma_mysource_source
+./build.sh --check-registry
+./build.sh --source mysource
+```
+
+单源构建默认同时构建运行器。单独检查文案可运行 `python3 scripts/check_copy_style.py --source-dir sources/mysource`。输出见[分发](#distribution)，随后[验证成包结果](#testing)。
+
 ## 书源声明
 
 `SOURCE_INFO.description` 与本地化的 `source.description` 采用**客观百科陈述体**，用一两句准确事实说明站点的发行主体/作者、载体与语种，以及可核实的代表作品或核心书目特点。只有影响实际可读范围时，才简短交代付费、会员或地区限制。
 
-- 基准参考（金标准）：`腾讯旗下中文数字漫画发行平台，刊载《一人之下》《狐妖小红娘》等国产原创连载及引进的日本漫画。`
 - 必须交代主语与站点/作者身份，不能以“收录……”“除了……”“以……为主，……”等无主语片段开头。
-- **严禁复读书源名称与“XXX是XXXX”定义句**：开篇不得重复书源卡片自身的名称或别名（如“包子漫画的……”“《Freefall》是……”），也不得以“XXX是……”“XXX为……”句式起笔；直接用事实主语定性定位（如“日本集英社旗下……”“中国大陆原创全彩竖屏条漫平台……”）。
+- **严禁复读书源名称与“XXX是XXXX”定义句**：开篇不得重复书源卡片自身的名称或别名，也不得以“XXX是……”“XXX为……”句式起笔；直接用事实主语定性定位。
 - **不得为凑字数删减真实信息或写成小作文**：保留可核实的代表作品、连载年份、版本分列（分话/单行本/番外）、镜像路线、原站评论与读写额度限制；单篇剧情介绍精炼到核心设定即可，避免冗余背景堆砌，也禁止用空泛套话替代实际内容。
 - **严禁故事体/煽情宣传文案**：禁止设问句、感叹句、省略号（`？`/`！`/`……`，作品正式标题自带除外），禁止“从……到……”“把……画成/画进……”“在这里”“闹剧”“鸡飞狗跳”“过起日子”等小说腔、导读腔或场景倒装句。
 - **严禁功能套话与跨源复读**：禁止“支持浏览/搜索/阅读”“支持阅读原站公开发布的章节”“可读原站公开的章节”“按话追更”“随章节追更”“以原站规则为准”“免费阅读”等无信息量套话。
@@ -33,7 +55,7 @@ Koma 主项目制定[书源接口规范](https://github.com/honjow/Koma/blob/mas
 
 订阅索引只公开 `mihonSourceIds` 字符串数组，便于未安装时查找原书源。作品、章节与页序转换只读取安装包的规则。
 
-若源可读取 Mihon 扩展所记录的同一目录，在 `identity.mihon` 声明对应的十进制来源编号字符串（`sourceIds`）及 `work` 路径规则。规则去掉站内地址的 `pathPrefix` 与可选 `pathSuffix`，将剩余标识加上 `idPrefix` 与可选 `idSuffix`，交给现有详情接口。若 Mihon 同时记录 `/works/123/` 与 `/works/123/标题`，作品规则可保留 `pathSuffix: "/"` 并声明 `pathTitleAfterId: true`。宿主只取标题前的稳定标识。裸 ID 可用空前缀。固定查询键写进路径前缀，源记录完整地址时可声明固定 HTTPS 前缀。变量部分是普通标识或路径，一些源使用逗号分隔标识。宿主只把转换后的标识传给书源自己的接口。可选 `chapter` 使用同样规则，生成的标识须存在于该作品当前目录。可用 `pathIdSegment` 指定变量路径按斜杠拆分后的稳定标识位置，`0` 指第一段，`-1` 指最后一段。固定前缀为空时，两种带或不带首个斜杠的写法均支持。章节 ID 包含可变页数时，`targetIdSegment` 可声明按冒号拆分后从 0 开始的稳定标识位置。只有确认两端图片顺序一致才设置 `samePageOrder: true`。打包器输出可选字段 `mihonImport`，旧客户端仍通过原操作浏览和阅读。 章地址包含作品 ID 和章节 ID 时，可用固定 `pathWorkIdSeparator` 分隔两者，适用语义见 [Koma 源运行时 ABI](https://github.com/honjow/Koma/blob/master/docs/source-runtime-abi.md#作品与章节身份)。
+若源可读取 Mihon 扩展所记录的同一目录，在 `identity.mihon` 声明对应的十进制来源编号字符串（`sourceIds`）及 `work` 路径规则。规则去掉站内地址的 `pathPrefix` 与可选 `pathSuffix`，将剩余标识加上 `idPrefix` 与可选 `idSuffix`，交给现有详情接口。若 Mihon 同时记录 `/works/123/` 与 `/works/123/标题`，作品规则可保留 `pathSuffix: "/"` 并声明 `pathTitleAfterId: true`。宿主只取标题前的稳定标识。裸 ID 可用空前缀。固定查询键写进路径前缀，源记录完整地址时可声明固定 HTTPS 前缀。变量部分是普通标识或路径，一些源使用逗号分隔标识。宿主只把转换后的标识传给书源自己的接口。可选 `chapter` 使用同样规则，生成的标识须存在于该作品当前目录。可用 `pathIdSegment` 指定变量路径按斜杠拆分后的稳定标识位置，`0` 指第一段，`-1` 指最后一段。固定前缀为空时，两种带或不带首个斜杠的写法均支持。章节 ID 包含可变页数时，`targetIdSegment` 可声明按冒号拆分后从 0 开始的稳定标识位置。只有确认两端图片顺序一致才设置 `samePageOrder: true`。打包器输出可选字段 `mihonImport`，旧客户端仍通过原操作浏览和阅读。章节地址包含作品 ID 和章节 ID 时，可用固定 `pathWorkIdSeparator` 分隔两者，适用语义见 [Koma 源运行时 ABI](https://github.com/honjow/Koma/blob/master/docs/source-runtime-abi.md#作品与章节身份)。
 
 站点行为由对应书源实现或声明，宿主按通用合同执行。包内规则与认证授权各有自己的校验，
 一条站点声明不会授予访问凭据或跨域会话的权限。
@@ -44,7 +66,7 @@ Koma 主项目制定[书源接口规范](https://github.com/honjow/Koma/blob/mas
 
 官网网页登录令牌用 `authentication.webToken` 声明单个存储键、本站 API 和只读身份验证路径。协商 `source_web_token_v1` 后获取私有会话代标识，用 `webTokenGeneration` 发起授权 GET。书源保持站方章节授权规则，不能把账号材料放入页表或设置。
 
-读取原站评论的源在 `metadata.json` 的 `comments` 声明 `version: 1` 及真实支持的 `manga`、`chapter`，用 `koma_source_comments_export!` 导出读取操作。请求、响应、分页及旧版兼容按 [原站评论 ABI](https://github.com/honjow/Koma/blob/master/docs/source-runtime-abi.md#原站评论)。章末吐槽原有设置继续生效。
+读取原站评论的源在 `metadata.json` 的 `comments` 声明 `version: 1` 及真实支持的 `manga`、`chapter`，用 `koma_source_comments_export!` 导出读取操作。请求、响应、分页及旧版兼容按 [原站评论 ABI](https://github.com/honjow/Koma/blob/master/docs/source-runtime-abi.md#原站评论)。
 其中作品和章节的外部标识归身份约定，网站访问的声明归访问策略。宿主运行时能力沿用
 `hostFeatures` 协商。索引展示和安装所需字段由同一份源资料生成。
 
@@ -54,58 +76,25 @@ Koma 主项目制定[书源接口规范](https://github.com/honjow/Koma/blob/mas
 最低 Koma 版本，包清单和订阅索引由打包器写入同一值。可选扩展按宿主能力启用。
 依赖能力的正式宿主尚未发布时，候选包不进入公开索引。
 
-## Quick Start
+## 网页与图片请求
+
 ### 验证页 UA
 
-验证页默认使用系统 WebView UA，即由宿主从当前 ArkWeb UA 派生，在 OpenHarmony 平台标记内追加 `; Android 10`，保留实际引擎版本和移动标记。验证页的 UA 由宿主决定。书源的普通 HTTP 请求头只描述普通请求，制作源包时禁止用桌面浏览器 UA 或其他固定字符串配置验证页。
+验证页 UA 由宿主根据 ArkWeb 环境生成。书源不应以普通 HTTP 请求头覆盖验证页 UA。需要原生 UA 时，先核实实际站点行为，再按精确 origin 声明 `websitePolicy.systemWebAgentOrigins`。分别检查验证页、Cookie 以及应用重试原请求的结果。
 
-普通 HTTP UA 与 CF 验证 UA 分别管理。显式采用 `koma_source_sdk::image_headers`
-时，普通 IMAGE 默认值参考 Mihon `c3bf7a78c074079a605ed7de86d8b7f58bea183b`
-的 Chrome141 Android10/K，不改变旧源默认，也不设置或覆盖验证页 UA。共享策略保留
-bare IMAGE 的完整 Referer，未知协议不发送 Priority 或声明压缩能力；匿名 HTTP 的
-SourceCookies 与授权 BrowserGrant 分别选择，Cookie 始终按实际 origin 隔离。
-
-有真机证据表明某个站点需要 ArkWeb 原生 UA 时，可用 `websitePolicy.systemWebAgentOrigins` 精确声明 origin。旧宿主仍需要 `webSessionAndroidAgent: true` 来显式启用 Android 兼容标记。验证时分别检查验证页与 Cookie 状态，以及应用重试后的原请求结果。
+普通图片请求可显式采用 [image_headers](../sdk/src/image_headers.rs)。按实际来源配置 Referer，分别选择源隔离 Cookie 和获授权网页会话。
 
 ### WebView fetch bridge
 
 原生请求被站点拒绝、但验证后的 WebView 会话可读取时，可声明 `websitePolicy.webFetchBridge: true`，沿已有精确同源授权使用隐藏 WebView。旧 `source_web_fetch_bridge_v1` 保留无正文 GET → 200 `bodyText` 的文档回放。
 
-需要表单或二进制数据时，先协商 `source_web_http_v1`，再逐请求显式设置 `webFetch: {version: 1}`。新通道支持 GET、HEAD、POST、PUT、PATCH、DELETE，返回真实 HTTP 状态；GET/HEAD 禁止正文。正文类型、响应类型、预算和引用作用域遵守唯一 [Web HTTP ABI](https://github.com/honjow/Koma/blob/master/docs/source-runtime-abi.md#站点规则声明)。未显式选择本通道的 POST 等仍走原生路径；Web 请求已发出后不得转原生重放。
+需要表单或二进制数据时，先协商 `source_web_http_v1`，再逐请求显式设置 `webFetch: {version: 1}`。新通道支持 GET、HEAD、POST、PUT、PATCH、DELETE，返回真实 HTTP 状态；GET/HEAD 禁止正文。正文类型、响应类型、预算和引用作用域遵守唯一 [Web HTTP ABI](https://github.com/honjow/Koma/blob/master/docs/source-runtime-abi.md#网页请求)。未显式选择本通道的 POST 等仍走原生路径；Web 请求已发出后不得转原生重放。
 
 启用前须在真机验证列表、封面、详情、章节和阅读图片，并按实际依赖声明最低正式 App 版本，不能只声明就发布。
 
+## 素材制作与验收
 
-```bash
-# 1. Create a new source from template
-cd koma-sources
-./build.sh --scaffold mysource
-# This creates sources/mysource/ with Cargo.toml + src/lib.rs
-
-# 2. Edit source metadata in sources/mysource/src/lib.rs
-# 3. Implement the run_* functions
-# 4. `--scaffold` already adds name|crate_dir|false|0.1.0 to SOURCE_ENTRIES
-#    and adds the crate to workspace Cargo.toml; raise minAppVersion only when needed.
-
-# 5. Build the local runner (requires Rust with wasm32-unknown-unknown, jq, zip, Python 3 and Pillow)
-cargo build --locked --release -p koma-source-dev
-
-# 6. Add exactly one real local source icon: icon.png/jpg/jpeg/gif/webp/ico
-# 7. Build
-./build.sh --source mysource
-
-# 8. Test
-./target/release/koma-source-dev test-all \
-  target/wasm32-unknown-unknown/release/koma_mysource_source.wasm
-```
-
-A source identity icon is required, not a manga cover or placeholder. Add exactly
-one regular local `icon.png`, `icon.jpg`, `icon.jpeg`, `icon.gif`, `icon.webp` or
-`icon.ico`. `build.sh` fails before compilation if the resource is missing,
-empty, undecodable, duplicated, larger than 1 MiB or more than 1,048,576 total
-pixels. Install Python 3 and Pillow for actual decoding. New manifests require
-`icon` to equal the root filename; generated indexes must publish its actual
-bytes using the same extension.
+每个源目录放置且仅放置一个本地图标文件，不能使用符号链接，文件名为 `icon.png`、`icon.jpg`、`icon.jpeg`、`icon.gif`、`icon.webp` 或 `icon.ico`。不得使用漫画封面或占位图。[打包校验](../scripts/validate-source-icon.py)要求图标非空、可解码，文件不超过 1 MiB，总像素不超过 1,048,576。清单的 `icon` 指向包根的实际文件名，索引发布相同字节与扩展名。
 
 素材制作规范：以站点官网或站点正式发布的标识原件为素材。上游扩展的图标只用于
 核对站点身份。成品必须是边角完整的正方形，去除任何阴影、额外底板与圆角
@@ -130,18 +119,14 @@ bytes using the same extension.
 3. 实现后沿同一调用链复核。删改或适配写明代码位置及依据；漏项标为
    未完成。交付验证沿用项目现行规则。
 
-GigaViewer 变体的访问规则由源入口显式选择：共享默认目录只使用原有 purchase
-字段；仅当固定上游明确把缺失 `status` 视为下架时，使用
-`chapters_with_missing_status_unavailable`。依据及现场复现边界见
-[Comic Zenon 对照](../sources/comiczenon-ja/README.md#移植前的源码对照)。
-不得把该源的缺值规则推广到其他站点，viewer 仍独立核实实际公开权限。
+同一上游框架的不同站点可能对缺失字段有不同解释。按上游入口选择规则，单独核实阅读权限。参见 [Comic Zenon 移植对照](../sources/comiczenon-ja/README.md#移植前的源码对照)。
 
 ## Required image processors
 
 When a source must restore encoded responses or rearrange decoded pixels, use
 the [source-owned image processor ABI](https://github.com/honjow/Koma/blob/master/docs/source-runtime-abi.md#书源随包图片还原-v1).
 Declare `requiredImageDecodes: ["wasm_image_v1"]` in `metadata.json` and set
-the registry's minimum app version to the first release supporting the ABI.
+the registry's minimum app version high enough for every required feature.
 Define a separate Rust workspace `cdylib` outside
 `sources/` and set `wasmBuild.imageProcessorCrate` to its Cargo package
 name. Keep its exported library name equal to the default Cargo name. The
@@ -156,104 +141,32 @@ images, each required stage, and the actual offline download in the host.
 
 ## Architecture
 
-```
-Koma App (host)              Your WASM source
-─────────────────            ──────────────────
-koma_source_search()    →   run_search(req)        →  you call host::http_request()
-koma_source_get_manga() →   run_get_manga(req)     →  you call host::html_parse()
-koma_source_get_chapters()→ run_get_chapters(req)  →  host provides HTML parsing
-koma_source_get_pages() →   run_get_pages(req)     →  host provides HTTP
-         ↑                           ↓
-    reads JSON result          writes JSON to payload_buf
-```
-
-The host calls your exported functions, you use host imports to fetch data, and you write JSON results to a static buffer. No allocator needed.
+宿主调用 WASM 导出，书源通过受控 import 访问 HTTP 或 HTML 解析器。使用 [SDK](../sdk/README.md) 的 `#![no_std]` 骨架时，将操作的 `data` 写到有界缓冲区，由 SDK 包装结果。导出名见[操作与导出名](https://github.com/honjow/Koma/blob/master/docs/source-runtime-abi.md#操作与导出名)。
 
 ## Template Structure
 
-Copy `template/` to `sources/<name>/`. The template uses three SDK macros that eliminate ~180 lines of boilerplate:
-
-```rust
-#![no_std]
-use koma_source_sdk::host;
-use koma_source_sdk::json_utils::{append_json_escaped, extract_json_string, write_bytes};
-use koma_source_sdk::source::{SourceCapabilities, SourceInfo};
-
-// 1. Source metadata
-const SOURCE_INFO: SourceInfo = SourceInfo {
-    id: "com.example.mysource",   // unique reverse-domain ID
-    name: "My Source",             // display name
-    language: "en",                // ISO 639-1
-    version: "0.1.0",
-    api_version: "0.2",           // always "0.2"
-    description: "A manga source.",
-    author: "Your Name",
-    content_rating: "safe",       // "safe" | "suggestive" | "nsfw" | "unknown"
-};
-
-const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {
-    search: true,        // text search
-    manga_detail: true,  // manga detail page
-    chapters: true,      // chapter list
-    pages: true,         // page image URLs
-    listings: false,     // browse by listing (popular, latest)
-    manga_list: false,   // browse with filters/pagination
-    filters: false,      // filter options
-    settings: false,     // source settings (cookies, quality)
-    home: false,         // home page sections
-    credentials: false,  // requires login
-    image_request: false,// modify image request headers
-};
-
-// 2. Static buffers — adjust sizes for your source
-koma_source_sdk::koma_source_buffers! {
-    payload: 128 * 1024,   // output JSON
-    http_out: 512 * 1024,  // HTTP response body
-    body: 512 * 1024,      // decoded JSON body
-    http_req: 2048,        // HTTP request (URL + headers)
-    scratch: 8192,         // temporary buffers (scratch_a, scratch_b)
-}
-
-// 3. Helper functions
-koma_source_sdk::koma_source_helpers!();
-
-// 4. Implement operations
-fn run_search(req: &[u8]) -> u32 { /* ... */ }
-fn run_get_manga(req: &[u8]) -> u32 { /* ... */ }
-fn run_get_chapters(req: &[u8]) -> koma_source_sdk::chapters::ChapterResult<'static> { /* ... */ }
-fn run_get_pages(req: &[u8]) -> u32 { /* ... */ }
-fn run_get_image_request(req: &[u8]) -> u32 { /* ... */ }
-// Optional operations (return not_implemented if unsupported):
-fn run_get_listings(_req: &[u8]) -> u32 { write_error("get_listings", "not_implemented", "") }
-fn run_get_manga_list(_req: &[u8]) -> u32 { write_error("get_manga_list", "not_implemented", "") }
-fn run_get_home(_req: &[u8]) -> u32 { write_error("get_home", "not_implemented", "") }
-fn run_get_filters(_req: &[u8]) -> u32 { write_error("get_filters", "not_implemented", "") }
-fn run_get_settings(_req: &[u8]) -> u32 { write_error("get_settings", "not_implemented", "") }
-
-// 5. WASM exports — auto-generated
-koma_source_sdk::koma_source_exports!("mysource", typed_chapters);
-```
+以[脚手架生成的源码](../scripts/scaffold-source.sh)为准。维护 `SOURCE_INFO` 和 `SOURCE_CAPS`，按声明实现 `run_*`。新建或修改目录解析时，`run_get_chapters` 返回 `ChapterResult<'static>`，标准导出使用 `koma_source_sdk::koma_source_exports!("mysource", typed_chapters);`。
 
 ### What the macros provide
 
 After `koma_source_buffers!`, these buffer accessors are available:
 - `response_buffer()` — result buffer for writing responses
-- `payload_buf()` — mutable `&[u8]` for building output JSON
-- `http_out()` — mutable `&[u8]` where host writes HTTP responses
-- `body_buf()` — mutable `&[u8]` for decoded body
-- `http_req_buf()` — mutable `&[u8]` for building HTTP requests
+- `payload_buf()` — `&mut [u8]` for building output JSON
+- `http_out()` — `&mut [u8]` where host writes HTTP responses
+- `body_buf()` — `&mut [u8]` for decoded body
+- `http_req_buf()` — `&mut [u8]` for building HTTP requests
 - `scratch_a()`, `scratch_b()` — temporary working buffers
 - `payload_slice(len)` — immutable view of payload_buf
 
 After `koma_source_helpers!`, these functions are available:
 - `write_error(op, code, msg) -> u32` — write error response
 - `write_success_payload(op, len) -> u32` — write success from payload_buf[0..len]
-- `read_request(ptr, len) -> Option<&[u8]>` — parse WASM ABI request
+- `read_request(ptr, len) -> Option<&[u8]>` — borrow request bytes, without JSON validation
 - `trim_ascii(bytes) -> &[u8]` — trim whitespace
-- `decode_json_body(resp) -> Result<usize, FetchError>` — strip HTTP headers into body_buf
+- `decode_json_body(resp) -> Result<usize, FetchError>` — decode the response envelope into body_buf
 - `fetch_get(url, referer) -> Result<usize, FetchError>` — HTTP GET + decode in one call
 
-After `koma_source_exports!("name", typed_chapters)`, all `koma_source_*` WASM exports are generated.
+After `koma_source_exports!("name", typed_chapters)`, the standard operation exports are generated. Comments and authentication have separate export macros.
 
 ### Strict request and transport boundaries
 
@@ -280,25 +193,24 @@ by strict catalogue sources without changing the legacy SDK helper behavior.
 
 ## JSON Request Formats
 
-The App sends an envelope with an `args` object. The examples below show its contents.
+The table shows only `args`. For the full request see [Testing](#testing).
 For a pageable listing the first cursor is `null`; subsequent calls use the
-returned cursor or, for numbered pages, a decimal string such as `"2"`.
+returned cursor unchanged. A source with numbered pages can return a decimal string such as `"2"`.
 
 | Operation | Request JSON |
 |-----------|-------------|
 | search | `{"query":"one piece","page":{"cursor":null,"limit":20},"filters":{}}` |
 | get_manga | `{"mangaId":"manga:slug"}` |
-| get_chapters | `{"mangaId":"manga:slug"}` |
+| get_chapters | `{"mangaId":"manga:slug","page":{"cursor":null,"limit":100}}` |
 | get_pages | `{"chapterId":"chapter:slug:001"}` |
-| get_image_request | `{"pageId":"manga:slug","url":"https://..."}` |
+| get_image_request | `{"pageId":"manga:slug","url":"https://example.org/"}` |
 | get_listings | `{}` |
 | get_manga_list | `{"listingId":"popular","page":{"cursor":null,"limit":20},"filters":{}}` |
 | get_home | `{}` |
 | get_filters | `{}` |
 
 Read identities from the actual `args` object. For image requests the App sends the work ID as `pageId` for a cover and the stable page ID for a reader page. When a listing already knows a public cover URL and all its GET headers, include
-the complete `cover.headers` in that listing response, as described in the host
-ABI. Reuse the listing's mirror or other already known inputs. Do not re-read a
+the complete `cover.headers` in that listing response, as described in the [cover contract](https://github.com/honjow/Koma/blob/master/docs/source-runtime-abi.md#封面和图片请求). Use an empty object for public covers without extra headers and omit the field for dynamic authorization. Reuse the listing's mirror or other already known inputs. Do not re-read a
 session or fetch a detail page per cover. Keep the old resolver for older hosts
 and for covers that actually need a ticket, session, or special transport.
 
@@ -324,7 +236,7 @@ You build response JSON in `payload_buf()` using `write_bytes` and `append_json_
       "id": "manga:slug",
       "title": "Title",
       "subtitle": "Alt title (optional)",
-      "cover": {"kind": "url", "url": "https://..."},
+      "cover": {"kind": "url", "url": "https://example.org/cover.jpg", "headers": {}},
       "authors": ["Author"],
       "status": "ongoing",
       "contentRating": "safe",
@@ -342,7 +254,7 @@ You build response JSON in `payload_buf()` using `write_bytes` and `append_json_
 `{"type":"tags","items":["冒险","奇幻"]}`。均为纯文本，不传HTML或宿主样式。
 先分别核对热门、最新、搜索和新增栏目的真实列表回包，确认同卡可用的作者、状态、最新章、
 更新日期、评分、热度与题材。优先选用有区分度的真实字段，相同信息只显示一次。
-可用字段省略时记录实际原因，如字段含义无法确定或显示上限已满。
+省略可用字段时记录实际原因，如字段含义无法确定或显示上限已满。
 作品卡片的元数据优先使用简明文字，例如「8 条回复」和「128 次收藏」。
 符号含义明确且更便于扫读时可用单色文本字符，例如 `★ 4.8` 表示评分，
 `▤` 表示章节，`◷` 表示更新时间。保留原数值和单位，在实际卡片核对单色字符、
@@ -362,8 +274,7 @@ Err不改已有buffer或cursor，调用方应省略增强并保留原item，而�
 
 ### 可选书源界面文案本地化
 
-当前 SDK 与打包器使用同一份 `metadata.json` 文案目录；本段记录实装用法，
-不表示正式宿主已发布或真机验收完成。例如：
+SDK 与打包器共用 `metadata.json` 中的文案目录。以下示例为画质设置提供三种译文。
 
 ```json
 {"localization":{"version":1,"defaultLocale":"zh-Hant","messages":{
@@ -411,14 +322,14 @@ SourceInfo 或认证声明；作者随源版本修订基准简介时应同步译
     "title": "Title",
     "alternateTitles": ["Alt Title"],
     "description": "Description text",
-    "cover": {"kind": "url", "url": "https://..."},
+    "cover": {"kind": "url", "url": "https://example.org/cover.jpg", "headers": {}},
     "authors": ["Author"],
     "artists": ["Artist"],
     "status": "ongoing",
     "contentRating": "safe",
     "language": "zh",
     "tags": ["Action", "Comedy"],
-    "links": [{"kind": "source", "url": "https://..."}]
+    "links": [{"kind": "source", "url": "https://example.org/"}]
   }
 }
 ```
@@ -499,13 +410,13 @@ when the host advertises `chapter_reading_order_v1`.
     {
       "id": "page:0",
       "index": 0,
-      "image": {"kind": "url", "url": "https://..."}
+      "image": {"kind": "url", "url": "https://example.org/"}
     }
   ]
 }
 ```
 
-**Important**: Page images use nested `image.url`, not a flat `url` field.
+Network images use nested `image.url`.
 
 #### 页表与图片预载
 
@@ -516,10 +427,10 @@ when the host advertises `chapter_reading_order_v1`.
 ### get_image_request
 
 ```json
-{"url": "https://...", "headers": {"Referer": "https://..."}}
+{"url": "https://example.org/", "headers": {"Referer": "https://example.org/"}}
 ```
 
-Used to add custom headers (e.g. Referer) to image requests. Most sources can pass through unchanged.
+Declare `image_request: true` when the source must resolve a page URL or supply headers such as Referer.
 
 ### get_listings
 
@@ -529,23 +440,14 @@ Used to add custom headers (e.g. Referer) to image requests. Most sources can pa
 
 ### get_manga_list
 
-Same format as search response. Request includes `listingId` and `page`/`limit`.
-
-### Cover / Image kinds
-
-- URL: `{"kind": "url", "url": "https://..."}`
-- None: `{"kind": "none"}`
-- Placeholder: `{"kind": "placeholder", "label": "...", "width": 800, "height": 1200}`
+Same format as search response. Read `args.listingId`, `args.page.cursor` and `args.page.limit`.
 
 ## Building JSON Responses
 
-Since there's no allocator, you build JSON by writing bytes into `payload_buf()`:
+Write only the operation data. The success helper supplies the envelope. This fragment accepts a decoded UTF-8 title and a fixed example ID.
 
 ```rust
-fn run_search(req: &[u8]) -> u32 {
-    let query = extract_json_string(req, b"query").unwrap_or(b"");
-    // ... fetch and parse data ...
-
+fn search_result(title_bytes: &[u8]) -> u32 {
     let p = payload_buf();
     let mut c = 0usize;  // cursor
 
@@ -575,192 +477,84 @@ fn run_search(req: &[u8]) -> u32 {
 
 ## HTTP Requests
 
-### Simple GET
+[SDK 请求构造器](../sdk/src/lib.rs)返回写入长度，容量不足时返回 `None`。GET 的额外请求头使用键值对。POST 的第三个参数是正文，最后一个才是 Referer。以下片段在脚手架模块中使用，返回解码后的正文长度。
 
 ```rust
-use koma_source_sdk::host::http_request;
+use koma_source_sdk::{build_get_request, build_post_request, host, source_protocol};
 
-// Build HTTP request (URL + headers)
-let req_len = koma_source_sdk::build_get_request(
-    http_req_buf(),
-    b"https://example.com/api/manga/1",
-    None,           // referer
-    &[],            // extra headers
-).unwrap();
-
-// Execute request — host writes response to http_out
-let resp_len = http_request(&http_req_buf()[..req_len], http_out()).unwrap();
-
-// Strip HTTP status line + headers, decode body to body_buf
-let body_len = koma_source_sdk::decode_json_body_into(
-    &http_out()[..resp_len],
-    body_buf()
-).unwrap();
-
-let json_body = &body_buf()[..body_len];
+fn fetch(url: &[u8], json: Option<&[u8]>) -> Result<usize, &'static str> {
+    let n = match json {
+        None => build_get_request(http_req_buf(), url, None, &[(b"Accept", b"text/html")]),
+        Some(body) => build_post_request(http_req_buf(), url, body, b"application/json", None),
+    }.ok_or("request_overflow")?;
+    let len = host::http_request(&http_req_buf()[..n], http_out())
+        .map_err(|_| "network_error")?;
+    source_protocol::body(&http_out()[..len], body_buf())
+}
 ```
 
-### One-shot GET (helper)
-
-```rust
-// fetch_get does build_get_request + http_request + decode_json_body in one call
-let body_len = fetch_get(b"https://example.com/api/search?q=test", None).unwrap();
-let json_body = &body_buf()[..body_len];
-```
-
-### POST request
-
-```rust
-let req_len = koma_source_sdk::build_post_request(
-    http_req_buf(),
-    b"https://example.com/api/search",
-    None,                          // referer
-    b"application/json",           // content-type
-    br#"{"query":"test","page":1}"#,  // body
-).unwrap();
-
-let resp_len = host::http_request(&http_req_buf()[..req_len], http_out()).unwrap();
-```
-
-### Custom headers
-
-```rust
-// build_get_request accepts extra headers as key:value pairs
-let req_len = koma_source_sdk::build_get_request(
-    http_req_buf(),
-    url,
-    Some(b"https://example.com"),   // referer
-    &[
-        b"X-Api-Key: your-key-here",
-        b"Accept: application/json",
-    ],
-).unwrap();
-```
+简单 GET 可使用宏提供的 `fetch_get(url, referer)`。需要严格区分验证、拒绝与传输失败时，采用上面的 `source_protocol::body`。二进制响应与分块访问见 [SDK 数据通道](../sdk/README.md#可组合宿主操作)。
 
 ## HTML Scraping
 
-For sites without a JSON API:
+将解码后的 HTML 正文交给 `html_parse`。使用上节的 `fetch` 时，成功后取 `&body_buf()[..len]`。选择器返回元素句柄，`html_text` 和 `html_attr` 返回写入字节数。用切片长度提供容量，退出前释放元素和文档。
 
 ```rust
-use koma_source_sdk::host;
-
-fn run_search(req: &[u8]) -> u32 {
-    let query = extract_json_string(req, b"query").unwrap_or(b"");
-    let url = b"https://example.com/search?q=test";
-
-    let req_len = koma_source_sdk::build_get_request(http_req_buf(), url, None, &[]).unwrap();
-    let resp_len = host::http_request(&http_req_buf()[..req_len], http_out()).unwrap();
-    let html = &http_out()[..resp_len];  // raw HTTP response (includes headers)
-
-    // Parse HTML — host provides HTML parser
-    let doc = match host::html_parse(html) {
-        Ok(d) => d,
-        Err(_) => return write_error("search", "parse_error", "html_parse failed"),
-    };
-
-    // Select first match
-    if let Ok(item) = host::html_select(doc, b"div.result-item") {
-        let title = host::html_text(item, scratch_a()).unwrap_or(b"");
-        let link = host::html_attr(item, b"href", scratch_b()).unwrap_or(b"");
-        // ... build JSON ...
-    }
-
-    // IMPORTANT: close documents to free memory
-    host::html_close(doc).ok();
-
-    // ... return result ...
+fn first_title(html: &[u8], out: &mut [u8]) -> Result<usize, i32> {
+    let doc = host::html_parse(html)?;
+    let result = host::html_select(doc, b"a.title").and_then(|item| {
+        let text = host::html_text(item, out);
+        host::html_close(item)?;
+        text
+    });
+    host::html_close(doc)?;
+    result
 }
 ```
-
-### HTML API reference
-
-| Function | Returns | Description |
-|----------|---------|-------------|
-| `html_parse(html) -> Result<HtmlDescriptor, i32>` | Document handle | Parse raw HTML (including HTTP headers — host handles stripping) |
-| `html_select(doc, selector) -> Result<HtmlDescriptor, i32>` | Element handle | CSS select first matching element |
-| `html_select_all(doc, selector, out, cap) -> i32` | Count | Select all matches, write descriptors to out buffer |
-| `html_attr(element, attr, out, cap) -> Result<usize, i32>` | Written length | Get attribute value |
-| `html_text(element, out, cap) -> Result<usize, i32>` | Written length | Get text content |
-| `html_close(descriptor) -> Result<(), i32>` | — | Free descriptor. **Always close documents when done.** |
-
-Selected element descriptors refer to nodes in their original parsed document. Closing an element releases only that descriptor; closing its document invalidates all selected descriptors from that document.
 
 ## Source Settings
 
-For sources that need user-provided values (cookies, tokens, quality preferences):
-
-```rust
-// In SOURCE_CAPS:
-settings: true,
-credentials: true,  // if auth is needed
-
-// Read a setting at runtime:
-fn get_setting_or(key: &[u8], default: &[u8]) -> &[u8] {
-    let mut buf = scratch_a();
-    match host::get_setting(key, buf) {
-        Some(val) => val,
-        None => default,
-    }
-}
-
-// Usage:
-let cookies = get_setting_or(b"cookies", b"");
-let quality = get_setting_or(b"image_quality", b"high");
-```
+在 `SOURCE_CAPS` 启用 `settings`，由 `run_get_settings` 返回表单定义。业务操作从请求顶层 `settings` 读取快照，按类型核实保存值，缺省时使用声明的默认值。`get_settings` 的顶层设置为空，迁移设置时按[设置协议](https://github.com/honjow/Koma/blob/master/docs/source-runtime-abi.md#书源设置)读取可选的 `args.settingValues`。不要调用旧的 `host::get_setting`。账号、Cookie 和令牌按[书源登录](https://github.com/honjow/Koma/blob/master/docs/source-runtime-abi.md#书源登录)处理。
 
 ## Testing
 
-本地运行器支持普通 HTTP 和最多 5 项的串行批量 HTTP；请求组先整体校验，逐项保留 HTTP 结果及顺序。`bodyBase64` 与 `body` 都按 UTF-8 原文发送，字符串 `bodyBase64` 优先，其次为字符串 `body`，不进行 Base64 解码。私有会话与 Java 正则未在此运行器实现，返回 `host_feature_required`，不能据此判书源故障。
+本地运行器支持普通 HTTP 和最多 5 项的串行批量 HTTP；请求组先整体校验，逐项保留 HTTP 结果及顺序。`bodyBase64` 与 `body` 都按 UTF-8 原文发送，字符串 `bodyBase64` 优先，其次为字符串 `body`，不进行 Base64 解码。私有会话仅支持只读本地时钟（clock），其他会话操作和 Java 正则返回 `host_feature_required`，不能据此判书源故障。
 
-足量覆盖可设置 `KOMA_COVERAGE_DENIAL_DIR`，由调用方按源 ID 与包 SHA-256 分配独立目录。该选项只保存完整请求身份的 SHA-256 空标记，收到 401、403、429 后抑制同一请求；400 和传输失败不写拒绝标记。目录不可写或头部身份有歧义时停止联网。调用方须在守卫不可用时停止该轮，并将抑制、能力缺失与真正站点样本分开；默认不启用，不改变普通请求行为。
+批量验证时可设置 `KOMA_COVERAGE_DENIAL_DIR`，由调用方按源 ID 与包 SHA-256 分配独立目录。该选项只保存完整请求身份的 SHA-256 空标记，收到 401、403、429 后抑制同一请求；400 和传输失败不写拒绝标记。目录不可写或头部身份有歧义时停止联网。调用方须在守卫不可用时停止该轮，并将抑制、能力缺失与真正站点样本分开；默认不启用，不改变普通请求行为。
 
 ### Individual operations
 
+从本次生成的包提取最终模块，尤其是嵌入图片处理器的源。以下命令在仓库根目录的 Bash 中执行，按实际包名和站点替换版本、关键词及 ID。
+
 ```bash
 DEV=./target/release/koma-source-dev
-WASM=./target/wasm32-unknown-unknown/release/koma_mysource_source.wasm
-
-# Check metadata
-$DEV info $WASM
-
-# Search (2>/dev/null for clean JSON output)
-$DEV run --op search --request '{"query":"one piece"}' $WASM 2>/dev/null
-
-# Chain: search → manga → chapters → pages
-$DEV run --op get_manga --request '{"mangaId":"manga:SLUG"}' $WASM 2>/dev/null
-$DEV run --op get_chapters --request '{"mangaId":"manga:SLUG"}' $WASM 2>/dev/null
-$DEV run --op get_pages --request '{"chapterId":"chapter:SLUG:001"}' $WASM 2>/dev/null
+PKG=dist/sources/mysource/mysource-0.1.0.koma
+mkdir -p .hermes-artifacts
+OUT=$(mktemp -d .hermes-artifacts/run.XXXXXX)
+WASM="$OUT/source.wasm"
+unzip -p "$PKG" source.wasm > "$WASM"
+"$DEV" info "$WASM"
+SOURCE_ID=$(unzip -p "$PKG" manifest.json | jq -er .id)
+run_source() {
+  local request
+  request=$(jq -cn --arg id "$SOURCE_ID" --arg op "$1" --argjson args "$2" \
+    '{type:"request",version:1,sourceId:$id,operation:$op,args:$args,settings:{},hostFeatures:[]}') || return 1
+  "$DEV" run --op "$1" --request "$request" "$WASM"
+}
+run_source search '{"query":"one piece","page":{"cursor":null,"limit":20},"filters":{}}'
+run_source get_manga '{"mangaId":"manga:slug"}'
+run_source get_chapters '{"mangaId":"manga:slug","page":{"cursor":null,"limit":100}}'
+run_source get_pages '{"mangaId":"manga:slug","chapterId":"chapter:slug:001"}'
 ```
 
-### Full test suite
+[运行器](../tools/koma-source-dev/src/host.rs)只自动补缺失的 operation。逐步检查错误和返回值，把真实 ID 传给下一步。需要图片解析时再传实际 pageId 和 url。空 hostFeatures 用于检查兼容路径，按实际宿主能力补测协商结果。另核对翻页、空结果、恢复、图片解码及应用内阅读。
 
-```bash
-$DEV test-all $WASM
-```
-
-This automatically chains search → get_manga → get_chapters → get_pages and reports pass/fail.
-
-### Web UI
-
-```bash
-$DEV serve target/wasm32-unknown-unknown/release --port 3010
-# Open http://localhost:3010 in browser
-```
+`"$DEV" test-all "$WASM"` 使用固定查询和简化请求，可能跳过依赖结果的操作。它不能证明真实请求链可用。可用 `"$DEV" serve "$OUT" --port 3010` 调试该目录中的 WASM。
 
 ## Common Pitfalls
 
-### No std library
-No `String`, `Vec`, `format!`, `println!`. Use `write_bytes`, `append_json_escaped`, and static buffers for everything.
-
-### Non-ASCII byte literals
-`br#"中文"#` causes compile errors in `no_std`. Use UTF-8 hex arrays with a comment:
-```rust
-// "最新" in UTF-8
-const LABEL_LATEST: &[u8] = &[0xe6, 0x9c, 0x80, 0xe6, 0x96, 0xb0];
-```
-
-### Buffer overflow
-Always check return values of `write_bytes` / `append_json_escaped`. They return `false` when the buffer is full.
+- 在 Rust 中用 `"最新".as_bytes()` 表达非 ASCII 文本。动态文本先解码，再按输出用途做 JSON 转义或 URL 编码。
+- 检查每次缓冲写入的结果，溢出时返回错误，避免截断 JSON 或悄悄丢弃条目。
 
 ### HTTP response format
 The host writes a JSON envelope to `http_out`, not a raw HTTP status line or headers:
@@ -778,60 +572,39 @@ and other status codes (including 3xx) produce `FetchError::Network`; the helper
 does not follow redirects or retry. Transport `ok:false` produces an error.
 Missing both status fields retains the legacy behavior: `ok:true` decodes the
 body, and `ok:false` is a network error. This compatibility case is not proof of
-HTTP success. Successful body string decoding and resource budgets are unchanged.
-
-### HTML descriptor leaks
-Always call `host::html_close(doc)` when done with a parsed document. The host has limited descriptor slots.
-
-### Dev runner output
-HTTP request logs go to stderr. Use `2>/dev/null` when parsing JSON programmatically:
-```bash
-$DEV run --op search --request '{"query":"test"}' $WASM 2>/dev/null
-```
-
-### Dev runner needs .wasm files
-The `serve` and `run` commands need raw `.wasm` files from `target/wasm32-unknown-unknown/release/`, NOT `.koma` zip packages.
-
-### Chinese/JSON text in output
-When writing Chinese text to JSON output, use `append_json_escaped` — it handles the `\uXXXX` escaping correctly.
+HTTP success.
 
 ## Reference Sources
 
-| Source | Type | Lines | Good for learning |
-|--------|------|-------|-------------------|
-| `example-demo` | JSON API | ~260 | **Start here** — minimal working source with SDK macros |
-| `terrahistoricus` | JSON API | ~350 | Clean JSON API with pagination |
-| `baozimh` | HTML scraping | ~1300 | Full HTML scraping reference |
-| `mangadex` | JSON API | ~1200 | Complex API with auth, covers, dedup |
+- [example-demo](../sources/example-demo/src/lib.rs) 展示如何使用宏和公开 JSON API，需要联网。
+- [HTML 解析](../sources/baozimh/src/lib.rs) 和 [多语言目录](../sources/mangadex/src/lib.rs) 展示真实站点的适配方式。使用前核对各自的上游与许可。
 
 ## Distribution
 
-[index.json](https://github.com/erosTeam/koma-sources/releases/latest/download/index.json) 是 Koma 可安装源列表；[catalogue.json](https://github.com/erosTeam/koma-sources/releases/latest/download/catalogue.json) 是完整生产源目录。包和图标与索引位于同一发行目录，条目中的 pkg、icon 使用相对路径。
+[index.json](https://github.com/erosTeam/koma-sources/releases/latest/download/index.json) 是 Koma 可安装源列表；[catalogue.json](https://github.com/erosTeam/koma-sources/releases/latest/download/catalogue.json) 是生产源目录（含不可安装的候选）。包和图标与索引位于同一发行目录，条目中的 pkg、icon 使用相对路径。
 
 同目录可选的 `repo.json` 使用 `{"meta":{"name":"订阅名","website":"https://项目页"}}` 提供订阅信息；两个字段均可省略，website 为 HTTP(S) 地址。它独立于数组格式的安装索引，旧客户端无需读取即可继续安装和更新。
 
 ### Building packages
 
 ```bash
-./build.sh              # Build all registered sources
-./build.sh --source foo # Build single source
+./build.sh              # Build production sources
+./build.sh --source mysource # Build single source
 ```
 
 Output: `dist/sources/<name>/<name>-<version>.koma` (zip with `manifest.json`, `source.wasm`, and exactly one required package-owned root icon). The generated manifest carries `author`, `description`, and `contentRating` from `SOURCE_INFO`; its `minAppVersion` comes from that source's `SOURCE_ENTRIES` row. Keep these source-level fields accurate because Koma preserves them in the installed source details. `minAppVersion` must use canonical `MAJOR.MINOR.PATCH` text, for example `0.1.0`.
 
 ### 正式书源库增量发布
 
-主分支构建仍生成完整目录、书源包、图标和版权交付包。交付 ZIP 的文件时间和权限固定，内容相同的重建结果可以直接复用。旧版 App 从索引同目录解析相对路径，因此正式订阅继续使用 `releases/latest/download/index.json`。
+[主分支工作流](../.github/workflows/ci.yml)生成完整目录和安装包。[发布脚本](../scripts/publish-source-library.py)在两个发行目录之间轮换，先核验包、图标和日志，再更新索引并切换 latest。客户端使用稳定订阅地址和相对附件路径。不要手工覆盖正在使用的附件。
 
-发布在 `source-library-a` 和 `source-library-b` 两个固定发行目录间轮换。只更新当前未被选为 latest 的目录，匹配 GitHub 已存附件的大小和 SHA-256 时直接复用，沿用 GitHub CLI 的有界并发上传。两目录第一次使用各自补齐基础附件。索引仍使用相对路径；同名文件内容发生变化时用带摘要的文件名，保留当前索引引用的旧文件，使用户已缓存的索引仍可下载。
-
-发布先核对书源包、图标及旧索引所需的附件，再上传并核对新索引。确认主分支版本及现有 latest 未变后才切换。检测到索引和附件内容均不变时跳过发布。上传遇到 GitHub 二级限流或暂时故障时才退避，重新核对草稿并自动续传缺失附件。多次重试仍失败时可重跑发布任务，继续复用已经写入且校验一致的附件。附件接近 GitHub 上限时，只在备用目录清理当前和新索引均未引用的历史附件。已发行的历史 `sources-<commit>` 标签及手动发行快照保留独立用途。
+源目录中的 `LICENSE`、`LICENSE-APACHE-2.0`、`NOTICE` 和 `NOTICE.md` 会随包另存为交付 ZIP，由发布脚本分卷归档。保留适用的许可和署名文件。应用导入使用其中的 `.koma`。
 
 ### 发布时保留已发布稳定包
 
 依赖尚未正式发布宿主的候选在源 `metadata.json` 中声明 `distribution.available: false` 和具体原因。它仍保留在候选 `catalogue.json`；不可通过降低最低版本发布候选，也不应因此删除已有稳定版本的安装入口。
 
-确需保留旧入口时，只在仓根 `release-package-pins.json` 明确登记源 ID、固定 `sources-<commit>` tag、版本、索引／整包／图标 SHA256 及保留原因。两个既有发布工作流在完整打包后、上传和创建 Release 前运行：
+确需保留旧入口时，只在仓根 [release-package-pins.json](../release-package-pins.json) 明确登记源 ID、固定 `sources-<commit>` tag、版本、索引／整包／图标 SHA256 及保留原因。[主分支发布](../.github/workflows/ci.yml)和[快照发布](../.github/workflows/release.yml)在完整打包后、上传和创建 Release 前运行：
 
 ```bash
 python3 scripts/apply-release-package-pins.py --pins release-package-pins.json --output-dir dist
@@ -849,7 +622,7 @@ python3 scripts/apply-release-package-pins.py --pins release-package-pins.json -
 
 ```json
 {
-  "sourceId": "com.example.mysource",
+  "sourceId": "com.mysource.koma",
   "releases": {
     "0.1.2": ["修复继续阅读时部分页面无法加载。"],
     "0.1.1": ["增加最近更新栏目。"]

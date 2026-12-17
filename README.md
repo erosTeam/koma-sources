@@ -13,7 +13,7 @@
 
 ### 书源订阅地址
 
-以下地址提供同一份书源列表，**任选一个即可**。如果 GitHub 访问较慢或连接失败，可以改用第三方加速地址。请只添加你信任的地址。
+以下地址指向同一个书源订阅，**任选一个即可**。如果 GitHub 访问较慢或连接失败，可以改用第三方加速地址。请只添加你信任的地址。
 
 **GitHub 直连**
 
@@ -37,7 +37,7 @@ https://v4.gh-proxy.org/https://github.com/erosTeam/koma-sources/releases/latest
 
 - **检查更新**　在「书源管理」下拉刷新，切换到「已安装」查看并更新书源。
 - **更换地址**　在「订阅地址」中打开已有订阅的菜单，选择「编辑订阅」，替换地址后保存。
-- **本地安装**　从[最新发行版](https://github.com/erosTeam/koma-sources/releases/latest)下载所需的 `.koma` 文件。在「书源管理」右上角的更多菜单中选择「本地导入」，可一次选中多个文件。
+- **本地安装**　从[最新发行版](https://github.com/erosTeam/koma-sources/releases/latest)下载所需的 `.koma` 文件（请勿导入含许可文件的交付 ZIP）。在「书源管理」右上角的更多菜单中选择「本地导入」，可一次选中多个文件。
 
 ## 图片插件
 
@@ -85,12 +85,12 @@ https://v4.gh-proxy.org/https://github.com/erosTeam/koma-sources/releases/downlo
 
 **编写独立书源**　Koma 主项目维护[书源开发指南](https://github.com/honjow/Koma/blob/master/docs/source-package-sdk.md)、[接口规范](https://github.com/honjow/Koma/blob/master/docs/source-runtime-abi.md)和[离线示例](https://github.com/honjow/Koma/tree/master/examples/offline-source)。
 
-**向本仓库贡献**　请阅读[贡献指南](CONTRIBUTING.md)。本仓库提供 [Rust SDK](sdk/README.md)、[站点适配与打包指南](docs/WRITING_A_SOURCE.md)、[示例代码](sources/example-demo)和[图片插件开发指南](image-rules/plugins/README.md)。
+**向本仓库贡献**　请阅读[贡献指南](CONTRIBUTING.md)。本仓库提供 [Rust SDK](sdk/README.md)、[站点适配与打包指南](docs/WRITING_A_SOURCE.md)、[联网示例](sources/example-demo/src/lib.rs)和[图片插件开发指南](image-rules/plugins/README.md)。
 
 ## 上游与致谢
 
 多项书源的移植和维护参考了 [Keiyoushi Extensions 源码](https://github.com/keiyoushi/extensions-source)中的站点实现。拷贝漫画书源参考了 [coffee522 的 CopyManga 扩展](https://github.com/coffee522/extensions-copymanga)。感谢上游扩展的原作者、维护者和社区贡献者。
 
-[书源归档](https://github.com/erosTeam/koma-sources/releases/tag/source-delivery-archives)提供含许可证和署名的交付包。各书源的参考版本、许可与素材来源见 [`sources/`](sources/) 下对应目录的 README、`NOTICE`、`LICENSE` 和 `ASSET_SOURCES.md` 等文件。
+[书源交付归档首卷](https://github.com/erosTeam/koma-sources/releases/tag/source-delivery-archives)及[后续分卷](https://github.com/erosTeam/koma-sources/releases)提供附带许可或署名文件的交付包。各书源的参考版本、许可与素材来源见 [`sources/`](sources/) 下对应目录的 README、`NOTICE`、`LICENSE` 和 `ASSET_SOURCES.md` 等文件。
 
 漫画、图片及相关内容的权利归原权利人所有。

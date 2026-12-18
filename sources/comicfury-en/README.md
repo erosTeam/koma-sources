@@ -18,3 +18,5 @@
 栏目、设置和静态筛选提供简中、繁中、英、日、韩文案。图标出处见 [ASSET_SOURCES.md](ASSET_SOURCES.md)。
 
 本次版本 0.1.1 的简介参考[站点资料](https://comicfury.com/)。宿主按栏目 ID 恢复浏览位置，普通栏目请求不携带筛选；搜索筛选仅用于有关键词的入口。
+
+`get_pages` 的文字页沿用原有内容和显示条件。宿主同时声明 `text_page_image_v1` 和 `source_text_layout_v1` 时由 [共用输出](../author_notes.rs) 指定 `layout_v1`，仅有前者时保留 `webtoon-author-notes`。

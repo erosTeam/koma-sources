@@ -1,4 +1,6 @@
 #![no_std]
+#[path = "../../author_notes_bytes.rs"]
+mod author_notes;
 extern crate alloc;
 #[global_allocator]
 static ALLOCATOR: dlmalloc::GlobalDlmalloc = dlmalloc::GlobalDlmalloc;
@@ -1638,7 +1640,8 @@ fn page_list(r: &[u8]) -> Result<usize, &'static str> {
                 if !write_usize(b, &mut n, nodes.n) {
                     return Err("payload overflow");
                 }
-                bytes(b, &mut n, b",\"image\":{\"kind\":\"text\",\"text\":{\"template\":\"webtoon-author-notes\",\"heading\":\"")?;
+                bytes(b, &mut n, author_notes::prefix(r))?;
+                bytes(b, &mut n, b"\"")?;
                 ui::raw(r, b, &mut n, "notes.heading")?;
                 if !append_json_escaped(b, &mut n, author) {
                     return Err("payload overflow");

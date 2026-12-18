@@ -128,7 +128,7 @@ fn reader(v: &Value, r: &[u8]) -> Result<Vec<Value>> {
         && v["settings"][NOTES_KEY].as_bool() == Some(true)
     {
         if let Some(text) = image.attr("title").ok().filter(|s| !s.trim().is_empty()) {
-            pages.push(json!({"id":format!("{cid}:hover"),"index":1,"image":{"kind":"text","text":{"template":"webtoon-author-notes","heading":label(r,"chapter.alt")?,"paragraphs":[text]}}}))
+            pages.push(json!({"id":format!("{cid}:hover"),"index":1,"image":{"kind":"text","text":author_notes::text(r, Some(&label(r,"chapter.alt")?), json!([text]))}}))
         }
     }
     Ok(pages)

@@ -27,3 +27,5 @@
 首版 0.1.0，最低 Koma `1.5.5`。本轮仅交付宿主实网验证的候选包，未操作设备、未验证 App 列表图标呈现、未发布。包内 WASM 调用、图片 HTTP 状态、尺寸与 SHA-256 见 `dist/wave-14/verification.json`。图标工艺见 [ASSET_SOURCES.md](ASSET_SOURCES.md)。
 
 本次版本 0.1.1 的简介参考[站点资料](https://www.webtoons.com/es/canvas)。宿主按栏目 ID 恢复浏览位置，普通栏目请求不携带筛选；搜索筛选仅用于有关键词的入口。
+
+`get_pages` 的文字页沿用原有内容和显示条件。宿主同时声明 `text_page_image_v1` 和 `source_text_layout_v1` 时由 [共用输出](../author_notes.rs) 指定 `layout_v1`，仅有前者时保留 `webtoon-author-notes`。

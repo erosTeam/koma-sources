@@ -45,3 +45,5 @@ Manga 身份保语言、类型、真实 title_no 及 list 路径；章节身份�
 ## 獨立榜單候選（0.1.22）
 
 保留原熱門預設、四頁順序及已儲存欄目。新增趨勢排行與人氣排行各自的單頁入口，沿用本站 `/zh-hant/ranking/` 的原始卡片和繁中作品身份，不逐作品補請求；獨立榜單不產生下一頁。
+
+`get_pages` 的文字页沿用原有内容和显示条件。宿主同时声明 `text_page_image_v1` 和 `source_text_layout_v1` 时由 [共用输出](../author_notes.rs) 指定 `layout_v1`，仅有前者时保留 `webtoon-author-notes`。

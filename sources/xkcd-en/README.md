@@ -19,3 +19,5 @@
 宿主回传 `data.page.nextCursor` 到 `args.page.cursor`，直到 `hasMore: false` 才完成目录。英文源最多每次输出 1,000 章，并按 JSON 转义后的最坏字节数预留空间，以适应 1 MiB 宿主上限。游标是上一页最后一章的 ID，官网在归档首部插入新条目也不会使后续页跳过或重复已有章节。每页按该作品完整归档计算阅读位置，续页不重置章序。跨页拼接后的作品、章节和页 ID 继续用于原有续读与 Mihon 匹配。
 
 栏目、组织设置及说明提供简中、繁中、英、日、韩文案；漫画标题和附注保留官网原文。以 `./build.sh --source xkcd-en` 构建。图标沿用作者官方账号头像，出处见 [ASSET_SOURCES.md](ASSET_SOURCES.md)。
+
+`get_pages` 的文字页沿用原有内容和显示条件。宿主同时声明 `text_page_image_v1` 和 `source_text_layout_v1` 时由 [共用输出](../author_notes.rs) 指定 `layout_v1`，仅有前者时保留 `webtoon-author-notes`。

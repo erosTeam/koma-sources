@@ -15,3 +15,5 @@
 | Mihon | 英文扩展 `3035799230093482569` 的 `/comic/archive` 映射到单本，章节用 `/comic/…` 的 slug。可选文字页会改变页序，因此未声明相同页序。 |
 
 栏目和组织方式设置提供简中、繁中、英、日、韩文案。图标出处见 [ASSET_SOURCES.md](ASSET_SOURCES.md)。
+
+`get_pages` 的文字页沿用原有内容和显示条件。宿主同时声明 `text_page_image_v1` 和 `source_text_layout_v1` 时由 [共用输出](../author_notes.rs) 指定 `layout_v1`，仅有前者时保留 `webtoon-author-notes`。

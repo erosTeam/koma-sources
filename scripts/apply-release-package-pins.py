@@ -87,16 +87,17 @@ def validate_config(config):
         if not isinstance(pin, dict) or not isinstance(pin.get("id"), str) or not pin["id"] or pin["id"] in seen:
             raise PinError("invalid or duplicate pinned source ID")
         seen.add(pin["id"])
-        if not re.fullmatch(r"sources-[0-9a-f]{40}", pin.get("tag", "")):
+        active = pin.get("tag") == "active"
+        if not active and not re.fullmatch(r"sources-[0-9a-f]{40}", pin.get("tag", "")):
             raise PinError("pins require a fixed sources-<commit> tag, never latest")
-        for key in ("indexSha256", "packageSha256", "iconSha256"):
+        for key in ("entrySha256" if active else "indexSha256", "packageSha256", "iconSha256"):
             if not isinstance(pin.get(key), str) or not re.fullmatch(r"[0-9a-f]{64}", pin[key]):
                 raise PinError("missing explicit SHA256: " + key)
         if (not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", pin.get("version", "")) or
                 not isinstance(pin.get("reason"), str) or not pin["reason"].strip()):
             raise PinError("pins require a version and reason")
         if (not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*\.koma", pin.get("pkg", "")) or
-                not re.fullmatch(r"[A-Za-z0-9_-]+-icon\.(png|jpg|jpeg|gif|webp|ico)", pin.get("icon", ""))):
+                not re.fullmatch(r"[A-Za-z0-9_-]+-icon(?:-[a-f0-9]{24})?\.(png|jpg|jpeg|gif|webp|ico)", pin.get("icon", ""))):
             raise PinError("pinned assets must use flat release filenames")
     return config["pins"]
 
@@ -139,12 +140,26 @@ def apply_pins(output, config, fetch=download):
     replacements, assets, receipt = {}, {}, []
     with tempfile.TemporaryDirectory(prefix="koma-release-pins-") as temporary:
         for pin in pins:
-            base = config["repository"] + "/releases/download/" + pin["tag"] + "/"
-            old = records(asset(base + "index.json", pin["indexSha256"], "official index"), "official index")
+            # A rolling release changes the index and global changelog hash.
+            # Pin the complete source entry except that regenerated pointer.
+            active = pin["tag"] == "active"
+            if active:
+                base = config["repository"] + "/releases/latest/download/"
+                url = base + "index.json"
+                if url not in cache:
+                    cache[url] = fetch(url)
+                old = records(cache[url], "active index")
+            else:
+                base = config["repository"] + "/releases/download/" + pin["tag"] + "/"
+                old = records(asset(base + "index.json", pin["indexSha256"], "official index"), "official index")
             selected = [row for row in old if row["id"] == pin["id"]]
             if len(selected) != 1:
                 raise PinError("pinned source absent from verified official index")
             entry = selected[0]
+            if active:
+                entry.pop("changelog", None)
+                if entry_sha(entry) != pin["entrySha256"]:
+                    raise PinError("active source entry SHA256 mismatch")
             if (entry.get("version") != pin["version"] or entry.get("pkg") != pin["pkg"] or
                     entry.get("icon") != pin["icon"] or entry.get("sha256") != pin["packageSha256"] or
                     entry.get("available") is False):
@@ -164,7 +179,7 @@ def apply_pins(output, config, fetch=download):
                 assets[target] = data
             receipt.append({"id": pin["id"], "tag": pin["tag"], "version": entry["version"],
                             "minAppVersion": entry.get("minAppVersion"), "pkg": pin["pkg"],
-                            "indexSha256": pin["indexSha256"], "packageSha256": sha(package),
+                            "indexSha256": sha(cache[base + "index.json"]), "packageSha256": sha(package),
                             "icon": pin["icon"], "iconSha256": sha(icon),
                             "entrySha256": entry_sha(entry), **details,
                             "candidateVersion": catalogue[pin["id"]].get("version"),
@@ -173,17 +188,45 @@ def apply_pins(output, config, fetch=download):
     after.extend(replacements[pin["id"]] for pin in pins if pin["id"] not in ids)
     if catalogue_path.read_bytes() != catalogue_bytes:
         raise PinError("candidate catalogue changed during validation")
+    # The publisher uploads every staged asset, including delivery ZIPs.
+    # Keep candidates under sources/ only. Public catalogues must point to the
+    # same stable files as the install index, even in a tagged snapshot.
+    rolling = {pin["id"] for pin in pins if pin["tag"] == "active"}
+    retire = []
+    for key in rolling:
+        row = catalogue[key]
+        pkg = row["pkg"]
+        icon = row["icon"]
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+\.koma", pkg) or not re.fullmatch(r"[A-Za-z0-9_-]+-icon\.[a-z]+", icon):
+            raise PinError("invalid candidate asset path")
+        if not pkg.endswith("-" + row["version"] + ".koma") or any(
+                other["id"] != key and (other.get("pkg") == pkg or other.get("icon") == icon)
+                for other in catalogue.values()):
+            raise PinError("ambiguous candidate asset owner")
+        staged = output / "release-packages" / pkg
+        if staged.exists():
+            verified(staged.read_bytes(), row["sha256"], "candidate package")
+        for folder, name in (("release-packages", pkg), ("release-packages", pkg[:-5] + "-delivery.zip"),
+                             ("release-icons", icon)):
+            path = output / folder / name
+            if path not in assets:
+                retire.append(path)
+        catalogue[key] = dict(replacements[key], available=True)
     # Finish every validation before touching staging. Write assets before the
     # atomic index replacement. This tool never calls the Release write API.
     for target, data in assets.items():
         target.parent.mkdir(parents=True, exist_ok=True)
         if not target.exists():
             atomic_write(target, data)
+    for path in retire:
+        path.unlink(missing_ok=True)
+    if rolling:
+        atomic_write(catalogue_path, (json.dumps(list(catalogue.values()), ensure_ascii=False, indent=2) + "\n").encode())
     atomic_write(index, (json.dumps(after, ensure_ascii=False, indent=2) + "\n").encode())
     return {"pins": receipt, "indexCountBefore": len(before), "indexCount": len(after),
             "otherEntriesUnchanged": [row for row in before if row["id"] not in pinned_ids] ==
                                      [row for row in after if row["id"] not in pinned_ids],
-            "candidateCatalogueUnchanged": True, "networkAssets": len(cache),
+            "candidateCatalogueUnchanged": not rolling, "networkAssets": len(cache),
             "entrySha256Encoding": "UTF-8 JSON with sorted keys and compact separators; all fields"}
 
 def main():

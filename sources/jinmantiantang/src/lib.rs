@@ -708,6 +708,12 @@ fn image_owner<'a>(input: &'a Value) -> R<(&'a str, &'a str)> {
     }
     Ok((cid, url))
 }
+// The URL cannot tell us whether the response is a GIF, even after gzip.
+fn supports_stripe_decode(request: &[u8]) -> bool {
+    protocol::feature(request, b"source_required_image_decode_wasm_v1")
+        && protocol::feature(request, b"source_image_input_v1")
+}
+
 fn image_rows(url: &str) -> R<Option<usize>> {
     let lower = url.to_lowercase();
     if !lower.contains("media/photos") || lower.contains("_3x4.jpg") {
@@ -768,11 +774,9 @@ fn pages(c: &Context, input: &Value, decode_supported: bool) -> R<Value> {
         if rows.is_some() && !decode_supported {
             return Err("host_feature_required".into());
         }
-        let mut page = json!({"id":format!("jmcomic-page:{}:{}:{}",aid,cid,i),"index":i,"image":{"kind":"url","url":u}});
-        if let Some(rows) = rows {
-            page["image"]["requiredImageDecode"] = json!({"kind":"jm_stripes_v1","rows":rows})
-        }
-        out.push(page)
+        // Only the resolved request carries the processor config. A page hint
+        // would also trigger the legacy offline stripe decoder after restoration.
+        out.push(json!({"id":format!("jmcomic-page:{}:{}:{}",aid,cid,i),"index":i,"image":{"kind":"url","url":u}}));
     }
     Ok(json!({"pages":out}))
 }
@@ -995,10 +999,15 @@ fn dispatch(op: &str, r: &[u8]) -> R<Value> {
             };
             let mut out = json!({"url":u,"headers":{"User-Agent":UA,"Referer":format!("https://{}/",*MIRRORS.get(input["settings"]["preferred_mirror"].as_str().unwrap_or("0").parse::<usize>().map_err(|_|E::from("invalid_request"))?).ok_or_else(||E::from("invalid_request"))?)}});
             if let Some(rows) = rows {
-                if !protocol::feature(r, b"source_required_image_decode_jm_stripes_v1") {
+                if !supports_stripe_decode(r) {
                     return Err("host_feature_required".into());
                 }
-                out["requiredImageDecode"] = json!({"kind":"jm_stripes_v1","rows":rows})
+                out["requiredImageDecode"] = json!({
+                    "kind": "wasm_image_v1",
+                    "pixels": format!("y|{rows}"),
+                    "autoGzip": true,
+                    "skipPixelFormats": ["gif"]
+                })
             }
             Ok(out)
         }
@@ -1024,11 +1033,7 @@ fn dispatch(op: &str, r: &[u8]) -> R<Value> {
                     Ok(json!({"manga":detail(&c,&a)?}))
                 }
                 "get_chapters" => chapters(&c, &input),
-                "get_pages" => pages(
-                    &c,
-                    &input,
-                    protocol::feature(r, b"source_required_image_decode_jm_stripes_v1"),
-                ),
+                "get_pages" => pages(&c, &input, supports_stripe_decode(r)),
                 _ => Err("not_implemented".into()),
             }
         }

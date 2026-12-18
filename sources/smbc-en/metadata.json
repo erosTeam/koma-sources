@@ -20,7 +20,7 @@
     "ko": "《Saturday Morning Breakfast Cereal》은 잭 와이너스미스의 영어 웹코믹이다. 물리학, 철학, 사회적 관념을 소재로 한 단편이 주를 이룬다."
   },
   "useSearchForFilters": false,
-  "version": "0.1.5",
+  "version": "0.1.6",
   "icon": "icon.png",
   "localizedNames": {
     "zh-Hans": "SMBC",

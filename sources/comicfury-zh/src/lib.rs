@@ -1,4 +1,6 @@
 #![no_std]
+#[path = "../../author_notes_bytes.rs"]
+mod author_notes;
 // Public contract: Keiyoushi ComicFury.kt / ContentWarningInterceptor.kt, Apache-2.0, revision
 // 1319949ca9bc456908196e3ba2d104e94182c5d6. No authentication/mirror/JS processing.
 use koma_source_sdk::{
@@ -1314,7 +1316,7 @@ fn append_notes(
         if !write_usize(b, n, first + i) {
             return Err("payload overflow");
         }
-        bytes(b, n, b",\"image\":{\"kind\":\"text\",\"text\":{\"template\":\"webtoon-author-notes\",\"heading\":")?;
+        bytes(b, n, author_notes::prefix(r))?;
         let mut heading = [0; 4200];
         let mut hn = 0;
         if authors.n > 0 {

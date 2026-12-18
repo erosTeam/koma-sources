@@ -6,7 +6,7 @@
 
 零參 `source_info` 固定使用以上基準簡介；`metadata.localization` 提供 `source.description` 的繁中、簡中、英文、日文與韓文文案，供支援的宿主顯示。
 
-当前源版本 `0.1.11`，稳定身份 `com.zaimanhua.koma`；官方移动主页 `https://m.zaimanhua.com`，API 保持 `https://v4api.zaimanhua.com/app/v1`。官方原图标及素材归属见 `ASSET_SOURCES.md`。
+当前源版本 `0.1.23`，稳定身份 `com.zaimanhua.koma`；官方移动主页 `https://m.zaimanhua.com`，API 保持 `https://v4api.zaimanhua.com/app/v1`。官方原图标及素材归属见 `ASSET_SOURCES.md`。
 
 浏览、搜索及详情随原公开封面描述返回既有图片 Referer，使宿主可以直接下载，无需每张封面先调用 WASM 复制原地址和请求头。旧宿主的普通图片计划沿用原合同，正文和章末吐槽页保持原路径。
 
@@ -21,6 +21,8 @@
 `get_manga_list` 与关键词搜索共用卡片解析，从同一条原站记录读取作者、连载状态、`last_update_chapter_name` 及题材。吐槽榜的 `chapter_name` 属于入榜章节，可能早于最新一话。支持列表摘要的宿主读取 `listInfo`。
 
 ## 章末吐槽页
+
+Keiyoushi `949dea2` 的 `Zaimanhua.getPageList`、`imageRequest` 和 `CommentsInterceptor` 对应 `run_get_pages`、`run_image_request`、`render_comments` 和宿主 `SourceTextPageRenderer`。保留「章末吐槽：」标题，放不下多行评论时跳过，放不下单行时停止。满足原条件后，另有 `source_text_layout_v1` 才在页表标记 `layout_v1`。延迟请求还须由宿主在 `args.textTemplate` 回传该标记，否则按旧页表返回 `zaimanhua-chapter-comments`。
 
 设置键为 `COMMENTS`，默认 `false`，标题沿固定 Keiyoushi 参考“章末吐槽页”。宿主必须同时声明 `text_page_image_v1`、`text_page_image_zaimanhua_comments_v1` 与 `source_text_page_request_v1`，源才显示和消费此项；缺能力时，即使保存过 `true` 也不请求评论、不输出文字页。
 

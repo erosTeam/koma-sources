@@ -34,3 +34,5 @@ Mihon sourceId `8819952928004218630`：ExtensionPlugin的`comic fury/ja/1`经MD5
 2026-12-06 原站热门样本 `sassafras-road-jp` 显示 Comics 89、Subscriptions 7；普通检索 `ToPSH` 的 `topshextras` 显示 Comics 1、Subscriptions 2。内容警告、搜索参数、分页和图片请求保持原路径。
 
 最终 0.1.6 WASM 分别请求热门和最新，均为一次 HTTP 请求、27 张卡，订阅数逐项与现场保存的原站 HTML 一致；搜索 `ToPSH` 一次请求返回 1 张，订阅数为 2。三个路径的旧能力响应与 0.1.5 基线一致，开启摘要后移除 `listInfo` 也与旧响应一致。中文环境标签为“订阅”。西班牙语候选实测协商前后 30 张卡响应相同、无新增摘要；其余语言由日文源 ID 条件保护，未逐一联网实测。未进行设备验收。
+
+`get_pages` 的文字页沿用原有内容和显示条件。宿主同时声明 `text_page_image_v1` 和 `source_text_layout_v1` 时由 [共用输出](../author_notes.rs) 指定 `layout_v1`，仅有前者时保留 `webtoon-author-notes`。

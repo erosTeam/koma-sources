@@ -35,3 +35,5 @@
 按用户要求去掉单源语言后缀，当前显示名为 `Comic Fury`；源 ID、内容、图标和阅读行为不变。历史名称仅保留在旧版本记录中。
 
 章节评论读取作品的完整 `View All Comments` 页面，按当前章节标识核对页面归属。作者附言继续按原阅读器设置显示。
+
+`get_pages` 的文字页沿用原有内容和显示条件。宿主同时声明 `text_page_image_v1` 和 `source_text_layout_v1` 时由 [共用输出](../author_notes.rs) 指定 `layout_v1`，仅有前者时保留 `webtoon-author-notes`。

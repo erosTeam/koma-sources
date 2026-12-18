@@ -1,4 +1,6 @@
 #![no_std]
+#[path = "../../author_notes_value.rs"]
+mod author_notes;
 extern crate alloc;
 
 use alloc::{
@@ -575,8 +577,7 @@ fn pages(request: &[u8], full: &Value, args: &Value) -> Result<Value> {
                 let creator = doc.require("a.name.js-fb-tracking")?.text()?;
                 rows.push(
                     json!({"id":format!("tapas-note:{mid}:{eid}"),"index":rows.len(),
-                    "image":{"kind":"text","text":{"template":"webtoon-author-notes",
-                    "heading":format!("Author's Notes from {creator}"),"paragraphs":paragraphs}}}),
+                    "image":{"kind":"text","text":author_notes::text(request, Some(&format!("Author's Notes from {creator}")), json!(paragraphs))}}),
                 );
             }
         }

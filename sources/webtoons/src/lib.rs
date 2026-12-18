@@ -1,4 +1,6 @@
 #![no_std]
+#[path = "../../author_notes_bytes.rs"]
+mod author_notes;
 
 extern crate koma_source_sdk;
 
@@ -35,7 +37,7 @@ static mut SELECT_BUFFER: [u8; 4096] = [0; 4096];
 const SOURCE_INFO: SourceInfo = SourceInfo {
     id: "com.webtoons.koma",
     name: "WEBTOON (English)",
-    version: "0.1.18",
+    version: "0.1.19",
     api_version: "0.2",
     language: "en",
     author: "erosTeam",
@@ -1227,7 +1229,7 @@ fn append_note_json(out:&mut [u8], c:&mut usize, text:&[u8]) -> bool {
     }
     true
 }
-fn append_author_note(body_len:usize,title_no:&[u8],episode_no:&[u8],route:&[u8],index:usize,out:&mut [u8],c:&mut usize) -> Result<(),&'static str> {
+fn append_author_note(req:&[u8],body_len:usize,title_no:&[u8],episode_no:&[u8],route:&[u8],index:usize,out:&mut [u8],c:&mut usize) -> Result<(),&'static str> {
     let doc=note_document(body_len)?;let mut note=[0u8;65536];let mut author=[0u8;4096];
     let parsed=(|| {
         let n=note_text(doc,b"div.creator_note p.author_text",&mut note)?;
@@ -1239,7 +1241,8 @@ fn append_author_note(body_len:usize,title_no:&[u8],episode_no:&[u8],route:&[u8]
     let ok=write_bytes(out,c,b",{\"id\":\"page:webtoons:") && append_json_escaped(out,c,title_no)
         && write_bytes(out,c,b":") && append_json_escaped(out,c,episode_no) && write_bytes(out,c,b":author-note:")
         && append_json_escaped(out,c,route) && write_bytes(out,c,b"\",\"index\":") && write_usize(out,c,index)
-        && write_bytes(out,c,b",\"image\":{\"kind\":\"text\",\"text\":{\"template\":\"webtoon-author-notes\",\"heading\":\"Author's Notes from ")
+        && write_bytes(out,c,author_notes::prefix(req))
+        && write_bytes(out,c,b"\"Author's Notes from ")
         && append_note_json(out,c,&author[..a]) && write_bytes(out,c,b"\",\"paragraphs\":[\"")
         && append_note_json(out,c,&note[..n]) && write_bytes(out,c,b"\"]}}}");
     if ok { Ok(()) } else { Err("author note payload overflow") }
@@ -1391,7 +1394,7 @@ fn run_get_pages(req: &[u8]) -> u32 {
         );
     }
     if supports_text_pages(req) && setting_enabled(req,b"showAuthorsNotes") {
-        if let Err(message)=append_author_note(body_len,title_no,episode_no,route,written,out,&mut c) {
+        if let Err(message)=append_author_note(req,body_len,title_no,episode_no,route,written,out,&mut c) {
             let _=host::html_close(doc);return write_error("get_pages","parse_error",message);
         }
     }

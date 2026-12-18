@@ -26,3 +26,5 @@ Mihon sourceId `2995199135797572970`：ExtensionPlugin的`comic fury/ru/1`经MD5
 本波三源仅通过include复用现有comicfury_common.rs，不改共享模块任何字节；既有en/zh/es/fr/ja/pt-br/de/it全部源码与外部WIP保持不动。固定SOURCE_INFO、LANG、LANG_BYTES、EXPORT_NAME、METADATA和导出字面量在本源极简lib.rs声明，业务逻辑无三份复制。设置键showAuthorsNotes沿上游，设置由宿主按sourceId隔离。
 
 包、真实WASM输出、样本目录/页表/作者附言与直连图片HTTP/MIME/尺寸/SHA256见dist/wave-29/verification.json。图标原件与包内审图见ASSET_SOURCES.md。所有5语简介从同一目录投影到presentation，作品标题不翻造。未操作设备、未提交/推送。
+
+`get_pages` 的文字页沿用原有内容和显示条件。宿主同时声明 `text_page_image_v1` 和 `source_text_layout_v1` 时由 [共用输出](../author_notes.rs) 指定 `layout_v1`，仅有前者时保留 `webtoon-author-notes`。

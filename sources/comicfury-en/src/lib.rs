@@ -1,4 +1,6 @@
 #![no_std]
+#[path = "../../author_notes_value.rs"]
+mod author_notes;
 extern crate alloc;
 
 use alloc::{collections::BTreeSet, format, string::String, vec::Vec};
@@ -681,16 +683,16 @@ fn pages(input: &Value, request: &[u8]) -> Result<Value> {
             if paragraphs.is_empty() {
                 continue;
             }
-            let mut text = json!({"template":"webtoon-author-notes","paragraphs":paragraphs});
+            let mut heading = None;
             if let Some(author) = note.one("a.is--comment-author") {
                 let author = author.text()?;
                 if !author.is_empty() {
-                    text["heading"] = json!(format!("Author's Notes from {author}"));
+                    heading = Some(format!("Author's Notes from {author}"));
                 }
             }
             pages.push(
                 json!({"id":format!("{id}:author-note:{i}"),"index":pages.len(),
-                "image":{"kind":"text","text":text}}),
+                "image":{"kind":"text","text":author_notes::text(request, heading.as_deref(), json!(paragraphs))}}),
             );
         }
     }

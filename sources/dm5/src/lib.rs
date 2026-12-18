@@ -162,6 +162,25 @@ fn strip_tags_to<'a>(src: &[u8], out: &'a mut [u8]) -> &'a [u8] {
     trim_ascii(&out[..c])
 }
 
+// Match only the path. A real cover can mention the placeholder in a query or fragment.
+fn cover_url(url: &[u8]) -> &[u8] {
+    let base = url.split(|b| matches!(b, b'?' | b'#')).next().unwrap_or_default();
+    let authority = base.strip_prefix(b"//").or_else(|| {
+        let colon = base.iter().position(|b| matches!(b, b':' | b'/'))?;
+        base[colon..].strip_prefix(b"://")
+    });
+    let path = match authority {
+        Some(rest) => &rest[rest.iter().position(|b| *b == b'/').unwrap_or(rest.len())..],
+        None => base,
+    };
+    let marker = b"/search-empty.";
+    if path.windows(marker.len()).any(|part| part.eq_ignore_ascii_case(marker)) {
+        b""
+    } else {
+        url
+    }
+}
+
 fn write_card_item(
     payload: &mut [u8],
     c: &mut usize,
@@ -175,7 +194,7 @@ fn write_card_item(
         && write_bytes(payload, c, br#"","title":""#)
         && append_json_escaped(payload, c, title)
         && write_bytes(payload, c, br#"","cover":{"kind":"url","url":""#)
-        && append_json_escaped(payload, c, cover)
+        && append_json_escaped(payload, c, cover_url(cover))
         && write_bytes(payload, c, br#""},"authors":[],"status":"unknown","contentRating":"nsfw","description":"","sourceTags":["#)
         && write_bytes(payload, c, b"\"")
         && append_json_escaped(payload, c, tag)
@@ -638,7 +657,7 @@ fn run_get_manga(req: &[u8]) -> u32 {
         && write_bytes(payload, &mut c, br#"","alternateTitles":[],"description":""#)
         && append_json_escaped(payload, &mut c, desc)
         && write_bytes(payload, &mut c, br#"","cover":{"kind":"url","url":""#)
-        && append_json_escaped(payload, &mut c, cover)
+        && append_json_escaped(payload, &mut c, cover_url(cover))
         && write_bytes(payload, &mut c, br#""},"authors":[],"artists":[],"status":""#)
         && write_bytes(payload, &mut c, status)
         && write_bytes(payload, &mut c, br#"","contentRating":"nsfw","language":"zh","tags":[],"links":[{"kind":"source","url":""#)
@@ -1172,6 +1191,14 @@ fn run_get_pages(req: &[u8]) -> u32 {
         }
     };
     let html = unsafe { core::slice::from_raw_parts(BODY_BUF.as_ptr(), html_len) };
+    // Paid previews have no viewer signature or comment fields. Never infer
+    // a paywall from missing metadata alone, or override a readable viewer.
+    if find_subslice(html, b"DM5_VIEWSIGN=").is_none()
+        && find_subslice(html, "此章节为付费章节".as_bytes()).is_some()
+        && find_subslice(html, b"DM5_CHAPTERCOIN=").is_some()
+    {
+        return write_error("get_pages", "paid_chapter", "site marks this chapter as paid");
+    }
     let comments = supports_text_pages(req) && enabled_setting(req, b"chapterComments");
     // Copy the real viewer fields before image requests reuse BODY_BUF.
     let mut topic_store = [0u8; 64];
@@ -1265,6 +1292,11 @@ fn run_get_pages(req: &[u8]) -> u32 {
         return write_error("get_pages", "parse_error", "incomplete public chapter image list");
     }
     if comments {
+        let text_prefix: &[u8] = if koma_source_sdk::source_protocol::feature(req, b"source_text_layout_v1") {
+            br#","image":{"kind":"text","text":{"template":"layout_v1","heading":"","layout":{"width":1080,"paddingX":32,"paddingY":32,"fontSize":32,"headingSize":36,"gap":32,"minHeight":0,"maxHeight":1920,"flow":"blocks","overflow":"stop"},"paragraphs":["#
+        } else {
+            br#","image":{"kind":"text","text":{"template":"dm5-chapter-comments","paragraphs":["#
+        };
         for page in 1..=comment_pages {
             let body = match comments::fetch_rows(cid, &topic_store[..topic_len], page, comment_pages) {
                 Ok(body) => body,
@@ -1278,7 +1310,7 @@ fn run_get_pages(req: &[u8]) -> u32 {
                 && append_json_escaped(payload, &mut c, cid)
                 && write_bytes(payload, &mut c, b":comments:") && write_usize(payload, &mut c, page)
                 && write_bytes(payload, &mut c, b"\",\"index\":") && write_usize(payload, &mut c, page_count + page - 1)
-                && write_bytes(payload, &mut c, b",\"image\":{\"kind\":\"text\",\"text\":{\"template\":\"dm5-chapter-comments\",\"paragraphs\":[");
+                && write_bytes(payload, &mut c, text_prefix);
             if !ok { return write_error("get_pages", "internal_error", "payload overflow"); }
             let mut count = 0;
             let mut consumed = 1usize;

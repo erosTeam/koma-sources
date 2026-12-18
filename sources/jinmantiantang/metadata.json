@@ -21,9 +21,16 @@
   },
   "homepage": "https://18comic.vip",
   "chapterOrder": "newest_first",
+  "distribution": {
+    "available": false,
+    "reason": "需要宿主支持按图片格式选择还原步骤，保留已发布版本"
+  },
   "requiredImageDecodes": [
-    "jm_stripes_v1"
+    "wasm_image_v1"
   ],
+  "wasmBuild": {
+    "imageProcessorCrate": "koma_reversed_strips_processor"
+  },
   "requestLimits": [
     {
       "group": "api",
@@ -79,7 +86,7 @@
       "manga"
     ]
   },
-  "version": "0.1.19",
+  "version": "0.1.20",
   "localizedDescriptions": {
     "zh-Hans": "高活跃中文成人漫画社区与图库，收录同人志、原创长篇及合订本并按独立数字编号编目，支持多路线选择与原站作品评论。",
     "zh-Hant": "高活躍中文成人漫畫社群與圖庫，收錄同人誌、原創長篇及合訂本並按獨立數字編號編目，支援多路線選擇與原站作品評論。",

@@ -1,4 +1,4 @@
-# 动漫屋 / DM5 0.1.41
+# 动漫屋 / DM5 0.1.42
 
 ## 站点简介
 
@@ -14,12 +14,17 @@
 
 章节身份继续使用原 `manhua` 标识、网站 CID 和原 pageCount；身份/章卷元数据仍沿用既有 legacy 标题字段；续读资格与位置来自用户选择的有效目录依据，完整展示标题独立处理。保留这一边界是为了不破坏已有书架、下载和阅读位置；不能因设置、标题展示或重构改写身份，也不从源语言推断章节正文语言。卡片封面保原父容器关联，正文签名、图片顺序及失败传播保原链路。
 
+## 封面和文字页对照
+
+Keiyoushi `949dea2` 的 `src/zh/dm5/Dm5.kt` 从列表样式、搜索图片或样式、详情图片取封面。Koma 的 `get_manga_list`、普通搜索、横幅和 ID 搜索经 `write_card_item`，详情经 `run_get_manga`，统一在 `cover_url` 排除路径中的 `/search-empty.`，保留查询串及片段中的同名文字。
+上游 `getPageList` 与 `CommentsInterceptor` 对应 `run_get_pages` 和宿主 `SourceTextPageRenderer`。满足原开关和能力后，另有 `source_text_layout_v1` 才发 `layout_v1`，沿用空标题、逐段排版及首段放不下即停止的规则。
+
 ## 设置合同
 
 - `sortChapter`：默认 `false`，原网站序列不变。仅用户显式开启时按网站章节 URL 数字由新到旧排列，同号保原相对顺序；ID、pageCount、标题与序列元数据不变。
 - `chapterComments`：默认 `false`。仅请求顶层 `hostFeatures` 含 `text_page_image_v1` 时显示并消费，旧 App 即使留有 `true` 也只接收原 URL 页。
 
-吐槽开启后，从原 viewer 保存 `DM5_PAGEPCOUNT` 和 `DM5_TIEBATOPICID`，原图完整取得后按网站 `pagerdata.ashx` 的 pageindex/pagesize/tid/cid/t=9 合同获取评论。每个响应数组转成 `Poster: PostContent` 段落；空数组使用「没有吐槽」。追加的描述为 `image.kind=text`、`image.text.template=dm5-chapter-comments`，保原图身份和排列。
+吐槽开启后，从原 viewer 保存 `DM5_PAGEPCOUNT` 和 `DM5_TIEBATOPICID`，原图完整取得后按网站 `pagerdata.ashx` 的 pageindex/pagesize/tid/cid/t=9 合同获取评论。每个响应数组转成 `Poster: PostContent` 段落；空数组使用「没有吐槽」。旧协议追加的描述为 `image.kind=text`、`image.text.template=dm5-chapter-comments`，保原图身份和排列。
 
 JSON Unicode 与 HTML 实体由源侧解码，保正文标签字面量和 CR；复用既有 HTML5 Host 表并关闭 descriptor，不增加依赖库或新 Host ABI。损坏、缺必要元数据、容量或网络失败整次拒绝。Host 只把普通 Unicode 按固定本地模板绘制成 PNG，不解释站点 HTML、不外发文字。设置对之后加载的章节生效。
 
@@ -34,7 +39,7 @@ Android CookieManager 的清 Cookie 动作不是普通可保存设置，本源�
 
 ## 分类、搜索与卡片
 
-[上游 DM5 多源实现](https://github.com/keiyoushi/extensions-source/blob/949dea2/lib-multisrc/dm5/src/eu/kanade/tachiyomi/multisrc/dm5/Dm5.kt) 的热门和最新分别使用 `/manhua-list-p{page}/` 和 `/manhua-list-s2-p{page}/`。本源保留两栏的 ID、顺序及 kind，另按官网目录提供新品上架、连载中、已完结、免费、4 个地区和 10 个题材。共 20 栏，无独立首页或组合筛选。
+[上游 DM5 实现](https://github.com/keiyoushi/extensions-source/blob/949dea2/src/zh/dm5/src/eu/kanade/tachiyomi/extension/zh/dm5/Dm5.kt) 的热门和最新分别使用 `/manhua-list-p{page}/` 和 `/manhua-list-s2-p{page}/`。本源保留两栏的 ID、顺序及 kind，另按官网目录提供新品上架、连载中、已完结、免费、4 个地区和 10 个题材。共 20 栏，无独立首页或组合筛选。
 
 Koma 的 `BrowseViewModel.pageCursor` 将游标放入 `args.page.cursor`。源内 `run_get_manga_list` 按 `listingId` 匹配 `ROUTES`，首次取第 1 页，后续沿用 `directory_next` 核对过的同栏下一页链接，兼容数字页码。无下一页时结束。普通搜索由 `run_search` 请求 `/search?title=…&language=1&page=…`，按下一页链接返回数字游标。原站两页可能重叠，保留站点顺序，由宿主 `appendUniqueSourceManga` 合并去重。
 

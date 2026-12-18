@@ -1,4 +1,6 @@
 #![no_std]
+#[path = "../../author_notes_value.rs"]
+mod author_notes;
 extern crate alloc;
 
 use alloc::{collections::BTreeSet, format, string::String, vec, vec::Vec};
@@ -472,7 +474,7 @@ fn pages(input: &Value, request: &[u8]) -> Result<Value> {
         hint.filter(|_| Context::from_request(request).supports(b"text_page_image_v1"))
     {
         pages.push(json!({"id":format!("{chapter}:hover"),"index":pages.len(),
-            "image":{"kind":"text","text":{"template":"webtoon-author-notes","paragraphs":[text]}}}));
+            "image":{"kind":"text","text":author_notes::text(request, None, json!([text]))}}));
     }
     if let Some(image) = extra {
         pages.push(json!({"id":format!("{chapter}:votey"),"index":pages.len(),

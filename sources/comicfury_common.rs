@@ -1,3 +1,5 @@
+#[path = "author_notes_value.rs"]
+mod author_notes;
 // Opt-in implementation for Wave 27 only; published Comic Fury en/zh remain independent.
 // Adapted from Keiyoushi ComicFury.kt, Apache-2.0, revision 90b6e6a905ca186945b21ec0b0be4ca9135b8e69.
 // Preserve archive order/identity and page ownership, content-warning boundaries,
@@ -696,17 +698,17 @@ fn pages(input: &Value, request: &[u8]) -> Result<Value> {
             if paragraphs.is_empty() {
                 continue;
             }
-            let mut text = json!({"template":"webtoon-author-notes","paragraphs":paragraphs});
+            let mut heading = None;
             if let Some(author) = note.one("a.is--comment-author") {
                 let author = author.text()?;
                 if !author.is_empty() {
-                    text["heading"] =
-                        json!(label(request, "chapter.author_notes")?.replace("{author}", &author));
+                    heading =
+                        Some(label(request, "chapter.author_notes")?.replace("{author}", &author));
                 }
             }
             pages.push(
                 json!({"id":format!("{id}:author-note:{i}"),"index":pages.len(),
-                "image":{"kind":"text","text":text}}),
+                "image":{"kind":"text","text":author_notes::text(request, heading.as_deref(), json!(paragraphs))}}),
             );
         }
     }

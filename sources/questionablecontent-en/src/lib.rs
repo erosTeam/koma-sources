@@ -1,4 +1,6 @@
 #![no_std]
+#[path = "../../author_notes_value.rs"]
+mod author_notes;
 extern crate alloc;
 
 use alloc::{
@@ -275,7 +277,7 @@ fn pages(input: &Value, request: &[u8]) -> Result<Value> {
                     Labels::new(METADATA, request)?.text("notes.heading", "Author’s notes")?;
                 pages.push(json!({
                     "id":format!("{chapter}:notes"),"index":pages.len(),
-                    "image":{"kind":"text","text":{"template":"webtoon-author-notes","heading":heading,"paragraphs":paragraphs}}
+                    "image":{"kind":"text","text":author_notes::text(request, Some(&heading), json!(paragraphs))}
                 }));
             }
         }

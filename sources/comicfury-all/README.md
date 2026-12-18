@@ -34,3 +34,5 @@ Mihon sourceId `5182817189941556265`：ExtensionPlugin的`comic fury/all/1`经MD
 explore.php实测404，未用它作为列表请求。search.php真实对照保存于language-matrix.json；all、空值、遗漏参数首屏相同，按上游保留显式language=all，不改成猜测的参数。other/notext与en首屏明显不同；all热门由英语主导时可能等同英文，另以波兰语作品Przygody Krysi搜索验证跨语种范围。Koma language=all与上游Mihon语言独立，身份映射不因UI分组变化。未添加翻译或重排章节。
 
 本轮新映射只在新包默认feature `comicfury_variants`下编译；既有11源未声明或启用该feature，仍编译原site_lang实现，WASM逐字节回归一致。
+
+`get_pages` 的文字页沿用原有内容和显示条件。宿主同时声明 `text_page_image_v1` 和 `source_text_layout_v1` 时由 [共用输出](../author_notes.rs) 指定 `layout_v1`，仅有前者时保留 `webtoon-author-notes`。

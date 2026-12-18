@@ -1,4 +1,6 @@
 #![no_std]
+#[path = "../../author_notes_value.rs"]
+mod author_notes;
 // English archive and viewer compared with Keiyoushi Xkcd.kt (Apache-2.0),
 // revision 90b6e6a905ca186945b21ec0b0be4ca9135b8e69.
 extern crate alloc;
@@ -449,9 +451,7 @@ fn get_pages(input: &Value, request: &[u8]) -> Result<Value> {
     if !paragraphs.is_empty() {
         pages.push(json!({
             "id": format!("xkcdpage:en:{group}:{number}:1"), "index": 1,
-            "image": {"kind": "text", "text": {
-                "template": "webtoon-author-notes", "paragraphs": paragraphs
-            }}
+            "image": {"kind": "text", "text": author_notes::text(request, None, json!(paragraphs))}
         }));
     }
     Ok(json!({"chapterId":chapter,"pages":pages}))

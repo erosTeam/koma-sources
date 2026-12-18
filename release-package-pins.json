@@ -1,5 +1,17 @@
 {
   "version": 1,
-  "repository": "https://github.com/honjow/koma-sources",
-  "pins": []
+  "repository": "https://github.com/erosTeam/koma-sources",
+  "pins": [
+    {
+      "id": "com.jmcomic.koma",
+      "version": "0.1.19",
+      "pkg": "jinmantiantang-0.1.19.koma",
+      "icon": "jinmantiantang-icon-d67463a1696530e606c36b71.png",
+      "tag": "active",
+      "entrySha256": "5e381ef6f24f8b69c57ae45a27aff431853cd87c17fd335f576ba03c5db195b1",
+      "packageSha256": "99eba1c9cf0c452cecf58aab304e253dcf1b6c16deb9ceb422bf59b62d653e51",
+      "iconSha256": "d67463a1696530e606c36b71e2a089a59f322ae5858f43b449b9184de3c2b2e6",
+      "reason": "新版需要 source_image_input_v1，保留兼容旧宿主的稳定包"
+    }
+  ]
 }

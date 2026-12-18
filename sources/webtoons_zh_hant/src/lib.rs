@@ -1,4 +1,6 @@
 #![no_std]
+#[path = "../../author_notes_bytes.rs"]
+mod author_notes;
 // Keiyoushi Webtoons.kt, Apache-2.0, revision 10f06eb833af5990bc5470c84c5e93edc159ad4e.
 // Independent zh-Hant public source. No age/consent pre-acceptance, accounts or retries.
 use koma_source_sdk::{
@@ -1390,7 +1392,8 @@ fn page_list(r: &[u8]) -> Result<usize, &'static str> {
                 bytes(b, &mut n, title)?; bytes(b, &mut n, b":")?;
                 bytes(b, &mut n, episode)?; bytes(b, &mut n, b":author-notes\",\"index\":")?;
                 if !write_usize(b, &mut n, nodes.n) { return Err("payload overflow"); }
-                bytes(b, &mut n, b",\"image\":{\"kind\":\"text\",\"text\":{\"template\":\"webtoon-author-notes\",\"heading\":\"")?;
+                bytes(b, &mut n, author_notes::prefix(r))?;
+                bytes(b, &mut n, b"\"")?;
                 bytes(b, &mut n, b"Author's Notes from ")?;
                 if !append_json_escaped(b, &mut n, author) { return Err("payload overflow"); }
                 bytes(b, &mut n, b"\",\"paragraphs\":[")?; q(b, &mut n, note)?;

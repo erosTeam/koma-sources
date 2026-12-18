@@ -31,3 +31,5 @@ Koma 评论面板按父评论独立调用 `get_comments`，传原章节 ID 与 `
 本源沿用 Tapas 网页的 `GET /comment/{episode}/{comment}/replies`。首批省略分页参数，
 续页只使用该楼自己的 `page` 和 `since`，并校验游标属于同一章节及评论。
 旧宿主仍沿用原顶层评论列表和游标。真实样本为 [《Solo Leveling》Episode 0](https://tapas.io/episode/2095753)。
+
+`get_pages` 的文字页沿用原有内容和显示条件。宿主同时声明 `text_page_image_v1` 和 `source_text_layout_v1` 时由 [共用输出](../author_notes.rs) 指定 `layout_v1`，仅有前者时保留 `webtoon-author-notes`。

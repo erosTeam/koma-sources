@@ -4,6 +4,15 @@ Koma 主项目制定[书源接口规范](https://github.com/honjow/Koma/blob/mas
 
 本文说明本仓库如何使用 Rust SDK 实现站点适配、验收素材、测试和发布。下文的工程结构、宏、脚本及收录要求只适用于本仓库。
 
+## 站点逻辑与宿主边界
+
+遵循 Koma 主库的[站点规则归属](https://github.com/honjow/Koma/blob/master/docs/source-runtime-abi.md#站点规则归属)。站点的占位图、接口结构、业务错误、标题、段落排版及图像还原规则由源维护。禁止依赖 App 按名称、包 ID、版本、域名、路径片段、文件名、私有字段或固定文案识别站点。诊断也不得为单站解析、打印业务响应。
+
+- 占位图只在本源的封面提取处判定，分别验证真实封面、占位图、带查询串的地址和正文图。
+- 文字页优先使用 [`source_text_layout_v1`](https://github.com/honjow/Koma/blob/master/docs/source-runtime-abi.md#正文与图片)。延迟页按原页表请求的模板返回，旧宿主和更新前保留的页表继续使用原协议。
+- 图片还原使用随包处理器。需要解压或保留部分格式时检查 `source_image_input_v1`。反向验证缺少该能力时的行为，以及缓存、下载、旧离线文件不会二次还原。
+- 提交前检查同类输入在其他源中仍可用。若确需扩展宿主，先定义与站点无关的输入、限制、失败行为和兼容策略，再更新本仓实现。
+
 ## 创建与构建
 
 从仓库根目录运行，准备 Bash、Rust 和 Cargo、jq、Python 3 与 Pillow。下文解包示例还使用 unzip。移植前先做[源码对照](#移植前的源码对照)。
@@ -602,15 +611,18 @@ Output: `dist/sources/<name>/<name>-<version>.koma` (zip with `manifest.json`, `
 
 ### 发布时保留已发布稳定包
 
-依赖尚未正式发布宿主的候选在源 `metadata.json` 中声明 `distribution.available: false` 和具体原因。它仍保留在候选 `catalogue.json`；不可通过降低最低版本发布候选，也不应因此删除已有稳定版本的安装入口。
+新版依赖未发布的宿主能力时，在 `metadata.json` 中声明 `distribution.available: false` 和具体原因。仅关闭索引可用性无法阻止上传发行附件。保留旧版时，还需在 [release-package-pins.json](../release-package-pins.json) 登记稳定版本、来源、包与图标文件名、SHA-256 和保留原因。
 
-确需保留旧入口时，只在仓根 [release-package-pins.json](../release-package-pins.json) 明确登记源 ID、固定 `sources-<commit>` tag、版本、索引／整包／图标 SHA256 及保留原因。[主分支发布](../.github/workflows/ci.yml)和[快照发布](../.github/workflows/release.yml)在完整打包后、上传和创建 Release 前运行：
+- 双版本轮换的订阅使用 `tag: "active"`。从当前公开发行版读取稳定条目，去掉会随全库更新而重建的 `changelog` 指针，其余字段按键排序、紧凑 UTF-8 JSON 计算 `entrySha256`。整包和图标分别固定 `packageSha256` 与 `iconSha256`。
+- 历史固定快照仍可使用 `sources-<commit>` 和完整 `indexSha256` 核验来源。
+
+[主分支发布](../.github/workflows/ci.yml)和[快照发布](../.github/workflows/release.yml)在构建后、上传前均执行以下命令。
 
 ```bash
 python3 scripts/apply-release-package-pins.py --pins release-package-pins.json --output-dir dist
 ```
 
-脚本只读取明确 pin 的官方 GitHub Release，验证旧索引、完整包的身份／版本／manifest／三个根成员及原图标，按原 `release-packages`／`release-icons` 布局恢复完整旧条目。旧 manifest、WASM、包及图标不重写，不与候选字段混合；其余索引记录及候选 catalogue 保持。SHA、身份或未发布资产文件名冲突使发布前步骤失败；脚本不调用 Release 写接口，不覆写已发布资产。普通 `build.sh` 和本地单源构建不调用该联网步骤；没有 pin 时脚本不联网。正式宿主发布后由维护者复核解除条件，同时移除对应 pin 和不可用声明；局部 App 构建或提交成功不自动解除。
+`active` 模式核验稳定条目、包内清单、WASM 和图标。发行目录中的安装索引和目录均指向稳定包，移除候选的上传附件（包括交付 ZIP），本地 `sources/` 保留候选。校验失败时中止发布。发布日志按公开版本生成。普通本地构建不执行此联网步骤。正式宿主发布并验证后，同时移除保留配置和不可用声明。
 
 ### 书源更新日志
 

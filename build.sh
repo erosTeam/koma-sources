@@ -371,7 +371,7 @@ copymanga|copymanga|true|1.4.1
 wnacg|wnacg|true|1.4.1
 hentaiclub|hentaiclub|true|1.4.1
 bilimanga|bilimanga|true|1.4.1
-jinmantiantang|jinmantiantang|true|1.4.3
+jinmantiantang|jinmantiantang|true|1.8.3
 utifa|utifa|true|1.2.0
 acgn|acgn|false|1.4.0
 tapastic|tapastic|true|1.2.0

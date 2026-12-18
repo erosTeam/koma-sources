@@ -17,3 +17,5 @@
 | 登录与付费 | 正文和归档匿名可访问。 | 全程匿名读取。 |
 
 基础漫画阅读以 0.1.0 为最低版本，附注沿宿主能力协商。
+
+`get_pages` 的文字页沿用原有内容和显示条件。宿主同时声明 `text_page_image_v1` 和 `source_text_layout_v1` 时由 [共用输出](../author_notes.rs) 指定 `layout_v1`，仅有前者时保留 `webtoon-author-notes`。

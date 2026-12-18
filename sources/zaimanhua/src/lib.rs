@@ -1079,10 +1079,22 @@ fn write_comment_text(payload: &mut [u8], c: &mut usize, text: &[u8]) -> Result<
     if written { Ok(()) } else { Err(("internal_error", "comments payload overflow")) }
 }
 
-fn render_comments(chapter_id: &[u8], payload: &mut [u8], c: &mut usize) -> Result<(), ZaiError> {
+fn supports_layout(req: &[u8]) -> bool {
+    koma_source_sdk::source_protocol::feature(req, b"source_text_layout_v1")
+}
+
+fn render_comments(req: &[u8], chapter_id: &[u8], payload: &mut [u8], c: &mut usize) -> Result<(), ZaiError> {
     let list = fetch_comment_list(chapter_id)?;
     let overflow = ("internal_error","comments payload overflow");
-    if !write_bytes(payload,c,b"{\"image\":{\"kind\":\"text\",\"text\":{\"template\":\"zaimanhua-chapter-comments\",\"paragraphs\":[") { return Err(overflow); }
+    // Cached page tables predate layout_v1. Only upgrade an explicitly tagged page.
+    let template = json_object_member(req, b"args")
+        .and_then(|args| json_object_member(args, b"textTemplate"));
+    let prefix = if supports_layout(req) && template == Some(br#""layout_v1""#.as_slice()) {
+        r#"{"image":{"kind":"text","text":{"template":"layout_v1","heading":"章末吐槽：","layout":{"width":1080,"paddingX":50,"paddingY":25,"fontSize":30,"headingSize":36,"gap":30,"minHeight":1080,"maxHeight":1920,"flow":"blocks","overflow":"skipMultiline"},"paragraphs":["#.as_bytes()
+    } else {
+        br#"{"image":{"kind":"text","text":{"template":"zaimanhua-chapter-comments","paragraphs":["#.as_slice()
+    };
+    if !write_bytes(payload, c, prefix) { return Err(overflow); }
     let mut pos = 0; let mut count = 0;
     while let Some(item) = next_array_value(list,&mut pos).map_err(|_| ("parse_error","invalid comment entry"))? {
         if count > 0 && !write_bytes(payload, c, b",") { return Err(overflow); }
@@ -1224,7 +1236,11 @@ fn run_get_pages(req: &[u8]) -> u32 {
             && append_json_escaped(payload,&mut c,chapter_id)
             && write_bytes(payload,&mut c,b"\",\"index\":")
             && write_usize(payload,&mut c,page_idx)
-            && write_bytes(payload,&mut c,b",\"image\":{\"kind\":\"text_request\",\"textRequest\":{\"template\":\"zaimanhua-chapter-comments\"}}}");
+            && write_bytes(payload, &mut c, if supports_layout(req) {
+                br#","image":{"kind":"text_request","textRequest":{"template":"layout_v1"}}}"#
+            } else {
+                br#","image":{"kind":"text_request","textRequest":{"template":"zaimanhua-chapter-comments"}}}"#
+            });
         if !ok { return write_error("get_pages","internal_error","comments page descriptor overflow"); }
     }
     if !write_bytes(payload, &mut c, b"]}") {
@@ -1393,7 +1409,7 @@ fn run_image_request(req: &[u8]) -> u32 {
             return write_error("get_image_request","unsupported","text page request unavailable");
         }
         let mut c = 0;
-        return match render_comments(chapter_id,payload_buf(),&mut c) {
+        return match render_comments(req, chapter_id,payload_buf(),&mut c) {
             Ok(()) => write_success_payload("get_image_request",c),
             Err((code,message)) => write_error("get_image_request",code,message),
         };

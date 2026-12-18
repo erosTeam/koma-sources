@@ -39,3 +39,5 @@ Show the genre already present in ranking cards, and keep the author where avail
 Trending 和 Popular Ranking 分别读取相应的官网榜单。作品摘要使用榜单卡片上已有的题材等信息。原热门栏目仍按四页顺序浏览，也继续支持此前保存的栏目选择。
 
 封面地址保留 CDN 域名、既有百分号转义、Unicode 和查询串，仅将路径中的空格转为 %20。列表和详情封面共用该处理，历史保存的封面地址在封面请求时也会处理；作品路径和阅读图片沿用原行为。
+
+`get_pages` 的文字页沿用原有内容和显示条件。宿主同时声明 `text_page_image_v1` 和 `source_text_layout_v1` 时由 [共用输出](../author_notes.rs) 指定 `layout_v1`，仅有前者时保留 `webtoon-author-notes`。

@@ -29,3 +29,5 @@ Matthew Wills 的奇幻幽默漫画《Swords》围绕持剑英雄与 Quest Sprou
 原站已经一次给出完整章图址，本源一次取页表；不会为入场扫描逐页HTML。图片URL仅限已验证官方HTTPS域，未使用代理/ArkWeb旁路权限。最终包source.wasm需通过生产imports白名单，证据在dist/wave-42/verification.json；本轮不操作设备，国内物理en0本地宿主验证不冒充真机QA。
 
 素材见ASSET_SOURCES.md；官网原件、处理稿与最终包图标实物在wave42_pkg_icons_review.png核查，原生像素不放大。
+
+`get_pages` 的文字页沿用原有内容和显示条件。宿主同时声明 `text_page_image_v1` 和 `source_text_layout_v1` 时由 [共用输出](../author_notes.rs) 指定 `layout_v1`，仅有前者时保留 `webtoon-author-notes`。

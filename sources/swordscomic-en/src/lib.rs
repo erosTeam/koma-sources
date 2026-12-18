@@ -1,4 +1,6 @@
 #![no_std]
+#[path = "../../author_notes_value.rs"]
+mod author_notes;
 const ID: &str = "com.swordscomic.en.koma";
 const NAME: &str = "Swords Comic";
 const LANG: &str = "en";

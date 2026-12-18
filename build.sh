@@ -371,7 +371,7 @@ copymanga|copymanga|true|1.4.1
 wnacg|wnacg|true|1.4.1
 hentaiclub|hentaiclub|true|1.4.1
 bilimanga|bilimanga|true|1.4.1
-jinmantiantang|jinmantiantang|true|1.8.3
+jinmantiantang|jinmantiantang|true|1.4.3
 utifa|utifa|true|1.2.0
 acgn|acgn|false|1.4.0
 tapastic|tapastic|true|1.2.0
@@ -671,6 +671,11 @@ build_source() {
   local pkg_dir="$OUTPUT_DIR/pkg/$name"
   mkdir -p "$pkg_dir"
 
+  # Older clients cannot inspect feature requirements. Keep one shared
+  # compatibility guard until the first feature-aware release is confirmed.
+  if jq -e '(.requiredHostFeatures // []) | length > 0' <<< "$source_metadata" >/dev/null; then
+    min_app_version="1.8.3"
+  fi
   local processor_crate="" wasm_hash=""
   if [[ -f "$src_path/metadata.json" ]]; then
     processor_crate="$(jq -r '.wasmBuild.imageProcessorCrate // ""' "$src_path/metadata.json")" || return 1

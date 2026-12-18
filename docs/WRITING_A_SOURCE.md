@@ -601,7 +601,16 @@ HTTP success.
 ./build.sh --source mysource # Build single source
 ```
 
-Output: `dist/sources/<name>/<name>-<version>.koma` (zip with `manifest.json`, `source.wasm`, and exactly one required package-owned root icon). The generated manifest carries `author`, `description`, and `contentRating` from `SOURCE_INFO`; its `minAppVersion` comes from that source's `SOURCE_ENTRIES` row. Keep these source-level fields accurate because Koma preserves them in the installed source details. `minAppVersion` must use canonical `MAJOR.MINOR.PATCH` text, for example `0.1.0`.
+产物 `dist/sources/<name>/<name>-<version>.koma` 包括清单、WASM 和一个根目录图标。作者、简介和分级来自 `SOURCE_INFO`。
+
+### 安装依赖
+
+按主库[安装能力声明](https://github.com/honjow/Koma/blob/master/docs/source-runtime-abi.md#安装能力声明)在 `metadata.json` 填写 `requiredHostFeatures` 与 `optionalHostFeatures`。打包工具把两组声明同时投影到索引和包内清单，不从代码字符串推测依赖。
+
+- 迁移时先确认原版本限制覆盖的必要条件均有能力标识。显式填写必需数组后，构建器会为 `wasm_image_v1` 自动补上随包处理器能力。只依赖该处理器可填空数组。按实际格式保留动画、处理压缩输入时，额外声明 `source_image_input_v1`。
+- 只有可降级的功能才列入可选数组，仍需在请求里检查 `hostFeatures`。禁止将某次操作的交互状态列为安装前提。
+- 最终必需数组非空时，由构建工具统一生成旧客户端的版本保护值。发布前核对该值与首个支持能力检查的稳定版一致。无必需项的源保留 `SOURCE_ENTRIES` 中的最低版本。
+- 验收同版本不同能力的宿主，分别检查缺少必需项时保留旧包、缺少可选项时基础功能可用、重启及恢复后声明仍生效。
 
 ### 正式书源库增量发布
 

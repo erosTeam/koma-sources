@@ -31,7 +31,7 @@
 | 作品与章节 | `fetchMangaUpdate` 对应 `get_manga`、`get_chapters`。保留原标题实体处理、详情字段、分集标题和顺序。章 ID 包含作品与章节原始身份。正文先验证所属目录，页 ID 使用原始位置，重复位置照常保留。 |
 | 正文图片 | 上游 `getPageList` → `ScrambledImageInterceptor`。0.1.20 的 `pages` 保留原位置、页 ID 和 URL，只在 `get_image_request` 校验归属后下发 `wasm_image_v1`。封面、缩略图和章节号小于 220980 的图片不处理。其余由 `image_rows` 沿用 10 条、268850 起 MD5 末位字符码模 10、421926 起模 8 的规则，后两种取余后乘 2 加 2。 |
 | 条带与离线 | `ReaderPageSourceAdapter` 解析图片请求，`sourceImageProcessorTask` 调用包内 `reversed-strips` 的 `y\|N`，底部块带余数移到顶部，块内行序不变，高度不足一条时原样复制。下载保存还原结果。旧包页表的 `jm_stripes_v1` 仍由宿主处理，已还原的离线文件按 `requiredImageDecodeResolved` 跳过。 |
-| 兼容条件 | 上游按实际字节透传 GIF，包括 gzip 解压后的 GIF，不能按 URL 判断。最低版本以安装清单为准。需要还原时，`get_pages` 与 `get_image_request` 均要求 `source_required_image_decode_wasm_v1` 和 `source_image_input_v1`，缺一返回不支持。请求描述的 `requiredImageDecode` 同时指定 `autoGzip: true` 和 `skipPixelFormats: ["gif"]`，由宿主先解压再按实际格式判断是否跳过像素处理。 |
+| 兼容条件 | 上游按实际字节透传 GIF，包括 gzip 解压后的 GIF，不能按 URL 判断。安装时按必需能力检查，清单数值门槛仅保护旧客户端。需要还原时，`get_pages` 与 `get_image_request` 均要求 `source_required_image_decode_wasm_v1` 和 `source_image_input_v1`，缺一返回不支持。请求描述的 `requiredImageDecode` 同时指定 `autoGzip: true` 和 `skipPixelFormats: ["gif"]`，由宿主先解压再按实际格式判断是否跳过像素处理。 |
 | 镜像与限流 | 匿名 API 从上游服务目录取主机。Koma 的每次 WASM 实例复用已有私有会话保存非敏感主机，网络失败按代失效。专属限流按 API origin 共用 3 次/2 秒，普通封面和图片请求不计入 API 窗口。 |
 | 账号范围 | 原参考 `/login` 以 multipart 登录，随后同时使用 AVS Cookie 与 JWT。收藏夹及自动或立即签到仍在原站登录使用。Koma 1.2.0 提供私有凭据存储和单一精确 API origin 的授权。JM 的动态 API origin 与响应 AVS Cookie 需要另外支持。现包提供匿名浏览和阅读。 |
 

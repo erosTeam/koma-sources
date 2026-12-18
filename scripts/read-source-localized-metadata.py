@@ -371,6 +371,25 @@ def extract(metadata, web_origins=None):
                 or len(set(kinds)) > 1):
             raise ValueError("invalid requiredImageDecodes: unsupported decoder kind")
         result["requiredImageDecodes"] = sorted(set(kinds))
+    # Opt in explicitly: never reinterpret a published numeric minimum as
+    # replaceable without reviewing all mandatory dependencies of that source.
+    if "requiredHostFeatures" in metadata or "optionalHostFeatures" in metadata:
+        required = metadata.get("requiredHostFeatures", [])
+        optional = metadata.get("optionalHostFeatures", [])
+        for names in (required, optional):
+            if (not isinstance(names, list) or len(names) > 128
+                    or any(not isinstance(n, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,95}", n) for n in names)
+                    or len(names) != len(set(names))):
+                raise ValueError("invalid host feature declarations")
+        required = set(required)
+        if "requiredHostFeatures" in metadata and "wasm_image_v1" in result.get("requiredImageDecodes", []):
+            required.add("source_required_image_decode_wasm_v1")
+        if required.intersection(optional) or len(required) > 128:
+            raise ValueError("conflicting or excessive host features")
+        if required:
+            result["requiredHostFeatures"] = sorted(required)
+        if optional:
+            result["optionalHostFeatures"] = sorted(optional)
     if "authentication" in metadata:
         result["authentication"] = authentication_descriptor(metadata["authentication"], web_origins if web_origins is not None else metadata.get("webSessionOrigins", []))
     # Chronology belongs to the unchanged source output, not the App's display

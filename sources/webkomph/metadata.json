@@ -6,7 +6,7 @@
     "ja": "WebKom PHはフィリピンの独立系ウェブ漫画コミュニティ。現地作家による英語やタガログ語の連載と短編を掲載する。",
     "ko": "WebKom PH는 필리핀의 독립 웹코믹 커뮤니티로, 현지 작가가 영어와 타갈로그어로 그린 창작 연재작과 단편을 싣는다."
   },
-  "version": "0.1.6",
+  "version": "0.1.7",
   "icon": "icon.png",
   "nsfw": false,
   "contentRating": "mixed",

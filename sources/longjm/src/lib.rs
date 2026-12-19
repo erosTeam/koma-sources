@@ -348,6 +348,9 @@ fn fetch(req: &[u8], path: &[u8]) -> Result<Node, &'static str> {
     let u = absolute(base, path, &mut url)?;
     let n = koma_source_sdk::build_get_request(http_req_buf(), u, Some(base), &[]).ok_or("request overflow")?;
     let size = host::http_request(&http_req_buf()[..n], http_out()).map_err(|_| "network request failed")?;
+    if koma_source_sdk::source_protocol::is_web_challenge(&http_out()[..size]) {
+        return Err("challenge_required");
+    }
     let response = &http_out()[..size];
     let status = json_object_member(response, b"status").or_else(|| json_object_member(response, b"statusCode")).map(koma_source_sdk::parse_status_code).unwrap_or(0);
     unsafe { LAST_HTTP_STATUS = status };
@@ -370,6 +373,7 @@ fn error(op: &str, e: &str) -> u32 {
         "cancelled" => "cancelled",
         "not found" => "not_found",
         "rate limited" => "rate_limited",
+        "challenge_required" => "challenge_required",
         "public request rejected" => "permission_denied",
         "authentication required" => "authentication_required",
         _ => "source_error",

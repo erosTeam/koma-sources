@@ -6,7 +6,7 @@
     "ja": "WebComicsは中国、韓国、日本などの漫画を英訳で配信するプラットフォーム。フルカラーの縦読み連載を主に掲載する。",
     "ko": "WebComics는 중국, 한국, 일본 등 여러 지역의 만화를 영어로 발행하며 컬러 세로 스크롤 연재작을 중심으로 수록한다."
   },
-  "version": "0.1.5",
+  "version": "0.1.6",
   "icon": "icon.png",
   "nsfw": false,
   "contentRating": "safe",

@@ -6,7 +6,7 @@ use koma_source_sdk::{build_get_request, decode_json_body_into, host};
 const SOURCE_INFO: SourceInfo = SourceInfo {
     id: "com.beeworks.namepara.zh-hant.koma",
     name: "菇菇官方四格漫畫",
-    version: "0.1.8",
+    version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh-Hant",
     author: "erosTeam",
@@ -228,6 +228,9 @@ fn fetch(u: &[u8]) -> R<usize> {
 fn decode_http_body(response: &[u8]) -> R<usize> {
     if response.len() > HTTP_RESPONSE_CAP {
         return Err("network_error");
+    }
+    if koma_source_sdk::source_protocol::is_web_challenge(response) {
+        return Err("challenge_required");
     }
     if extract_json_number(response, b"status") != Some(b"200") {
         return Err("http_error");

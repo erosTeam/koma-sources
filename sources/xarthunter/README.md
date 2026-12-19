@@ -2,7 +2,7 @@
 
 围绕成人摄影品牌 X-Art 呈现人物写真，以模特为主角的成套拍摄常用室内布景、柔和光线和连续构图营造私密氛围。
 
-Koma ID `com.xarthunter.koma`，language=`all`，API0.2，version0.1.1，contentRating/nsfw=`nsfw`/true，minAppVersion1.5.5。Mihon sourceId `7425515716363969566`；标准键 `xart hunter/all/1`，MD5前8字节大端清除符号位，与固定上游及用户指定身份核准。Work和chapter使用站内单层图集原始路径，页序一致，samePageOrder=true。
+Koma ID `com.xarthunter.koma`，language=`all`，API0.2，version0.1.6，contentRating/nsfw=`nsfw`/true，minAppVersion1.5.5。Mihon sourceId `7425515716363969566`；标准键 `xart hunter/all/1`，MD5前8字节大端清除符号位，与固定上游及用户指定身份核准。Work和chapter使用站内单层图集原始路径，页序一致，samePageOrder=true。
 
 ## 移植前的源码对照
 
@@ -24,3 +24,5 @@ Koma ID `com.xarthunter.koma`，language=`all`，API0.2，version0.1.1，content
 `src/lib.rs` 负责本源自己的栏目和筛选声明，搜索和阅读沿用 `sources/masonry_hunter.rs`，共享适配器继续服务其他源。Wave 32 的包内 WASM 曾实测info、五语UI、热门/最新差异、分页/筛选/搜索、两套详情/章节/完整页表和图片请求。每套至少两张原图，以无代理curl对照Referer并用Pillow验证HTTP200、JPEG/PNG/WebP、字节、像素、SHA256；独立HTML原图列表逐项比对。结果与完整样本路径见dist/wave-32/verification.json及scratch/wave32_sol_report.md。
 
 未操作设备、不提交推送；图标与App呈现边界见ASSET_SOURCES.md。eighteenmanhua/miwumh/sources/README.md与Wave31源码全部受保护。
+
+网页验证仅授权站点主域名 `https://www.xarthunter.com`。列表和搜索沿用原请求，由宿主识别明确的网页挑战并在前台发起验证。普通拒绝访问不触发验证，图片 CDN 不共享网页会话。

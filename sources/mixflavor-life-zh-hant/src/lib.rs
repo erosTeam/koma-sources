@@ -606,6 +606,9 @@ fn list_route(req: &[u8], out: &mut [u8]) -> R<(usize, usize)> {
 fn fetch(url: &[u8]) -> R<usize> {
     let n = build_get_request(http_req_buf(), url, Some(url), &[]).ok_or("capacity_exceeded")?;
     let n = host::http_request(&http_req_buf()[..n], http_out()).map_err(|_| "network_error")?;
+    if koma_source_sdk::source_protocol::is_web_challenge(&http_out()[..n]) {
+        return Err("challenge_required");
+    }
     if extract_json_number(&http_out()[..n], b"status") != Some(b"200") {
         return Err("http_error");
     }

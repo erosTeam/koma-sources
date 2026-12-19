@@ -10,7 +10,7 @@ type E = &'static str;
 type R<T> = Result<T, E>;
 const MAX: usize = 1048576;
 const WEB: &[u8] = b"https://www.cartoon18.com";
-const SOURCE_INFO:SourceInfo=SourceInfo{id:"com.cartoon18.zh.koma",name:"Cartoon18",version:"0.1.10",api_version:"0.2",language:"zh",author:"erosTeam",description:"中韩日成人向漫画混合图库，汇集韩国全彩成人条漫连载与日本成人向同人志，部分条目保留原版语言。",content_rating:"nsfw"};
+const SOURCE_INFO:SourceInfo=SourceInfo{id:"com.cartoon18.zh.koma",name:"Cartoon18",version:env!("CARGO_PKG_VERSION"),api_version:"0.2",language:"zh",author:"erosTeam",description:"中韩日成人向漫画混合图库，汇集韩国全彩成人条漫连载与日本成人向同人志，部分条目保留原版语言。",content_rating:"nsfw"};
 #[allow(dead_code)]
 const SOURCE_CAPS: SourceCapabilities = SourceCapabilities {
     search: true,
@@ -441,6 +441,9 @@ fn fetch(url: &[u8]) -> R<Owned> {
     q(d, &mut n, UA)?;
     bytes(d,&mut n,b",\"Referer\":\"https://www.cartoon18.com/\",\"Origin\":\"https://www.cartoon18.com\",\"Accept\":\"text/html\"},\"responseKind\":\"bodyText\",\"timeoutMs\":15000}")?;
     let z = host::http_request(&d[..n], http_out()).map_err(|_| "transport error")?;
+    if koma_source_sdk::source_protocol::is_web_challenge(&http_out()[..z]) {
+        return Err("challenge_required");
+    }
     if z >= MAX {
         return Err("HTTP envelope capacity");
     }
@@ -1166,6 +1169,7 @@ fn list(r: &[u8], search: bool) -> R<usize> {
 fn execute(op: &str, r: R<usize>) -> u32 {
     match r {
         Ok(n) => write_success_payload(op, n),
+        Err("challenge_required") => write_error(op, "challenge_required", "Web verification required"),
         Err(e) => write_error(op, "source_error", e),
     }
 }

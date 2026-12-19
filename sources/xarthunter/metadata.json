@@ -7,7 +7,7 @@
     "ko": "X-Art Hunter는 성인 사진 브랜드 X-Art의 영문 스틸 화보 세트를 모델과 촬영 시리즈별로 아카이브한다."
   },
   "useSearchForFilters": false,
-  "version": "0.1.5",
+  "version": "0.1.6",
   "icon": "icon.png",
   "homepage": "https://www.xarthunter.com",
   "nsfw": true,

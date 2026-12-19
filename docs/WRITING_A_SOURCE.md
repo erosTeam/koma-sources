@@ -187,6 +187,15 @@ text reuses plain_text::decode_json_content: decode a JSON search string before
 URL encoding it, rather than encoding its literal escape bytes. feature reads
 only the actual hostFeatures array. Existing sources are not silently switched.
 
+前台网页验证与健康检查分开验收。健康检查只记录状态，不能在后台弹窗。
+对已确认使用 Cloudflare 的网页源，核对列表、搜索或章节实际请求的 HTTPS
+站点，在 `web-session-origins.json` 逐项列出可供用户验证的准确来源。
+不要从首页推导其他子域，不授权图片 CDN、独立 API 或跳转到的第三方站点。
+仅声明来源不会修复被吞掉的错误。自定义 HTTP 映射在转为站点错误前用
+`source_protocol::is_web_challenge` 识别宿主明确的挑战，并保留
+`challenge_required`。用最终包对照带信号与不带信号的 403，检查无信号
+时仍按原拒绝或登录流程处理。正常联网和受控回放均不能代替真实挑战验收。
+
 source_protocol::body preserves HTTP refusal/rate status first, then checks the
 Host's top-level ok completion, and reuses decode_json_body_into. For HTTP 403,
 only the Host's strict top-level accessSignal:"challenge_required" becomes the

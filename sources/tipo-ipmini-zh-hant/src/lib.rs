@@ -5,7 +5,7 @@ use koma_source_sdk::{build_get_request, build_post_request, decode_json_body_in
 const SOURCE_INFO: SourceInfo = SourceInfo {
     id: "com.tipo.ipmini.zh-hant.koma",
     name: "IP手札mini! 官方直達專欄",
-    version: "0.1.7",
+    version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh-Hant",
     author: "erosTeam",
@@ -513,6 +513,9 @@ fn fetch(url: &[u8], post: bool) -> R<usize> {
     }
     .ok_or("capacity_exceeded")?;
     let n = host::http_request(&http_req_buf()[..len], http_out()).map_err(|_| "network_error")?;
+    if koma_source_sdk::source_protocol::is_web_challenge(&http_out()[..n]) {
+        return Err("challenge_required");
+    }
     if extract_json_number(&http_out()[..n], b"status") != Some(b"200") {
         return Err("http_error");
     }
@@ -529,6 +532,9 @@ fn fetch_search(query: &[u8], which: usize) -> R<usize> {
     w(&mut form, &mut c, b"&pageSize=12")?;
     let len = build_post_request(http_req_buf(), LIST, &form[..c], b"application/x-www-form-urlencoded", Some(LIST)).ok_or("capacity_exceeded")?;
     let n = host::http_request(&http_req_buf()[..len], http_out()).map_err(|_| "network_error")?;
+    if koma_source_sdk::source_protocol::is_web_challenge(&http_out()[..n]) {
+        return Err("challenge_required");
+    }
     if extract_json_number(&http_out()[..n], b"status") != Some(b"200") { return Err("http_error"); }
     decode_json_body_into(&http_out()[..n], body_buf()).map_err(|_| "network_error")
 }

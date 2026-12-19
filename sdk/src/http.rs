@@ -464,7 +464,7 @@ mod tests {
 
     #[test]
     fn strict_http_policy_preserves_only_explicit_top_level_403_challenges() {
-        // Exercise both production users of require_http_success. These are
+        // Exercise all production users of require_http_success. These are
         // controlled Host envelopes, not evidence of a live provider response.
         let cases: &[(&[u8], Result<(), &str>)] = &[
             (br#"{"ok":true,"status":403,"accessSignal":"challenge_required"}"#, Err("challenge_required")),
@@ -496,6 +496,7 @@ mod tests {
             },
         };
         for &(json, expected) in cases {
+            assert_eq!(source_protocol::is_web_challenge(json), expected == Err("challenge_required"));
             assert_eq!(source_protocol::body(json, &mut [0; 32]).map(|_| ()), expected);
             assert_eq!(
                 client.send(Request::from_json(json), &mut [0; 512]).map(|_| ()),

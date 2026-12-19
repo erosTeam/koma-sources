@@ -411,7 +411,7 @@
       "processing": "Use the official native 512x527 header mark, not the blurred 180px/PWA derivatives. Flood-fill only background connected to the outer image border, stopping at the complete original red ring; remove outside matte/shadow, retain inner black/red artwork. Crop transparent exterior and center at native resolution, no upscaling or redraw."
     }
   },
-  "version": "0.1.6",
+  "version": "0.1.7",
   "localizedDescriptions": {
     "zh-Hans": "英语韩国条漫翻译站，主打校园群架、武侠江湖与奇幻动作连载英译本，部分抢先话数须在原站付费解锁。",
     "zh-Hant": "英語韓國條漫翻譯站，主打校園群架、武俠江湖與奇幻動作連載英譯本，部分搶先話數須在原站付費解鎖。",

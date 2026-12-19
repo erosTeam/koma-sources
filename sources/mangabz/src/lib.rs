@@ -126,6 +126,9 @@ fn fetch_body(url: &[u8], referer: Option<&[u8]>, cookie: Option<&[u8]>) -> Resu
     }
     let response = &http_out()[..resp_len];
     // Native transport `ok` acknowledges the exchange, not HTTP success.
+    if koma_source_sdk::source_protocol::is_web_challenge(response) {
+        return Err(FetchError::ChallengeRequired);
+    }
     let status = json_object_member(response, b"status")
         .or_else(|| json_object_member(response, b"statusCode"))
         .and_then(parse_usize)

@@ -69,6 +69,9 @@ fn fetch(url: &[u8], form: Option<&[u8]>) -> Result<&'static [u8], &'static str>
     }
     let request = unsafe { core::slice::from_raw_parts(b.as_ptr(), n) };
     let r = host::http_request(request, http_out()).map_err(|_| "network request failed")?;
+    if koma_source_sdk::source_protocol::is_web_challenge(&http_out()[..r]) {
+        return Err("challenge_required");
+    }
     let n =
         koma_source_sdk::decode_json_body_into(&http_out()[..r], body_buf()).map_err(
             |e| match e {
@@ -82,7 +85,9 @@ fn fetch(url: &[u8], form: Option<&[u8]>) -> Result<&'static [u8], &'static str>
 fn error(op: &str, e: &str) -> u32 {
     write_error(
         op,
-        if e == "cancelled" {
+        if e == "challenge_required" {
+            "challenge_required"
+        } else if e == "cancelled" {
             "cancelled"
         } else if e == "not found" {
             "not_found"

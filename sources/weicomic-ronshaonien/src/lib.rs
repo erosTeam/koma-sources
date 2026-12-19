@@ -5,7 +5,7 @@ use koma_source_sdk::{build_get_request, decode_json_body_into, host};
 const SOURCE_INFO: SourceInfo = SourceInfo {
     id: "com.weicomic.ronshaonien.zh-hant.koma",
     name: "創漫繁中・隆少年",
-    version: "0.1.10",
+    version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh-Hant",
     author: "erosTeam",
@@ -253,6 +253,9 @@ fn fetch(u: &[u8]) -> R<usize> {
         && json_object_member(response, b"statusCode").is_none()
     {
         return Err("network_error");
+    }
+    if koma_source_sdk::source_protocol::is_web_challenge(response) {
+        return Err("challenge_required");
     }
     if extract_json_number(response, b"status") != Some(b"200") {
         return Err("http_error");

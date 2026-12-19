@@ -113,6 +113,9 @@ fn fetch_with_request(req_len: usize) -> Result<usize, FetchError> {
     if transport_failed {
         return Err(FetchError::Network);
     }
+    if koma_source_sdk::source_protocol::is_web_challenge(&http_out()[..resp_len]) {
+        return Err(FetchError::ChallengeRequired);
+    }
     decode_json_body(&http_out()[..resp_len])
 }
 
@@ -574,6 +577,9 @@ fn noy_get(path: &[u8], id: &[u8], tail: &[u8], req: &[u8]) -> NoyResult<usize> 
     let envelope = &http_out()[..len];
     if noy_json::direct(envelope,b"status").ok().flatten().or(noy_json::direct(envelope,b"statusCode").ok().flatten()) == Some(b"401") {
         return Err(("auth_required","site returned HTTP 401"));
+    }
+    if koma_source_sdk::source_protocol::is_web_challenge(envelope) {
+        return Err(fetch_error_code(FetchError::ChallengeRequired));
     }
     let n = decode_json_body(envelope).map_err(fetch_error_code)?;
     noy_check_body(body_slice(n))?;

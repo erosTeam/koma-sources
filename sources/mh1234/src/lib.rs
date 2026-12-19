@@ -183,6 +183,9 @@ fn fetch_body(url: &[u8]) -> Result<usize, FetchError> {
         build_get_request(http_req_buf(), url, Some(REFERER), &[]).ok_or(FetchError::Network)?;
     let resp_len =
         http_request(&http_req_buf()[..req_len], http_out()).map_err(|_| FetchError::Network)?;
+    if koma_source_sdk::source_protocol::is_web_challenge(&http_out()[..resp_len]) {
+        return Err(FetchError::ChallengeRequired);
+    }
     decode_json_body_into(&http_out()[..resp_len], body_buf())
 }
 

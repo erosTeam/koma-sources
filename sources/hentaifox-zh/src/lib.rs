@@ -488,6 +488,9 @@ fn fetch_html(url: &[u8], xhr: Option<Xhr<'_>>, guest_cookie: Option<&mut [u8]>)
     }
     bytes(d, &mut n, br#","timeoutMs":15000,"responseKind":"bodyText"}"#)?;
     let z = host::http_request(&d[..n], http_out()).map_err(|_| "transport error")?;
+    if koma_source_sdk::source_protocol::is_web_challenge(&http_out()[..z]) {
+        return Err("challenge_required");
+    }
     if z >= MAX {
         return Err("HTTP envelope capacity");
     };
@@ -1087,6 +1090,7 @@ fn execute(op: &str, r: R<usize>) -> u32 {
         Err("network_error") => write_error(op, "network_error", "Network request failed"),
         Err("timeout") => write_error(op, "timeout", "Network request timed out"),
         Err("auth_required") => write_error(op, "auth_required", "请先在网页中登录 HentaiFox"),
+        Err("challenge_required") => write_error(op, "challenge_required", "Web verification required"),
         Err(e) => write_error(op, "source_contract_error", e),
     }
 }

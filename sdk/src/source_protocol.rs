@@ -229,6 +229,12 @@ pub fn request(s: &[u8]) -> R<()> {
     // Even optional identity keys may not be duplicated, null, or non-string.
     Ok(())
 }
+/// For adapters with their own HTTP status mapping. A plain denial, a nested
+/// field, or text from the site must never initiate an interactive session.
+pub fn is_web_challenge(response: &[u8]) -> bool {
+    require_http_success(response) == Err("challenge_required")
+}
+
 pub(crate) fn require_http_success(response: &[u8]) -> R<()> {
     let status = direct(response, b"status").map_err(|_| "network_error")?;
     let status = match status {
@@ -275,6 +281,7 @@ pub fn body(response: &[u8], out: &mut [u8]) -> R<usize> {
 
 pub(crate) fn decode_http_body(response: &[u8], out: &mut [u8]) -> R<usize> {
     crate::decode_json_body_into(response, out).map_err(|e| match e {
+        FetchError::ChallengeRequired => "challenge_required",
         FetchError::Network => "network_error",
         FetchError::NotFound => "not_found",
         FetchError::RateLimit => "rate_limit",

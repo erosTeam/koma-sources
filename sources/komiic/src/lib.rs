@@ -146,6 +146,7 @@ fn decode_body_text(resp: &[u8]) -> Option<usize> {
 
 #[derive(Copy, Clone)]
 enum FetchError {
+    ChallengeRequired,
     Network,
     NotFound,
     RateLimit,
@@ -160,6 +161,7 @@ enum FetchError {
 
 fn fetch_error_code(e: FetchError) -> (&'static str, &'static str) {
     match e {
+        FetchError::ChallengeRequired => ("challenge_required", "Web verification required"),
         FetchError::Network => ("network_error", "connection or timeout failure"),
         FetchError::NotFound => ("not_found", "resource not found"),
         FetchError::RateLimit => ("rate_limited", "rate limited by server"),
@@ -215,6 +217,9 @@ fn post_graphql_with_session(req: &[u8], body: &[u8], image_ticket: bool) -> Res
     }
 
     let resp = &http_out()[..resp_len];
+    if koma_source_sdk::source_protocol::is_web_challenge(resp) {
+        return Err(FetchError::ChallengeRequired);
+    }
     if !contains_bytes(resp, br#""ok":true"#) {
         let err = if let Some(code_bytes) = extract_json_number(resp, b"status") {
             match parse_status_code(code_bytes) {

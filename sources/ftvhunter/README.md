@@ -2,7 +2,7 @@
 
 美式模特写真在镜头前换着讲故事，初次拍摄的青涩与厨房等日常布景的俏皮形成反差，每套都有自己的小情节。 [原站资料](https://www.ftvhunter.com/) [厨房主题](https://www.ftvhunter.com/search/post/Cecee/mpage/1/) [初拍主题](https://www.ftvhunter.com/search/post/Shy%20First%20Timer/mpage/1/)
 
-Koma ID `com.ftvhunter.koma`，language=all，version0.1.1，API0.2，nsfw=true/contentRating=nsfw，minAppVersion1.5.5。Mihon sourceId `2424130356866336342`；标准键 `ftv hunter/all/1`，MD5前8字节大端清除符号位。versionCode与source versionId分开，前者不参与ID哈希。work/chapter均保留以/开头的原站图集路径，单套单章；samePageOrder=true。
+Koma ID `com.ftvhunter.koma`，language=all，version0.1.4，API0.2，nsfw=true/contentRating=nsfw，minAppVersion1.5.5。Mihon sourceId `2424130356866336342`；标准键 `ftv hunter/all/1`，MD5前8字节大端清除符号位。versionCode与source versionId分开，前者不参与ID哈希。work/chapter均保留以/开头的原站图集路径，单套单章；samePageOrder=true。
 
 ## 移植前的源码对照
 
@@ -25,3 +25,5 @@ Koma ID `com.ftvhunter.koma`，language=all，version0.1.1，API0.2，nsfw=true/
 零参SOURCE_INFO.description固定英语，metadata/presentation同源投影；五语UI通过合法hostFeatures/environment→Context/Catalog显式消费，不根据站点内容语言猜UI。章节使用宿主typed目录契约，language=all，pageCount是真实完整图数。
 
 最终包内WASM运行info、五语UI、热门/最新差异、分页、筛选、关键词搜索、两套作品详情/单章/完整页表及get_image_request；每套至少2张正文原图以无代理curl带/不带Referer对照，实际Pillow解码并保留字节/像素SHA256，与独立HTML逐项比对。结果在dist/wave-33/verification.json与scratch/wave33_sol_report.md。无设备操作，不提交推送；既有所有源、Masonry、eighteenmanhua/miwumh与sources/README.md均保持起始哈希。
+
+网页验证仅授权站点主域名 `https://www.ftvhunter.com`。列表和搜索沿用原请求，由宿主识别明确的网页挑战并在前台发起验证。普通拒绝访问不触发验证，图片 CDN 不共享网页会话。

@@ -432,6 +432,7 @@ fn diagnostic(stage: &[u8], code: &[u8]) {
 }
 fn code(e: &str) -> &'static str {
     match e {
+        "challenge_required" => "challenge_required",
         "permission denied" => "permission_denied",
         "not found" => "not_found",
         "rate limited" => "rate_limit",
@@ -498,6 +499,9 @@ fn fetch(base: &[u8], path: &[u8]) -> Result<Node, &'static str> {
         );
         "network failure"
     })?;
+    if koma_source_sdk::source_protocol::is_web_challenge(&http_out()[..len]) {
+        return Err("challenge_required");
+    }
     let response = unsafe { core::slice::from_raw_parts(HTTP_OUT.as_ptr(), len) };
     let status = json_object_member(response, b"status")
         .and_then(valid_status)

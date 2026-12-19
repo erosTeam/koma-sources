@@ -86,6 +86,9 @@ fn fetch_body(url: &[u8]) -> Result<usize, FetchError> {
         }
     }
     if failed { return Err(FetchError::Network); }
+    if koma_source_sdk::source_protocol::is_web_challenge(&http_out()[..resp_len]) {
+        return Err(FetchError::ChallengeRequired);
+    }
     decode_json_body_into(&http_out()[..resp_len], body_buf())
 }
 

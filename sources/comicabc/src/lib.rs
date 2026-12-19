@@ -281,6 +281,9 @@ fn fetch_body_with_referer(url: &[u8], referer: &[u8], mobile: bool) -> Result<u
     .ok_or(FetchError::Network)?;
     let n = http_request(&http_req_buf()[..n], http_out()).map_err(|_| FetchError::Network)?;
     let r = &http_out()[..n];
+    if koma_source_sdk::source_protocol::is_web_challenge(r) {
+        return Err(FetchError::ChallengeRequired);
+    }
     let c = extract_json_number(r, b"statusCode")
         .or_else(|| extract_json_number(r, b"status"))
         .ok_or(FetchError::Network)?;

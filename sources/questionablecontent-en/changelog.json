@@ -1,6 +1,9 @@
 {
   "sourceId": "com.questionablecontent.en.koma",
   "releases": {
+    "0.1.10": [
+      "遇到网站验证时，可在应用内打开验证页面。"
+    ],
     "0.1.9": [
       "适配新版阅读器的作者后记排版。"
     ],

@@ -1,0 +1,8 @@
+{
+  "sourceId": "com.mangaball.zh.koma",
+  "releases": {
+    "0.1.16": [
+      "遇到网站验证时，可在应用内打开验证页面。"
+    ]
+  }
+}

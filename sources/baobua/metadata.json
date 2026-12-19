@@ -24,7 +24,7 @@
   "homepage": "https://baobua.net/",
   "language": "all",
   "author": "erosTeam",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "minAppVersion": "1.5.5",
   "icon": "icon.png",
   "useSearchForFilters": false,

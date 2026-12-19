@@ -409,6 +409,7 @@ const REMOVED_CATALOGUE: &str = "源站已标示该作品章节下架";
 
 fn code(e: &str) -> &'static str {
     match e {
+        "challenge_required" => "challenge_required",
         "permission denied" => "permission_denied",
         "not found" => "not_found",
         "rate limited" => "rate_limit",
@@ -499,6 +500,9 @@ fn fetch_body(base: &[u8], path: &[u8], site: &[u8]) -> Result<usize, &'static s
         );
         "network failure"
     })?;
+    if koma_source_sdk::source_protocol::is_web_challenge(&http_out()[..len]) {
+        return Err("challenge_required");
+    }
     let response = unsafe { core::slice::from_raw_parts(HTTP_OUT.as_ptr(), len) };
     if json_value_end(response, 0, 0).map(|e| ws(response, e)) != Some(response.len()) {
         return Err("invalid HTTP envelope");

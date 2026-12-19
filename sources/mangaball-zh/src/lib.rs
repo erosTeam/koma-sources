@@ -366,6 +366,7 @@ fn diagnostic(stage: &[u8], code: &[u8]) {
 }
 fn code(e: &str) -> &'static str {
     match e {
+        "challenge_required" => "challenge_required",
         "permission denied" => "permission_denied",
         "not found" => "not_found",
         // Only a complete, validated provider array can establish no chapters.
@@ -448,6 +449,9 @@ fn fetch(path: &[u8], post: Option<&[u8]>) -> Result<&'static [u8], &'static str
         // ABI -3 is a local output-capacity failure, not site transport.
         if e == -3 { "HTTP envelope too large" } else { "network failure" }
     })?;
+    if koma_source_sdk::source_protocol::is_web_challenge(&http_out()[..len]) {
+        return Err("challenge_required");
+    }
     let response = unsafe { core::slice::from_raw_parts(HTTP_OUT.as_ptr(), len) };
     if json_value_end(response, 0, 0).map(|e| ws(response, e)) != Some(response.len()) {
         return Err("invalid HTTP envelope");

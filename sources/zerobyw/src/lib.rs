@@ -59,7 +59,7 @@ static mut SELECT_BUF: [u8; SELECT_CAP] = [0; SELECT_CAP];
 const SOURCE_INFO: SourceInfo = SourceInfo {
     id: "com.zerobyw.koma",
     name: "Zerobyw",
-    version: "0.1.21",
+    version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
     author: "erosTeam",
@@ -159,6 +159,9 @@ fn fetch_html(url: &[u8], referer: Option<&[u8]>) -> Result<usize, FetchError> {
     let len = http_request(req, http_out()).map_err(|_| FetchError::Network)?;
     let resp =
         unsafe { core::slice::from_raw_parts(core::ptr::addr_of!(HTTP_OUT) as *const u8, len) };
+    if koma_source_sdk::source_protocol::is_web_challenge(resp) {
+        return Err(FetchError::ChallengeRequired);
+    }
     decode_json_body(resp)
 }
 

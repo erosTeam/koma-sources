@@ -1912,6 +1912,7 @@ pub mod json_utils {
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub enum FetchError {
+    ChallengeRequired,
     Network,
     NotFound,
     RateLimit,
@@ -1921,6 +1922,7 @@ pub enum FetchError {
 
 pub fn fetch_error_code(e: FetchError) -> (&'static str, &'static str) {
     match e {
+        FetchError::ChallengeRequired => ("challenge_required", "Web verification required"),
         FetchError::Network => ("network_error", "connection or timeout failure"),
         FetchError::NotFound => ("not_found", "resource not found"),
         FetchError::RateLimit => ("rate_limited", "rate limited by server"),

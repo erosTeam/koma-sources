@@ -477,6 +477,9 @@ fn fetch(url: &[u8]) -> R<Owned> {
         b"},\"timeoutMs\":15000,\"responseKind\":\"bodyText\"}",
     )?;
     let z = host::http_request(&b[..n], http_out()).map_err(|_| "transport error")?;
+    if koma_source_sdk::source_protocol::is_web_challenge(&http_out()[..z]) {
+        return Err("challenge_required");
+    }
     if z >= MAX {
         return Err("HTTP capacity");
     }
@@ -1558,6 +1561,7 @@ fn image_request(r: &[u8]) -> R<usize> {
 fn execute(op: &str, r: R<usize>) -> u32 {
     match r {
         Ok(n) => write_success_payload(op, n),
+        Err("challenge_required") => write_error(op, "challenge_required", "Web verification required"),
         Err(e) => write_error(op, "source_contract_error", e),
     }
 }
@@ -1642,7 +1646,7 @@ pub extern "C" fn koma_source_init(ptr: u32, len: u32) -> i32 {
 }
 #[no_mangle]
 pub extern "C" fn koma_source_info() -> u32 {
-    response_buffer().write_success("source_info","{\"sourceInfo\":{\"id\":\"com.nhentaito.zh.koma\",\"name\":\"NHentai.to\",\"version\":\"0.1.13\",\"apiVersion\":\"0.2\",\"language\":\"zh\",\"author\":\"erosTeam\",\"description\":\"NHentai.to 的中文書目收錄成人同人誌與漫畫譯本，並標註作者、創作社團及原作來源。\",\"contentRating\":\"adult\",\"localizedNames\":{\"zh-Hans\":\"NHentai.to\",\"zh-Hant\":\"NHentai.to\",\"en\":\"NHentai.to\"}},\"capabilities\":{\"search\":true,\"mangaDetail\":true,\"chapters\":true,\"pages\":true,\"listings\":true,\"mangaList\":true,\"imageRequest\":true,\"home\":false,\"filters\":true,\"settings\":true,\"future\":{\"login\":false,\"auth\":false,\"process_page_image\":false,\"page_description\":false,\"base_url\":false,\"deeplink\":false,\"migration\":false}}}".as_bytes())
+    response_buffer().write_success("source_info",concat!("{\"sourceInfo\":{\"id\":\"com.nhentaito.zh.koma\",\"name\":\"NHentai.to\",\"version\":\"", env!("CARGO_PKG_VERSION"), "\",\"apiVersion\":\"0.2\",\"language\":\"zh\",\"author\":\"erosTeam\",\"description\":\"NHentai.to 的中文書目收錄成人同人誌與漫畫譯本，並標註作者、創作社團及原作來源。\",\"contentRating\":\"adult\",\"localizedNames\":{\"zh-Hans\":\"NHentai.to\",\"zh-Hant\":\"NHentai.to\",\"en\":\"NHentai.to\"}},\"capabilities\":{\"search\":true,\"mangaDetail\":true,\"chapters\":true,\"pages\":true,\"listings\":true,\"mangaList\":true,\"imageRequest\":true,\"home\":false,\"filters\":true,\"settings\":true,\"future\":{\"login\":false,\"auth\":false,\"process_page_image\":false,\"page_description\":false,\"base_url\":false,\"deeplink\":false,\"migration\":false}}}").as_bytes())
 }
 macro_rules! export_op {
     ($f:ident,$op:literal,$run:ident) => {

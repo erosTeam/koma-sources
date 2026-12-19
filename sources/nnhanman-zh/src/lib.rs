@@ -450,6 +450,9 @@ fn fetch(url: &[u8]) -> R<Owned> {
     q(d, &mut n, UA)?;
     bytes(d,&mut n,b",\"Referer\":\"https://nnhanman.xyz/\",\"Origin\":\"https://nnhanman.xyz\"},\"responseKind\":\"bodyText\",\"timeoutMs\":15000}")?;
     let z = host::http_request(&d[..n], http_out()).map_err(|_| "transport error")?;
+    if koma_source_sdk::source_protocol::is_web_challenge(&http_out()[..z]) {
+        return Err("challenge_required");
+    }
     if z >= MAX {
         return Err("HTTP envelope capacity");
     }
@@ -1089,6 +1092,7 @@ fn execute(op: &str, r: R<usize>) -> u32 {
 }
 fn operation_error(op: &str, message: &str) -> u32 {
     let code = match message {
+        "challenge_required" => "challenge_required",
         "transport error" => "network_error",
         "timeout" => "timeout",
         _ => "source_error",
@@ -1132,7 +1136,7 @@ fn filtered_list(r: &[u8]) -> R<Option<usize>> {
 }
 fn run_get_manga_list(r: &[u8]) -> u32 {
     if latest_requested(r) { return execute("get_manga_list", list(r, false)); }
-    match filtered_list(r) {Ok(Some(n))=>write_success_payload("get_manga_list",n),Ok(None)=>execute("get_manga_list",list(r,false)),Err(e)=>write_error("get_manga_list","source_error",e)}
+    match filtered_list(r) {Ok(Some(n))=>write_success_payload("get_manga_list",n),Ok(None)=>execute("get_manga_list",list(r,false)),Err(e)=>operation_error("get_manga_list",e)}
 }
 fn run_get_manga(r: &[u8]) -> u32 {
     execute("get_manga", detail(r))

@@ -434,6 +434,7 @@ fn error_code(e: &str) -> &'static str {
     match e {
         "authentication required" => "auth_required",
         "payment or account required" => "auth_required",
+        "challenge_required" => "challenge_required",
         "permission denied" => "permission_denied",
         "not found" => "not_found",
         "rate limited" => "rate_limit",
@@ -848,6 +849,9 @@ fn fetch(post: &[u8]) -> Result<&'static [u8], E> {
     let mut n = 0;
     append_http_request(b, &mut n, post)?;
     let len = host::http_request(&b[..n], http_out()).map_err(|_| "network failure")?;
+    if koma_source_sdk::source_protocol::is_web_challenge(&http_out()[..len]) {
+        return Err("challenge_required");
+    }
     if len == 0 || len > 2 * MAX {
         return Err("HTTP response capacity exceeded");
     };

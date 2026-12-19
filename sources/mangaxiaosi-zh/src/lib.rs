@@ -459,6 +459,9 @@ fn fetch(url: &[u8], origin: &[u8]) -> R<Owned> {
         b"},\"timeoutMs\":15000,\"responseKind\":\"bodyText\"}",
     )?;
     let z = host::http_request(&dst[..n], http_out()).map_err(|_| "transport error")?;
+    if koma_source_sdk::source_protocol::is_web_challenge(&http_out()[..z]) {
+        return Err("challenge_required");
+    }
     if z >= MAX {
         return Err("HTTP envelope capacity");
     }
@@ -1086,6 +1089,7 @@ fn image_request(r: &[u8]) -> R<usize> {
 fn execute(op: &str, r: R<usize>) -> u32 {
     match r {
         Ok(n) => write_success_payload(op, n),
+        Err("challenge_required") => write_error(op, "challenge_required", "Web verification required"),
         Err(e) => write_error(op, "source_contract_error", e),
     }
 }

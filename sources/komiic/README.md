@@ -50,6 +50,7 @@ HTTP 成功且本次响应带新有效 `komiic-access-token` 后，用同域 Gra
 `get_authentication` 只读本地状态与镜像对应表单合同。已登录请求以官网 JWT 的 exp
 为边界，采用参考的提前一小时窗口，或遇到明确认证失效后以同域 `/auth/refresh`
 更新 Cookie。并发续期复用宿主原 Asset 的原代认领，账号查询通过才发布，失败保留旧代。
+支持 `source_authentication_refresh_v1` 的宿主打开账号页时，当前域的凭据进入同一续期窗口或已过期，状态查询只提示需要续期。宿主另调 `refresh_authentication`，复用同域更新和账号确认。旧宿主只在实际请求时续期。
 登出仅移除当前域的私有状态。最小宿主为 1.2.1，依赖
 `source_native_cookie_session_v1` 及原生认证/私有会话能力。
 

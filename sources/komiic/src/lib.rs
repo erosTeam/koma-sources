@@ -1041,6 +1041,14 @@ fn run_get_authentication(req: &[u8]) -> u32 {
     session::operation(req, "get_authentication")
 }
 
+#[no_mangle]
+pub extern "C" fn koma_source_refresh_authentication(req_ptr: u32, req_len: u32) -> u32 {
+    match read_request(req_ptr, req_len) {
+        Some(req) => session::operation(req, "refresh_authentication"),
+        None => write_error("refresh_authentication", "invalid_request", "empty request"),
+    }
+}
+
 fn run_authenticate(req: &[u8]) -> u32 {
     session::operation(req, "authenticate")
 }

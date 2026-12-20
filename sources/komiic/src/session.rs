@@ -503,6 +503,40 @@ fn logout(site: Site) -> Result<Value> {
     Ok(json!({"authenticated":false}))
 }
 
+// Status is always local. Only a supporting host can initiate a separate,
+// origin-bound renewal after validating the login descriptor.
+fn status(request: &[u8], site: Site) -> Result<Value> {
+    let session = read()?.filter(|s| s.token(site).is_some());
+    let mut data = json!({
+        "authentication": site.descriptor(),
+        "authenticated": session.as_ref().is_some_and(|s| s.expires(site) > s.now),
+    });
+    if koma_source_sdk::source_protocol::feature(request, b"source_authentication_refresh_v1")
+        && session.is_some_and(|s| s.expires(site) <= s.now.saturating_add(REFRESH_WINDOW_SECS))
+    {
+        data["refreshNeeded"] = json!(true);
+    }
+    Ok(data)
+}
+
+fn refresh_status(site: Site) -> Result<Value> {
+    let Some(session) = read()?.filter(|s| s.token(site).is_some()) else {
+        return Ok(json!({"authenticated":false}));
+    };
+    // Another request may already have renewed or replaced the account.
+    if session.expires(site) > session.now.saturating_add(REFRESH_WINDOW_SECS) {
+        return Ok(json!({"authenticated":true}));
+    }
+    let valid = session.expires(site) > session.now;
+    let authenticated = match renew(site, session) {
+        Ok(current) => current.token(site).is_some() && current.expires(site) > current.now,
+        Err(FetchError::AuthRequired) => false,
+        Err(FetchError::Network | FetchError::RateLimit | FetchError::ServerError) if valid => true,
+        Err(error) => return Err(error),
+    };
+    Ok(json!({"authenticated":authenticated}))
+}
+
 pub fn operation(request: &[u8], operation: &str) -> u32 {
     if !enabled(request) {
         return write_error(
@@ -513,10 +547,12 @@ pub fn operation(request: &[u8], operation: &str) -> u32 {
     }
     let site = Site::selected(request);
     let result = match operation {
-        "get_authentication" => read().map(|state| json!({
-            "authentication":site.descriptor(),
-            "authenticated":state.is_some_and(|session| session.token(site).is_some() && session.expires(site) > session.now),
-        })),
+        "get_authentication" => status(request, site),
+        "refresh_authentication"
+            if koma_source_sdk::source_protocol::feature(request, b"source_authentication_refresh_v1") =>
+        {
+            refresh_status(site)
+        }
         "authenticate" => authenticate(site),
         "logout" => logout(site),
         _ => return write_error(operation, "invalid_request", "unknown session operation"),

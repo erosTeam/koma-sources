@@ -23,6 +23,7 @@
 
 | 编号 | 问题 | 验证结果与限制 |
 | --- | --- | --- |
+| S497 | 上游周检 · 漫蛙等五源 | 漫蛙分页、Olympus 封面、嬉皮章号、少年ジャンプ＋杂志、咚漫题材待同步。Mitaku 见 S446。 |
 | S329 | 图片插件 · 水印处理 | 白底样本经实测，v5 已发布。与画面或文字重叠、部分缩放样本仍有限制。后续 v6 的算法优化单独提交。 |
 | S281 | 素材 · 六个图标 | 已更新五款，未核对深色背景和浏览首页。爱看漫待取得可核对的官方图标。 |
 | S199 | 无限动漫 · 空详情 | 原站及浏览器均出现空正文，原因未明。待原链接恢复或取得同作的可核实官方目录。 |
@@ -155,6 +156,19 @@
 | 插件与日志 | 包子横幅 v10 验证两张原图的首尾横幅和页尾白线。花火漫画的两条更新日志已上线。 |
 
 ## 时间线
+
+### S497 上游周检 · 章节、封面和目录
+
+- 2026-12-21 · 对照各源 README／NOTICE 固定提交、上周上游 `f8ef75b4` 和本周 `d02d087d`。以下均为本机源码对照，未做原站或真机验证，待同步。
+- 漫蛙 [#22048](https://github.com/keiyoushi/extensions-source/pull/22048) · `src/zh/manwa/Manwa.kt` 逐页跟随 `.chapter-page-nav a` 的“下一页”，并从 `.img-hosts > a` 读取图源。Koma `sources/manwa/src/lib.rs::pages` 只读取首个文档，分段章节会缺后续图片，固定图源选项可能过期。保留现有镜像与章节身份。
+- Olympus Scanlation [#22072](https://github.com/keiyoushi/extensions-source/pull/22072) · `src/es/olympusscanlation/Dto.kt` 与 `OlympusScanlation.kt` 按站点基址补全相对封面。Koma `sources/olympusscanlation/src/protocol.rs::as_item` 和 `runtime.rs::item` 原样传入 cover，列表和详情可能缺图。Koma 已按数字 ID 重新查询 slug，未认定存在相同刷新 404。
+- 嬉皮漫画 [#22080](https://github.com/keiyoushi/extensions-source/pull/22080) · `src/zh/xipimanhua/Dto.kt` 从标题识别小数和中文章号。`sources/xipimanhua/src/lib.rs` 只填位置与日期，按编号排序缺少源提供的章号。应保留 hid、原顺序及无编号章节。
+- 少年ジャンプ＋ [#21996](https://github.com/keiyoushi/extensions-source/pull/21996) · `ShonenJumpPlus.kt` 和共享 `GigaViewer.kt`、`Dto.kt` 新增週刊少年ジャンプ、ジャンプSQ.、ウルトラジャンプ三刊与分期目录。`sources/shonenjumpplus-ja/src/lib.rs` 未接入杂志集合和期号路径。
+- 咚漫 [DongmanManhua.kt](https://github.com/keiyoushi/extensions-source/commit/c3c4d81c2ee6efaa68de5c9b1ce1852c24e50dad) · 上游按空格拆分详情 .genre。`sources/dongmanmanhua/src/lib.rs` 列表摘要把整段当成单项，详情没有输出题材，需分开核对。
+
+### S446 Mitaku
+
+- 2026-12-21 · [#22098](https://github.com/keiyoushi/extensions-source/pull/22098) 的 `src/all/mitaku/Mitaku.kt` 从分类改为全站 /page/{n}，并读取详情 Cosplayer 与介绍。`sources/mitaku/src/protocol.rs` 默认仍限 ero-cosplay，详情作者与介绍为空。已有 og:image，不重复登记封面。待补全站入口并保留现有分类。仅本机源码对照，未实测。
 
 ### S054 爱看漫
 

@@ -1,5 +1,11 @@
 # 禁漫天堂 JM
 
+## 列表数据与榜单
+
+[JMcomic3 Flutter 的数据模型](https://github.com/MrYu-JMComic/JMcomic3-flutter/blob/main/lib/basic/entities.dart)定义日榜、周榜、月榜、最多爱心及两级分类。Koma 的 `get_listings` 增加对应入口，`get_manga_list` 使用原 `categories/filter` 接口的 `mv_t`、`mv_w`、`mv_m` 和 `tf` 排序。热门、最近更新、关键词搜索及分类 slug 继续使用既有规则。
+
+列表摘要直接复用回包作者与两级分类，分行展示。列表条目不逐部拉取详情。普通标题直接返回，包含实体或需要 HTML 字符规范化的标题继续使用宿主解析。
+
 ## 0.1.19 作品接口超时
 
 上游 `fetchMangaUpdate` 读取 `album`。Koma 的详情、目录及阅读前的章节归属校验都要读取该接口。实测部分线路建立连接后超过 30 秒才返回首字节，因此只将该接口的等待上限从宿主默认 15 秒调到 45 秒。保留上游随机选择 API 主机、传输失败后下次重新选线和每两秒三次请求的限制，不改变图片请求。

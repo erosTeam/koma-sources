@@ -383,7 +383,7 @@ impl Context {
     fn cover(&self, id: &str) -> String {
         cover_url(&self.mirror, id)
     }
-    fn card(&self, v: &Value) -> R<Value> {
+    fn card(&self, v: &Value, request: &[u8]) -> R<Value> {
         let id = number_id(&v["id"])?;
         // JM may return a real album with an empty name. Keep its ID and let
         // the host use its existing title fallback for that individual card.
@@ -396,9 +396,28 @@ impl Context {
                 }
             }
         }
-        Ok(
-            json!({"id":format!("jmcomic:{}",id),"title":title,"authors":v["author"].as_str().map(|s|alloc::vec![s]).unwrap_or_default(),"tags":tags,"cover":{"kind":"url","url":self.cover(&id)},"url":format!("https://{}/album/{}/",self.mirror,id),"contentRating":"nsfw"}),
-        )
+        let author = v["author"].as_str();
+        let mut item = json!({
+            "id":format!("jmcomic:{}",id),"title":title,
+            "authors":author.map(|s|alloc::vec![s]).unwrap_or_default(),"tags":tags,
+            "cover":{"kind":"url","url":self.cover(&id)},
+            "url":format!("https://{}/album/{}/",self.mirror,id),"contentRating":"nsfw"
+        });
+        if protocol::feature(request, koma_source_sdk::list_info::HOST_FEATURE) {
+            let mut info = Vec::new();
+            if let Some(author) = author.map(str::trim).filter(|s| !s.is_empty() && s.len() <= 512) {
+                info.push(json!({"type":"text","text":entities(author).unwrap_or_else(|_| author.to_string())}));
+            }
+            let categories: Vec<_> = tags.iter()
+                .filter_map(|tag| entities(tag.trim()).ok())
+                .filter(|tag| !tag.is_empty() && tag.len() <= 96)
+                .collect();
+            if !categories.is_empty() {
+                info.push(json!({"type":"tags","items":categories}));
+            }
+            item["listInfo"] = json!(info);
+        }
+        Ok(item)
     }
     fn blocked(&self, v: &Value) -> bool {
         let tags = v["tags"].as_array();
@@ -413,6 +432,11 @@ impl Context {
     }
 }
 fn entities(s: &str) -> R<String> {
+    // Plain text needs no host HTML calls. Keep the previous parser for entities
+    // and input where HTML normalizes line endings or replaces NUL.
+    if s.len() < 65536 && !s.bytes().any(|b| matches!(b, b'&' | b'\r' | 0)) {
+        return Ok(s.to_string());
+    }
     // Attribute parsing decodes entities without collapsing title whitespace or
     // interpreting literal title markup (Parser.unescapeEntities in the reference).
     let text = s.replace('"', "&quot;").replace('<', "&lt;");
@@ -791,10 +815,18 @@ fn selected<'a>(filters: &'a Value, key: &str, default: &'a str, allowed: &[&str
     }
     Ok(s)
 }
-fn list(c: &Context, input: &Value, search: bool) -> R<Value> {
+const LISTINGS: &[(&str, &str, &str, &str)] = &[
+    ("popular", "热门", "mv", ""),
+    ("latest", "最近更新", "mr", ""),
+    ("daily", "日榜", "mv", "t"),
+    ("weekly", "周榜", "mv", "w"),
+    ("monthly", "月榜", "mv", "m"),
+    ("favorites_rank", "最多爱心", "tf", ""),
+];
+
+fn list(c: &Context, input: &Value, request: &[u8], search: bool) -> R<Value> {
     let a = &input["args"];
-    let page =
-        request_page_number(&serde_json::to_vec(input).map_err(|_| E::from("invalid_request"))?);
+    let page = request_page_number(request);
     if page == 0 || page > 100000 {
         return Err("invalid_request".into());
     }
@@ -832,16 +864,15 @@ fn list(c: &Context, input: &Value, search: bool) -> R<Value> {
             json!({"items":card.into_iter().collect::<Vec<_>>(),"page":{"hasMore":false,"nextCursor":null}}),
         );
     }
-    let sort = selected(
-        filters,
-        "sort",
-        if !search && a["listingId"] == "popular" {
-            "mv"
-        } else {
-            "mr"
-        },
-        &["mr", "mv", "tf", "mp"],
-    )?;
+    let (default_sort, default_time) = if search {
+        ("mr", "")
+    } else {
+        LISTINGS.iter()
+            .find(|(id, _, _, _)| a["listingId"].as_str() == Some(*id))
+            .map(|(_, _, sort, time)| (*sort, *time))
+            .unwrap_or(("mr", ""))
+    };
+    let sort = selected(filters, "sort", default_sort, &["mr", "mv", "tf", "mp"])?;
     let mut keywords = Vec::new();
     if !query.trim().is_empty() {
         keywords.push(query.to_string())
@@ -861,7 +892,7 @@ fn list(c: &Context, input: &Value, search: bool) -> R<Value> {
     // endpoint silently returns the default feed for this otherwise valid slug.
     let category_search = keywords.is_empty() && category == "禁漫汉化组";
     let data = if keywords.is_empty() && !category_search {
-        let time = selected(filters, "time", "", &["", "t", "w", "m"])?;
+        let time = selected(filters, "time", default_time, &["", "t", "w", "m"])?;
         let order = if sort == "mv" && !time.is_empty() {
             format!("mv_{}", time)
         } else {
@@ -913,7 +944,7 @@ fn list(c: &Context, input: &Value, search: bool) -> R<Value> {
     };
     let mut out = Vec::new();
     for v in cards {
-        let card = c.card(v)?;
+        let card = c.card(v, request)?;
         if !c.blocked(&card) {
             out.push(card)
         }
@@ -982,9 +1013,11 @@ fn dispatch(op: &str, r: &[u8]) -> R<Value> {
     protocol::request(r).map_err(E::from)?;
     let input = json_value(r)?;
     match op {
-        "get_listings" => Ok(
-            json!({"listings":[{"id":"popular","name":"热门","supportsFilters":false},{"id":"latest","name":"最新","supportsFilters":false}]}),
-        ),
+        "get_listings" => Ok(json!({
+            "listings":LISTINGS.iter().map(|(id,name,_,_)|
+                json!({"id":id,"name":name,"supportsFilters":false})
+            ).collect::<Vec<_>>()
+        })),
         "get_settings" => Ok(
             json!({"settings":[{"id":"preferred_mirror","name":"网站线路","kind":"select","default":"0","options":MIRRORS.iter().enumerate().map(|(i,h)|json!({"label":h,"value":i.to_string()})).collect::<Vec<_>>()},{"id":"BLOCK_GENRES_LIST","name":"屏蔽词列表","kind":"text","default":"// 例如 \"YAOI cos 扶他 毛絨絨 獵奇 韩漫 韓漫\", 关键词之间用空格分离, 大小写不敏感, \"//\"后的字符会被忽略"}]}),
         ),
@@ -1025,8 +1058,8 @@ fn dispatch(op: &str, r: &[u8]) -> R<Value> {
             }
             let c = Context::new(r, &input)?;
             match op {
-                "search" => list(&c, &input, true),
-                "get_manga_list" => list(&c, &input, false),
+                "search" => list(&c, &input, r, true),
+                "get_manga_list" => list(&c, &input, r, false),
                 "get_manga" => {
                     let id = req_id(&input, "mangaId", "jmcomic:")?;
                     let a = c.album(&id)?.ok_or_else(|| E::from("not_found"))?;

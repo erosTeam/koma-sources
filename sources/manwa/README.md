@@ -7,8 +7,8 @@
 | 排行和更新 | `get_manga_list` 的热门只取 `/rank` 的 `#rankList_2`，无分页。更新从 `args.page.cursor` 计算 `/getUpdate?page=(页号-1)*15&date=`，按 `total` 决定下一页；另从有图源设置的 `/update` 读取图片基址。无独立首页。 |
 | 分类与搜索 | `search` 的空词或含半角连字符走 `/booklist`；其余词走 `/search?keyword=`。分类保留状态、类型、地区、排序默认值及复数标签，选择“全部”时去掉 `tag` 参数。旧请求仍可携带标签，现行界面从顶层题材栏目直达。首屏省略页号，末项为“下一页”才继续。 |
 | 详情与章节 | 保留原站标题、作者兼画师、封面、简介、更新状态和标签。详情和目录均调用 `/book/{id}`，目录按上游倒序并使用 SDK 显式章序。整书更新日期仅赋给最新章。没有原文 Markdown 渲染时使用可读纯文本。 |
-| 正文 | `get_pages` 先发送最佳努力的 `pv.gif` 请求，再取章节文档中 `#cp_img > div.img-content > img[data-r-src]`。保留原图顺序。`get_image_request` 识别 `?v=20220724`，封面及正文交给独立随包处理器，按原站客户端的 AES-128-CBC 固定 IV 和 NoPadding 还原。其余图片按普通 URL 读取。 |
-| 站点和图源设置 | 保留上游五个预置镜像，自定义 HTTPS 站点覆盖镜像。预置镜像用 `homepageChoices` 同步普通官网入口。任意自定义域名无法经现有静态主页声明同步，作品外链仍按当前站点生成。图源选择提供三个独立官网章节快照共同确认的随机与图源 1–3，作用于章节及更新页的 `?img_host=`。现有宿主只接收成功目录的设置候选，未来若站点新增图源，需要更新源包或扩展宿主协议。 |
+| 正文 | `get_pages` 按 [#22048](https://github.com/keiyoushi/extensions-source/pull/22048) 跟随章内“下一页”链接，逐段读取 `#cp_img > div.img-content > img[data-r-src]`。保留原图顺序。`get_image_request` 识别 `?v=20220724`，封面及正文交给独立随包处理器，按原站客户端的 AES-128-CBC 固定 IV 和 NoPadding 还原。其余图片按普通 URL 读取。 |
+| 站点和图源设置 | 保留上游五个预置镜像，自定义 HTTPS 站点覆盖镜像。预置镜像用 `homepageChoices` 同步普通官网入口。任意自定义域名无法经现有静态主页声明同步，作品外链仍按当前站点生成。图源选择提供三个独立官网章节快照共同确认的随机与图源 1–3，作用于章节及更新页的 `?img_host=`。对照 [Manwa.kt](https://github.com/keiyoushi/extensions-source/blob/d02d087d5c96559e39c7be52c360d594949de213/src/zh/manwa/src/eu/kanade/tachiyomi/extension/zh/manwa/Manwa.kt)，`pages` 读取首段的 `.img-hosts > a`，在整章成功后用安装范围的本地缓存保留该镜像的公开线路。设置页只读同站选项，保留已选线路，未发现或无缓存能力时沿用预置项。章节身份仍取原路径；分页请求不传递到其他域名。 |
 | 镜像地址发现 | 站点请求失败时在已知错误响应范围内解析原上游地址页的 `lks`，发现的同站候选随源错误消息返回。宿主不持久化失败响应中的镜像，当前 App 的通用错误 UI 也不展示该消息；源不会静默切换或改写用户选择。 |
 | 正式登录 | 固定上游阅读公开目录，无账号取用、登录、授权 Cookie、注册和付费阅读协议。站点自己的账号入口通过普通官网使用。 |
 

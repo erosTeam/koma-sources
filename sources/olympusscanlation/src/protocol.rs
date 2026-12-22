@@ -18,11 +18,16 @@ fn slug(id: &str) -> Result<String> {
     Ok(getwork(id)?["slug"].as_str().ok_or("parse_error")?.into())
 }
 fn as_item(m: &Value) -> Result<Value> {
-    Ok(item(
+    let mut result = item(
         &text(&m["id"]),
         m["name"].as_str().ok_or("parse_error")?,
-        m["cover"].as_str().ok_or("parse_error")?,
-    ))
+        "",
+    );
+    result["cover"] = match m["cover"].as_str().and_then(|s| port_support::absolute(BASE, s).ok()) {
+        Some(url) => json!({"kind":"url","url":url.as_str(),"headers":{"Referer":BASE}}),
+        None => json!({"kind":"none"}),
+    };
+    Ok(result)
 }
 fn browse(v: &Value, search: bool) -> Result<Value> {
     let n = pg(v)?;

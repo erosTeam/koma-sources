@@ -203,6 +203,13 @@
         "en": "Mitaku is an adult photography archive featuring cosplay, glamour and nude photo sets by creators from Europe, North America and other regions.",
         "ja": "Mitakuは欧米などのコスプレクリエイターを中心とした成人向け写真アーカイブ。コスプレ、グラマー、ヌードの写真集を収録する。",
         "ko": "Mitaku는 유럽과 북미 등 여러 지역의 코스프레 창작자를 중심으로 코스프레, 글래머, 누드 화보를 수록하는 성인 사진 아카이브다."
+      },
+      "listing.all": {
+        "zh-Hans": "全部图集",
+        "zh-Hant": "全部圖集",
+        "en": "All galleries",
+        "ja": "すべての写真集",
+        "ko": "전체 화보"
       }
     }
   },

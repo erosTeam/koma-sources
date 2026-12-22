@@ -35,3 +35,7 @@ ID com.olympusscanlation.koma；版本0.1.1，API0.2，language=es，safe/nsfw=f
 ## 筛选状态机兼容修正（197 / 237复验）
 
 两个榜单各自按原站顺序打开。题材和状态筛选随关键词提交。NovelCool的search仅按filters.order决定搜索排序，get_manga_list仅按listingId决定榜单端点，不允许默认popular筛选覆盖latest。依据为用户核实的SourceBrowsePage/BrowseViewModel状态机和jcomic/mycomic的SDK范本。验证证据dist/wave-34/filter-scope-fix；未改宿主、Comics Kingdom或其他既有源。
+
+## 0.1.8 上游 #22072
+
+对照 Keiyoushi d02d087d5c96559e39c7be52c360d594949de213 的 Olympus DTO 与详情刷新。列表及详情共用 as_item，将 cover 相对站点根地址解析为 HTTP(S) 绝对地址；绝对地址保持目标，缺失或无效封面不构造图片。get_manga 每次请求 series/{slug} 后重新转换封面，避免沿用列表旧值。保留现有 Referer 和作品 ID。

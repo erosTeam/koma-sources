@@ -2281,7 +2281,7 @@ dependencies = [
 
 [[package]]
 name = "koma_dongmanmanhua_source"
-version = "0.1.16"
+version = "0.1.17"
 dependencies = [
  "koma_source_sdk",
 ]
@@ -3683,7 +3683,7 @@ dependencies = [
 
 [[package]]
 name = "koma_manwa_source"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "base64 0.22.1",
  "dlmalloc",
@@ -3805,7 +3805,7 @@ dependencies = [
 
 [[package]]
 name = "koma_mitaku_source"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "dlmalloc",
  "koma_source_sdk",
@@ -4129,7 +4129,7 @@ dependencies = [
 
 [[package]]
 name = "koma_olympusscanlation_source"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "dlmalloc",
  "koma_source_sdk",
@@ -4456,7 +4456,7 @@ dependencies = [
 
 [[package]]
 name = "koma_shonenjumpplus_ja_source"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "dlmalloc",
  "koma_source_sdk",
@@ -5141,7 +5141,7 @@ dependencies = [
 
 [[package]]
 name = "koma_xipimanhua_source"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "base64 0.22.1",
  "dlmalloc",

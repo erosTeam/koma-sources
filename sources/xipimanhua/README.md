@@ -17,3 +17,5 @@
 本次版本 0.1.6 的简介参考[站点资料](https://m.hipmh.com/)。宿主按栏目 ID 恢复浏览位置，普通栏目请求不携带筛选；搜索筛选仅用于有关键词的入口。
 
 对照 [Keiyoushi #21774](https://github.com/keiyoushi/extensions-source/pull/21774)，有宿主时钟时，非热门列表和章节目录使用站点支持的刷新参数。目录各页共用同一个时间戳。详情合并站点的分类、题材、标签和别名。作品 mid 与章节 hid 沿用。
+
+对照 [Keiyoushi #22080](https://github.com/keiyoushi/extensions-source/pull/22080)（`d02d087d`）：`get_chapters → run_get_chapters` 保留原站倒序、完整 hid 和无编号条目，按标题依次识别带话／章后缀、带第前缀及独立中文数字的章号，包含小数；编号交由宿主用于按编号排序。未改变目录请求、分页、正文、设置或其他能力。

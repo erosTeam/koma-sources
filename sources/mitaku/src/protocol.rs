@@ -157,7 +157,8 @@ fn run_get_listings(r: &[u8]) -> u32 {
         (|| {
             port::input(r)?;
             let rows = alloc::vec![
-                json!({"id":"ero-cosplay","kind":"popular","name":label(r,POPULAR_KEY)?,"supportsPaging":true,"supportsFilters":false}),
+                json!({"id":"popular","kind":"popular","name":label(r,"listing.all")?,"supportsPaging":true,"supportsFilters":false}),
+                json!({"id":"ero-cosplay","kind":"custom","name":label(r,POPULAR_KEY)?,"supportsPaging":true,"supportsFilters":false}),
                 json!({"id":"sexy-set","kind":"custom","name":label(r,"filter.sexy_set")?,"supportsPaging":true,"supportsFilters":false}),
                 json!({"id":"nude","kind":"custom","name":label(r,"filter.nude")?,"supportsPaging":true,"supportsFilters":false}),
             ];
@@ -310,8 +311,26 @@ fn detail(id: &str, d: &Node) -> Result<Value> {
         .iter()
         .map(Node::text)
         .collect::<Result<Vec<_>>>()?;
+    // Preserve the upstream information paragraphs and omit download credentials/links.
+    let mut authors = Vec::new();
+    let mut lines = Vec::new();
+    for p in d.all("article .entry-content > p")? {
+        let text = p.text()?;
+        let text = text.trim();
+        if let Some((key, value)) = text.split_once(':') {
+            let (key, value) = (key.trim(), value.trim());
+            if key == "Cosplayer" && !value.is_empty() && authors.is_empty() {
+                authors.push(String::from(value));
+            }
+            if !value.is_empty() && key != "Password Download" && key != "Ouo" {
+                lines.push(format!("{key}: {value}"));
+            }
+        } else if !text.is_empty() {
+            lines.push(String::from(text));
+        }
+    }
     Ok(
-        json!({"id":id,"title":name,"cover":image(&thumb)?,"authors":[],"tags":tags,"description":"","language":"all","status":"completed","contentRating":"nsfw","links":[{"kind":"source","url":format!("{BASE}{id}")}]}),
+        json!({"id":id,"title":name,"cover":image(&thumb)?,"authors":authors,"tags":tags,"description":lines.join("\n"),"language":"all","status":"completed","contentRating":"nsfw","links":[{"kind":"source","url":format!("{BASE}{id}")}]}),
     )
 }
 fn browse(v: &Value, search: bool) -> Result<Value> {
@@ -319,7 +338,8 @@ fn browse(v: &Value, search: bool) -> Result<Value> {
     let args = &v["args"];
     let listing_cat = if !search {
         match args["listingId"].as_str() {
-            None | Some("popular") | Some("ero-cosplay") => "ero-cosplay",
+            None | Some("popular") => "",
+            Some("ero-cosplay") => "ero-cosplay",
             Some("sexy-set") => "sexy-set",
             Some("nude") => "nude",
             _ => return Err("unsupported"),
@@ -337,7 +357,11 @@ fn browse(v: &Value, search: bool) -> Result<Value> {
         u.set_path(&format!("/page/{n}"));
         u.query_pairs_mut().append_pair("s", query);
     } else if !search {
-        u.set_path(&format!("/category/{listing_cat}/page/{n}"));
+        if listing_cat.is_empty() {
+            u.set_path(&format!("/page/{n}"));
+        } else {
+            u.set_path(&format!("/category/{listing_cat}/page/{n}"));
+        }
     } else {
         let f = &args["filters"];
         let category = f["category"].as_str().unwrap_or("");
@@ -358,7 +382,7 @@ fn browse(v: &Value, search: bool) -> Result<Value> {
                 .map_err(|_| "internal_error")?
                 .extend(["tag", &tag, "page", &format!("{n}")]);
         } else {
-            u.set_path(&format!("/category/ero-cosplay/page/{n}"));
+            u.set_path(&format!("/page/{n}"));
         }
     }
     let d = doc(u.as_str(), false)?;

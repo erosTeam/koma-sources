@@ -98,7 +98,6 @@ koma_source_sdk::koma_source_helpers!();
 enum Fetch {
     Document,
     Xhr,
-    Image,
 }
 impl Fetch {
     fn headers(self) -> Value {
@@ -109,7 +108,6 @@ impl Fetch {
             Self::Xhr => {
                 json!({"Accept":"application/json,*/*;q=0.8","X-Requested-With":"XMLHttpRequest"})
             }
-            Self::Image => json!({"Accept":"image/*,*/*;q=0.8"}),
         }
     }
 }
@@ -514,7 +512,87 @@ fn run_get_chapters(request: &[u8]) -> ChapterResult<'_, &'static str> {
         .map_err(port::chapter_error)
 }
 
-fn pages(site: &Site<'_>) -> Result<Value> {
+fn image_choice(raw: &str) -> bool {
+    raw.strip_prefix("?img_host=")
+        .is_some_and(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
+}
+
+fn image_choices(doc: &Node) -> Result<Vec<Value>> {
+    let mut seen = BTreeSet::new();
+    let mut options = Vec::new();
+    for link in doc.all(".img-hosts > a")? {
+        let raw = link.attr("href")?;
+        let label = link.text()?;
+        if image_choice(&raw) && !label.is_empty() && seen.insert(raw.clone()) {
+            options.push(json!({"value":raw, "label":label}));
+        }
+    }
+    Ok(options)
+}
+
+// Only the public option labels and query suffixes are cached. The host's
+// local RPC also works in offline settings and never changes the selection.
+fn saved_lines() -> Result<Value> {
+    let request = br#"{"type":"private_session","version":1,"op":"peek"}"#;
+    let n = host::http_request(request, http_out()).map_err(|_| "internal_error")?;
+    let result: Value = serde_json::from_slice(&http_out()[..n]).map_err(|_| "parse_error")?;
+    if result["ok"] != true {
+        return Err("internal_error");
+    }
+    Ok(result)
+}
+
+fn remember_lines(origin: &str, options: &[Value]) -> Result<()> {
+    use koma_source_sdk::session::{PrivateSession, Transaction};
+    let old = saved_lines()?;
+    let data = json!({"origin":origin, "options":options}).to_string();
+    if old["value"].as_str() == Some(&data) {
+        return Ok(());
+    }
+    let replace = old["versionTag"].as_str().map(str::as_bytes);
+    if let Transaction::Owner { lease } =
+        PrivateSession::begin(replace, http_req_buf(), http_out())?
+    {
+        let token = lease.to_vec();
+        if let Err(e) = PrivateSession::commit(&token, data.as_bytes(), http_req_buf(), http_out())
+        {
+            let _ = PrivateSession::abort(&token, http_req_buf(), http_out());
+            return Err(e);
+        }
+    }
+    Ok(())
+}
+
+fn cached_options(input: &Value, request: &[u8]) -> Option<Vec<Value>> {
+    if !source_protocol::feature(request, b"source_private_session_v1") {
+        return None;
+    }
+    let current = json!({"settings":input["args"]["settingValues"]});
+    let site = Site::new(&current).ok()?;
+    let data: Value = serde_json::from_str(saved_lines().ok()?["value"].as_str()?).ok()?;
+    if data["origin"] != site.base.as_str() {
+        return None;
+    }
+    let mut options = Vec::new();
+    options.push(json!({"value":"","label":"原站默认"}));
+    for row in data["options"].as_array()? {
+        let value = row["value"].as_str()?;
+        let label = row["label"].as_str()?;
+        if !image_choice(value) || label.is_empty() {
+            return None;
+        }
+        options.push(json!({"value":value,"label":label}));
+    }
+    // Retain the user's selection even if this chapter didn't list it.
+    if let Some(saved) = current["settings"]["imageHost"].as_str() {
+        if image_choice(saved) && !options.iter().any(|row| row["value"] == saved) {
+            options.push(json!({"value":saved,"label":format!("图源 {}", &saved[10..])}));
+        }
+    }
+    Some(options)
+}
+
+fn pages(site: &Site<'_>, request: &[u8]) -> Result<Value> {
     let route = site.input["args"]["chapterId"]
         .as_str()
         .ok_or("invalid_request")?;
@@ -522,28 +600,49 @@ fn pages(site: &Site<'_>) -> Result<Value> {
     if chapter.path() == "/" || numeric_work(&chapter) {
         return Err("invalid_request");
     }
-    // Best-effort pixel sent to the selected site before the chapter, as in the reference.
-    let _ = site.get(&site.url("/static/images/pv.gif")?, Fetch::Image);
-    let url = site.image_route(chapter.clone())?;
-    let doc = site.document(&url)?;
-    let pages = doc
-        .all("#cp_img > div.img-content > img[data-r-src]")?
-        .iter()
-        .enumerate()
-        .map(|(index, img)| {
-            Ok(port::page(
-                index,
-                identity(&chapter),
-                port::absolute(url.as_str(), &img.attr("data-r-src")?)?,
-            ))
-        })
-        .collect::<Result<Vec<_>>>()?;
-    if pages.is_empty() {
-        return Err("chapter_unavailable");
+    let mut url = site.image_route(chapter.clone())?;
+    let mut seen = BTreeSet::new();
+    let mut pages = Vec::new();
+    let mut options = Vec::new();
+    loop {
+        if !seen.insert(url.clone()) {
+            return Err("parse_error");
+        }
+        let doc = site.document(&url)?;
+        if pages.is_empty()
+            && source_protocol::feature(request, b"source_private_session_replace_v1")
+        {
+            options = image_choices(&doc).unwrap_or_default();
+        }
+        let images = doc.all("#cp_img > div.img-content > img[data-r-src]")?;
+        if images.is_empty() {
+            return Err("chapter_unavailable");
+        }
+        for img in images {
+            let image = port::absolute(url.as_str(), &img.attr("data-r-src")?)?;
+            pages.push(port::page(pages.len(), identity(&chapter), image));
+        }
+        // Follow only the in-chapter pager. A missing segment must not leave
+        // the reader or downloader with a successful but truncated page list.
+        let mut next = None;
+        for link in doc.all(".chapter-page-nav a")? {
+            if link.text()? == "下一页" {
+                let href = link.attr("href")?;
+                if !href.trim().is_empty() {
+                    let target = port::absolute(url.as_str(), &href)?;
+                    next = Some(site.url(target.as_str())?);
+                    break;
+                }
+            }
+        }
+        let Some(target) = next else { break };
+        url = target;
+    }
+    if !options.is_empty() && !host::check_cancel() {
+        let _ = remember_lines(site.base.as_str(), &options);
     }
     Ok(json!({"pages":pages}))
 }
-
 fn encrypted(url: &Url) -> bool {
     url.fragment().is_none() && url.query() == Some(ENCODED_QUERY)
 }
@@ -564,15 +663,17 @@ fn image_request(input: &Value, request: &[u8]) -> Result<Value> {
     Ok(image)
 }
 
-fn settings() -> Value {
+fn settings(input: &Value, request: &[u8]) -> Value {
     let mirrors = MIRRORS
         .iter()
         .map(|mirror| json!({"value":mirror,"label":mirror}))
         .collect::<Vec<_>>();
-    let image_hosts = IMAGE_HOSTS
-        .iter()
-        .map(|(value, label)| json!({"value":value,"label":label}))
-        .collect::<Vec<_>>();
+    let image_hosts = cached_options(input, request).unwrap_or_else(|| {
+        IMAGE_HOSTS
+            .iter()
+            .map(|(value, label)| json!({"value":value,"label":label}))
+            .collect::<Vec<_>>()
+    });
     json!({"settings":[
         {"id":"mirror","kind":"select","name":"使用镜像网址","default":MIRRORS[0],"options":mirrors},
         {"id":"customUrl","kind":"text","name":"自定义 URL","default":"","description":"HTTPS 站点地址，优先于所选镜像。"},
@@ -598,7 +699,7 @@ fn dispatch(operation: &str, request: &[u8]) -> Result<Value> {
             return Ok(output);
         }
         "get_filters" => return Ok(json!({"filters":[],"useSearchForFilters":false})),
-        "get_settings" => return Ok(settings()),
+        "get_settings" => return Ok(settings(&input, request)),
         "get_image_request" => return image_request(&input, request),
         _ => {}
     }
@@ -619,7 +720,7 @@ fn dispatch(operation: &str, request: &[u8]) -> Result<Value> {
             None => Err("invalid_request"),
         },
         "get_manga" => details(&site),
-        "get_pages" => pages(&site),
+        "get_pages" => pages(&site, request),
         _ => Err("not_implemented"),
     }
 }

@@ -2,17 +2,17 @@
 
 Mitaku 收录 Hana Bunny – Bela Dimitrescu 等 Cosplay 写真，按角色、模特与标签查找套图。混合帖子仅保留图片，不收录纯视频。
 
-ID `com.mitaku.koma`，language=all，version=0.1.0，API0.2，nsfw=true/contentRating=nsfw，minAppVersion1.5.5。Mihon sourceId `7541045796029140694`；key `mitaku/all/1` 经MD5前8字节大端清除符号位。work/chapter保留原站以/开头的图集路径；单图集一个章节，页序与固定上游一致，不插入封面或推荐图。
+ID `com.mitaku.koma`，language=all，version=0.1.5，API0.2，nsfw=true/contentRating=nsfw，minAppVersion1.5.5。Mihon sourceId `7541045796029140694`；key `mitaku/all/1` 经MD5前8字节大端清除符号位。work/chapter保留原站以/开头的图集路径；单图集一个章节，页序与固定上游一致，不插入封面或推荐图。
 
 ## 移植前的源码对照
 
-固定Keiyoushi [8d597e1bdbb0d9d961d941128703eaeb4bc8d1e3](https://github.com/keiyoushi/extensions-source/tree/8d597e1bdbb0d9d961d941128703eaeb4bc8d1e3)，实际读取本站build.gradle.kts、Mitaku.kt/Filters.kt或Masonry.kt/Filters.kt；请求与SDK导出宏、port_support.rs HTTP/Node、runtime::Context、localization::Catalog和GroupedChapters调用链逐项核准。
+原移植固定Keiyoushi [8d597e1bdbb0d9d961d941128703eaeb4bc8d1e3](https://github.com/keiyoushi/extensions-source/tree/8d597e1bdbb0d9d961d941128703eaeb4bc8d1e3)，本次按 [d02d087d5c96559e39c7be52c360d594949de213](https://github.com/keiyoushi/extensions-source/tree/d02d087d5c96559e39c7be52c360d594949de213) 同步列表和详情，实际读取本站build.gradle.kts、Mitaku.kt/Filters.kt或Masonry.kt/Filters.kt；请求与SDK导出宏、port_support.rs HTTP/Node、runtime::Context、localization::Catalog和GroupedChapters调用链逐项核准。
 
 | 行为 | 上游 → Koma操作 → 源内消费 |
 | --- | --- |
-| 列表/分页 | Mitaku Ero Cosplay分类/page/n，无独立latest，supportsLatest=false → get_manga_list → browse；只声明Cosplay栏目，latest请求返回unsupported。每个卡片过滤(Video)后验证正文存在图片锚点，无图片则不进入列表；原站wp-pagenavi决定cursor。额外逐帖GET是排除无图帖的明确适配，不伪造热榜。 |
-| 搜索/筛选 | 搜索优先词query，其次category，其次单个tag；标签小写并以短横线连接 → search/get_filters → browse/filters。保留Any/Ero Cosplay/Nude/Sexy Set，明确去掉上游Online Video纯视频分类；其他视频与0锚点帖子同样不收录，混合贴保留全部原图。 |
-| 详情/目录 | 原站图集路径 → get_manga/get_chapters → detail/gallery；先验证正文原图存在再返回单章，目录使用原URL稳定ID与原图张数，status=completed。 |
+| 列表/分页 | 上游全站/page/n，无独立latest，supportsLatest=false → get_manga_list → browse；默认全部图集，保留原Cosplay、Sexy Set、Nude分类栏目，latest请求返回unsupported。每个卡片过滤(Video)后验证正文存在图片锚点，无图片则不进入列表；原站wp-pagenavi决定cursor。额外逐帖GET是排除无图帖的明确适配，不伪造热榜。 |
+| 搜索/筛选 | 搜索优先词query，其次category，其次单个tag，无筛选回退全站；标签小写并以短横线连接 → search/get_filters → browse/filters。保留Any/Ero Cosplay/Nude/Sexy Set，明确去掉上游Online Video纯视频分类；其他视频与0锚点帖子同样不收录，混合贴保留全部原图。 |
+| 详情/目录 | 原站图集路径 → get_manga/get_chapters → detail/gallery；先验证正文原图存在再返回单章，目录使用原URL稳定ID与原图张数，status=completed。detail从正文段落提取Cosplayer作为作者和简介，过滤上游排除的下载信息；Koma输出纯文本，非上游Markdown格式。 |
 | 正文/归属 | 只取a.msacwl-img-link data-mfp-src优先，否则href；图片扩展校验排除video/iframe，不取全页img。 get_pages核对mangaId与chapterId同一图集，保留DOM顺序，不合并或重排图片。 |
 | 图片/安全 | get_image_request仅允许HTTPS本站与精确mitaku.net，禁止外域、凭据、非标准端口、fragment，发送公开Referer。无登录、账号、挑战绕过或响应头读取；不会误处理宿主String/Array头值。 |
 | UI/能力 | SOURCE_INFO固定英文基准与metadata/presentation同一文案投影；get_listings/get_filters、图库章名和错误按宿主environment/source_localization_v1选择五语；站方图集名和标签原样保留。无上游设置，settings=false并返回空schema；无首页或评论。 |

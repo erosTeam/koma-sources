@@ -1,4 +1,4 @@
-# DongmanManhua 0.1.4
+# DongmanManhua 0.1.17
 
 ## 书源简介
 
@@ -35,3 +35,9 @@
 官网公开目录可缺少中间话数，例如第 10 话的官网下一话为第 11 话，但公开列表下一条已是后记。只有同一目录内 data-episode-no 与链接一致、且集数连续的条目自动跨章。
 
 章节评论沿用咚漫原站网页 `GET /v2/comment` 的时间顺序和页码。仅显示原站允许访客读到的评论。
+
+## 0.1.17 上游题材对照
+
+参考 Keiyoushi `d02d087d5c96559e39c7be52c360d594949de213` 的 `DongmanManhua.kt`。每日连载和最近更新均请求 `/dailySchedule`，按 URL 去重；最近更新依赖宿主时钟，搜索使用 `/search?keyword=` 并按站点分页。详情、章节和页表分别沿 `get_manga`、`get_chapters`、`get_pages` 消费原网页；无筛选、登录或设置。已有章节、评论、网页链接及图片行为保持。
+
+上游详情从 `.detail_header .info .genre` 所有元素取文本，按空格分为题材；本源 `detail` 输出 `manga.tags`，由 Koma 详情消费。列表上游只提供标题和封面；本源额外提供原站作者、题材和点赞，`append_list_info` 在宿主声明能力时拆分 `p.genre`，按 SDK 限制最多输出八项。未发现题材时省略相应字段，避免覆盖既有详情标签。

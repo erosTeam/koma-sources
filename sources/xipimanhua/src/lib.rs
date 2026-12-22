@@ -9,7 +9,7 @@ use alloc::{
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use koma_source_sdk::{
-    chapters::{Chapter, ChapterOrder, ChapterResponse, ChapterResult},
+    chapters::{Chapter, ChapterNumber, ChapterOrder, ChapterResponse, ChapterResult},
     host,
     json_utils::request_page_number,
     source::{SourceCapabilities, SourceInfo},
@@ -116,7 +116,11 @@ fn freshness_key(request: &[u8]) -> Option<String> {
     let out = http_out();
     let size = host::http_request(clock, out).ok()?;
     let response: Value = serde_json::from_slice(out.get(..size)?).ok()?;
-    response["nowMs"].as_str()?.parse::<u64>().ok().map(|ms| ms.to_string())
+    response["nowMs"]
+        .as_str()?
+        .parse::<u64>()
+        .ok()
+        .map(|ms| ms.to_string())
 }
 
 fn api(path: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -287,7 +291,11 @@ fn list(input: &Value, request: &[u8], search: bool) -> Result<Value> {
                 query.push((key, selected));
             }
         }
-        let freshness = if sort == "popular" { None } else { freshness_key(request) };
+        let freshness = if sort == "popular" {
+            None
+        } else {
+            freshness_key(request)
+        };
         if let Some(value) = freshness.as_deref() {
             query.push(("_", value));
         }
@@ -364,6 +372,141 @@ fn list(input: &Value, request: &[u8], search: bool) -> Result<Value> {
     };
     Ok(port::items(items, next))
 }
+// Match the upstream priority: numbered suffix, 第 prefix, then standalone Chinese.
+// A bare Chinese word is not enough: it must have a title delimiter or brackets.
+fn chinese(c: char) -> bool {
+    "零〇一二两兩三四五六七八九十百千".contains(c)
+}
+fn number_end(s: &str) -> usize {
+    let mut end = 0;
+    let mut chars = s.char_indices();
+    if let Some((_, first)) = chars.next() {
+        if first.is_ascii_digit() {
+            end = 1;
+            for (i, c) in s[1..].char_indices() {
+                if c.is_ascii_digit() {
+                    end = i + 2;
+                } else {
+                    break;
+                }
+            }
+            if s[end..].starts_with('.') {
+                let n = s[end + 1..].bytes().take_while(u8::is_ascii_digit).count();
+                if n > 0 {
+                    end += n + 1;
+                }
+            }
+        } else if chinese(first) {
+            end = first.len_utf8();
+            for (i, c) in s[end..].char_indices() {
+                if chinese(c) {
+                    end = first.len_utf8() + i + c.len_utf8();
+                } else {
+                    break;
+                }
+            }
+        }
+    }
+    end
+}
+fn normalize_number(s: &str) -> Option<String> {
+    if s.as_bytes().first()?.is_ascii_digit() {
+        let (int, frac) = s.split_once('.').unwrap_or((s, ""));
+        let int = int.trim_start_matches('0');
+        let int = if int.is_empty() { "0" } else { int };
+        return Some(if frac.is_empty() {
+            int.to_string()
+        } else {
+            format!("{int}.{frac}")
+        });
+    }
+    let digit = |c| match c {
+        '零' | '〇' => 0,
+        '一' => 1,
+        '二' | '两' | '兩' => 2,
+        '三' => 3,
+        '四' => 4,
+        '五' => 5,
+        '六' => 6,
+        '七' => 7,
+        '八' => 8,
+        '九' => 9,
+        _ => 0,
+    };
+    if !s.chars().any(|c| matches!(c, '十' | '百' | '千')) {
+        let digits: String = s
+            .chars()
+            .map(|c| char::from(b'0' + digit(c) as u8))
+            .collect();
+        let v = digits.trim_start_matches('0');
+        return Some(if v.is_empty() { "0" } else { v }.to_string());
+    }
+    let (mut total, mut n) = (0u32, 0u32);
+    for c in s.chars() {
+        match c {
+            '十' | '百' | '千' => {
+                let unit = match c {
+                    '十' => 10,
+                    '百' => 100,
+                    _ => 1000,
+                };
+                total = total.saturating_add((if n == 0 && unit == 10 { 1 } else { n }) * unit);
+                n = 0;
+            }
+            _ => n = digit(c),
+        }
+    }
+    Some(total.saturating_add(n).to_string())
+}
+fn chapter_number(title: &str) -> Option<String> {
+    for (i, c) in title.char_indices() {
+        if !(c.is_ascii_digit() || chinese(c)) {
+            continue;
+        }
+        let tail = &title[i..];
+        let end = number_end(tail);
+        if end > 0
+            && tail[end..]
+                .trim_start()
+                .starts_with(['话', '話', '章', '回', '集'])
+        {
+            return normalize_number(&tail[..end]);
+        }
+    }
+    for (i, c) in title.char_indices() {
+        if c == '第' {
+            let tail = title[i + c.len_utf8()..].trim_start();
+            let end = number_end(tail);
+            if end > 0 {
+                return normalize_number(&tail[..end]);
+            }
+        }
+    }
+    let bracketed = title.starts_with('[');
+    let tail = if bracketed { &title[1..] } else { title };
+    let end = tail
+        .char_indices()
+        .take_while(|(_, c)| chinese(*c))
+        .map(|(i, c)| i + c.len_utf8())
+        .last()
+        .unwrap_or(0);
+    if end == 0 {
+        return None;
+    }
+    let rest = &tail[end..];
+    if (bracketed && rest.starts_with(']'))
+        || (!bracketed
+            && (rest.is_empty()
+                || rest.starts_with(|c: char| {
+                    c.is_whitespace() || matches!(c, ':' | '：' | '.' | '．' | '。')
+                })))
+    {
+        normalize_number(&tail[..end])
+    } else {
+        None
+    }
+}
+
 fn run_get_chapters(request: &[u8]) -> ChapterResult<'static, &'static str> {
     let input = port::input(request)?;
     let id = manga_key(input["args"]["mangaId"].as_str().ok_or("invalid_request")?)?;
@@ -402,6 +545,10 @@ fn run_get_chapters(request: &[u8]) -> ChapterResult<'static, &'static str> {
         }
         page += 1;
     }
+    let numbers: Vec<Option<String>> = rows
+        .iter()
+        .map(|row| row["title"].as_str().and_then(chapter_number))
+        .collect();
     let chapters = rows
         .iter()
         .enumerate()
@@ -412,6 +559,9 @@ fn run_get_chapters(request: &[u8]) -> ChapterResult<'static, &'static str> {
                 row["title"].as_str().ok_or("parse_error")?.as_bytes(),
             );
             chapter.index = Some(index);
+            chapter.chapter_number = numbers[index]
+                .as_deref()
+                .map(|n| ChapterNumber::Text(n.as_bytes()));
             chapter.published_at = row["updated_at"].as_str().map(str::as_bytes);
             Ok(chapter)
         })

@@ -12,11 +12,13 @@ use serde_json::{json, Value};
 
 #[path = "../../gigaviewer.rs"]
 mod giga;
+mod magazine;
 #[path = "../../port_support.rs"]
 #[allow(dead_code)]
 mod port;
 #[path = "../../port_catalog.rs"]
 mod port_catalog;
+
 use port::Result;
 use port_catalog::Labels;
 
@@ -72,6 +74,7 @@ const COLLECTIONS: &[(&str, &str, &str)] = &[
     ("latest", "今日の更新", ""),
     ("oneshot", "読切シリーズ", "/oneshot"),
     ("finished", "連載終了作品", "/finished"),
+    ("magazine", "雑誌", ""),
 ];
 
 fn tokyo_weekday() -> Result<&'static str> {
@@ -100,6 +103,9 @@ fn paged_collection(collection: &str) -> bool {
 }
 
 fn listings(collection: &str, cursor: &Value, request: &[u8]) -> Result<Value> {
+    if collection == "magazine" {
+        return magazine::listings(cursor);
+    }
     let (_, _, path) = COLLECTIONS
         .iter()
         .find(|(key, _, _)| *key == collection)
@@ -228,19 +234,46 @@ fn run_get_manga_list(request: &[u8]) -> u32 {
 fn run_get_manga(request: &[u8]) -> u32 {
     port::write_result(
         "get_manga",
-        port::input(request).and_then(|input| VIEWER.detail(&input)),
+        port::input(request).and_then(|input| {
+            if let Some(aggregate) = input["args"]["mangaId"]
+                .as_str()
+                .and_then(|id| id.strip_prefix(magazine::WORK_PREFIX))
+            {
+                return magazine::detail(aggregate);
+            }
+            VIEWER.detail(&input)
+        }),
     )
 }
 fn run_get_pages(request: &[u8]) -> u32 {
     port::write_result(
         "get_pages",
-        port::input(request).and_then(|input| VIEWER.pages(&input)),
+        port::input(request).and_then(|input| {
+            if let Some(chapter) = input["args"]["chapterId"].as_str() {
+                if let Some(key) = chapter
+                    .strip_prefix(VIEWER.chapter_prefix)
+                    .filter(|key| magazine::is_issue_key(key))
+                {
+                    return magazine::pages(chapter, key);
+                }
+            }
+            VIEWER.pages(&input)
+        }),
     )
 }
 fn run_get_image_request(request: &[u8]) -> u32 {
     port::write_result(
         "get_image_request",
-        port::input(request).and_then(|input| VIEWER.image_request(request, &input)),
+        port::input(request).and_then(|input| {
+            if let Some(key) = input["args"]["pageId"]
+                .as_str()
+                .and_then(|id| id.strip_prefix(VIEWER.page_prefix))
+                .filter(|key| magazine::is_issue_key(key))
+            {
+                return magazine::image_request(request, &input, key);
+            }
+            VIEWER.image_request(request, &input)
+        }),
     )
 }
 fn run_get_listings(request: &[u8]) -> u32 {
@@ -280,6 +313,13 @@ fn run_get_home(_: &[u8]) -> u32 {
     port::write_failure("get_home", "not_implemented")
 }
 fn run_get_chapters(request: &[u8]) -> ChapterResult<'static, &'static str> {
+    let input = port::input(request)?;
+    if let Some(aggregate) = input["args"]["mangaId"]
+        .as_str()
+        .and_then(|id| id.strip_prefix(magazine::WORK_PREFIX))
+    {
+        return magazine::chapters(request, &input, aggregate);
+    }
     VIEWER.chapters(request)
 }
 fn write_chapter_failure(code: &str) -> u32 {

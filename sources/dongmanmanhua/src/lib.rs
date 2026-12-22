@@ -7,6 +7,8 @@ use koma_source_sdk::{
     json_utils::*,
     source::{SourceCapabilities, SourceInfo},
 };
+mod genre;
+
 const BASE: &[u8] = b"https://www.dongmanmanhua.cn";
 const SOURCE_INFO: SourceInfo = SourceInfo {
     id: "cn.dongmanmanhua.koma",
@@ -745,9 +747,14 @@ fn append_list_info(node: &Node, out: &mut [u8], cursor: &mut usize, request: &[
         }
     }
     let genre = node.select(b"p.genre").and_then(|field| field.text(&mut genre_buf)).unwrap_or(b"");
-    let tags = [genre];
-    if !genre.is_empty() {
-        entries[count] = ListInfo::Tags { items: &tags };
+    let mut tags: [&[u8]; 8] = [&[]; 8];
+    let mut tag_count = 0;
+    for tag in genre::split(genre).take(tags.len()) {
+        tags[tag_count] = tag;
+        tag_count += 1;
+    }
+    if tag_count > 0 {
+        entries[count] = ListInfo::Tags { items: &tags[..tag_count] };
         count += 1;
     }
     if let Ok(text) = node.select(b".grade_area .ico_like3 + .grade_num").and_then(|field| field.text(&mut likes_buf)) {
@@ -999,10 +1006,26 @@ fn detail(r: &[u8]) -> Result<usize, &'static str> {
     q(o, &mut n, status)?;
     bytes(o, &mut n, b",\"cover\":{\"kind\":\"url\",\"url\":")?;
     q(o, &mut n, cover)?;
+    bytes(o, &mut n, b"}")?;
+    // Keiyoushi: each detail genre element can contain space-separated genres.
+    let genres = Nodes::get(&info, b".genre")?;
+    let mut genre_buf = [0; 4096];
+    let mut count = 0;
+    for i in 0..genres.n {
+        let node = selected(&genres, i);
+        let text = node.text(&mut genre_buf)?;
+        for tag in genre::split(text) {
+            if count == 0 { bytes(o, &mut n, b",\"tags\":[")?; }
+            else { bytes(o, &mut n, b",")?; }
+            q(o, &mut n, tag)?;
+            count += 1;
+        }
+    }
+    if count > 0 { bytes(o, &mut n, b"]")?; }
     bytes(
         o,
         &mut n,
-        b"},\"contentRating\":\"unknown\",\"language\":\"zh-Hans\",\"links\":[{\"kind\":\"source\",\"url\":\"",
+        b",\"contentRating\":\"unknown\",\"language\":\"zh-Hans\",\"links\":[{\"kind\":\"source\",\"url\":\"",
     )?;
     bytes(o, &mut n, BASE)?;
     bytes(o, &mut n, path)?;

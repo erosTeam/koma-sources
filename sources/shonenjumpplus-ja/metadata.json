@@ -54,6 +54,13 @@
         "ja": "連載終了作品",
         "ko": "완결작"
       },
+      "listing.magazine": {
+        "zh-Hans": "杂志",
+        "zh-Hant": "雜誌",
+        "en": "Magazines",
+        "ja": "雑誌",
+        "ko": "잡지"
+      },
       "filter.collection": {
         "zh-Hans": "作品栏目",
         "zh-Hant": "作品欄目",

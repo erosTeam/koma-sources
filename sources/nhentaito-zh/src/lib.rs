@@ -1386,28 +1386,23 @@ fn pages(r: &[u8]) -> R<usize> {
         heights[i] = number(sa(ts.at(i), b"img[data-src]", b"height", &mut hb)?)
             .ok_or("thumbnail height")?;
         let a = asset(im)?;
-        let mut f = [0; 32];
-        let mut z = 0;
-        wn(&mut f, &mut z, i + 1)?;
-        bytes(&mut f, &mut z, b"t.")?;
-        let prefix = z;
-        bytes(&mut f, &mut z, b"jpg")?;
-        let jpg = a.file == &f[..z];
-        z = prefix;
-        bytes(&mut f, &mut z, b"webp")?;
-        let webp = a.file == &f[..z];
-        z = prefix;
-        bytes(&mut f, &mut z, b"png")?;
-        let png = a.file == &f[..z];
-        if a.media != &media[..ml] || a.host != media_host || (!jpg && !webp && !png) {
+        // A single GIF thumbnail can occur at the end of a WebP gallery.
+        // Compare the exact page stem and verify the format against the reader.
+        let mut stem = [0; 32];
+        let mut n = 0;
+        wn(&mut stem, &mut n, i + 1)?;
+        bytes(&mut stem, &mut n, b"t.")?;
+        let suffix = a.file.strip_prefix(&stem[..n]).ok_or("thumbnail media/sequence template")?;
+        if a.media != &media[..ml] || a.host != media_host {
             return Err("thumbnail media/sequence template");
         }
-        thumb_format[i] = if webp {
-            b'w'
-        } else if png {
-            b'p'
-        } else {
-            0
+        thumb_format[i] = match suffix {
+            b"jpg" => 0, // JPEG thumbnails also represent other original formats.
+            b"webp" => b'w',
+            b"png" => b'p',
+            b"gif" => b'g',
+            b"bmp" => b'b',
+            _ => return Err("thumbnail media/sequence template"),
         };
     }
     drop(ts);

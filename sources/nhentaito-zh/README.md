@@ -1,4 +1,8 @@
-# NHentai.to（中文）0.1.12
+# NHentai.to（中文）0.1.16
+
+## 0.1.16 混合格式页表
+
+上游 GalleryAdults 的 pageListParse 按图片声明逐页识别 g、b、w、p 和 JPEG。Koma 从 SourceChapterPageHydrator 调用 get_pages，pages 先校验详情缩略图，再核对阅读器页表。缩略图增加 GIF 和 BMP，继续校验作品、媒体、主机、页序及尺寸，保留 JPEG 缩略图兼容其他原图的原有行为。get_image_request 沿用原页身份和原图格式。
 
 ## 0.1.12 簡介與多語言顯示
 

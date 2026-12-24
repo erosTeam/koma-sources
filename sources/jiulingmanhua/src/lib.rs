@@ -2,7 +2,7 @@
 extern crate alloc;
 
 use alloc::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     format,
     string::{String, ToString},
     vec,
@@ -25,6 +25,19 @@ use port_support::{self as port, Node, Result};
 const BASE: &str = "https://www.90mh.cc";
 const PHONE: &str = "https://m.90mh.cc";
 const CHAPTER_CONTEXT: &[u8] = b"source_detail_chapter_context_v1";
+const MAIN_CHAPTER_LIST_TITLE: &str = "章节列表";
+const SERIAL_CHAPTER_LIST_TITLE: &str = "连载列表";
+const INDEPENDENT_SECTION_TITLES: &[&str] = &[
+    "番外篇列表",
+    "其它汉化版列表",
+    "原文版列表",
+    "同人漫画列表",
+    "其他系列列表",
+];
+// The site splits one continuous main story across these two sections. The
+// host's generated-catalog group is the reading scope for that verified main
+// sequence; independent extras and alternate/edition lists keep their groups.
+const MERGED_MAIN_GROUP: &str = "source-catalog";
 // The 1.5.5 WASM request heap is 256 KiB. Leave room for the request envelope.
 const MAX_CONTEXT_DETAIL_BYTES: usize = 240 * 1024;
 const SORTS: &[(&str, &str)] = &[
@@ -350,36 +363,153 @@ struct ChapterCatalogue {
     updated_at: Option<String>,
 }
 
+fn link_title(link: &Node) -> Result<String> {
+    if let Some(label) = link.one("span") {
+        label.text()
+    } else {
+        link.text()
+    }
+}
+
+fn episode_number(title: &str) -> Option<u64> {
+    let mut digits = String::new();
+    for ch in title.chars() {
+        if ch.is_ascii_digit() {
+            digits.push(ch);
+            continue;
+        }
+        if ch == '话' || ch == '話' {
+            if !digits.is_empty() {
+                return digits.parse().ok();
+            }
+        }
+        digits.clear();
+    }
+    None
+}
+
 impl ChapterCatalogue {
     fn parse(doc: &Node) -> Result<Self> {
-        let groups = doc.all("ul.Drama")?;
+        let mut titles: BTreeMap<String, String> = BTreeMap::new();
+        for container in doc.all("div.comic-chapters")? {
+            if let (Some(list), Some(heading)) =
+                (container.one("ul.Drama"), container.one("h3.title1_1"))
+            {
+                if let (Ok(id), Ok(title)) = (list.attr("id"), heading.text()) {
+                    titles.insert(id, title.trim().to_string());
+                }
+            }
+        }
+        let mut groups = Vec::new();
+        for group in doc.all("ul.Drama")? {
+            let key = group.attr("id")?;
+            let links = group.all("li > a[href]")?;
+            groups.push((key, links));
+        }
         let newest_group = groups.len().saturating_sub(1);
+        let mut merge: Option<(usize, usize)> = None;
+        for (before, (before_key, before_links)) in groups.iter().enumerate() {
+            if titles.get(before_key).map(String::as_str) != Some(MAIN_CHAPTER_LIST_TITLE) {
+                continue;
+            }
+            for (after, (after_key, after_links)) in groups.iter().enumerate().skip(before + 1) {
+                if titles.get(after_key).map(String::as_str) != Some(SERIAL_CHAPTER_LIST_TITLE) {
+                    continue;
+                }
+                let Some(first) = before_links.last() else {
+                    continue;
+                };
+                let Some(second) = after_links.first() else {
+                    continue;
+                };
+                let first_number = link_title(first).ok().and_then(|title| episode_number(&title));
+                let second_number = link_title(second).ok().and_then(|title| episode_number(&title));
+                if matches!((first_number, second_number), (Some(first), Some(second))
+                    if first == second || first.checked_add(1) == Some(second))
+                {
+                    merge = Some((before, after));
+                    break;
+                }
+            }
+            if merge.is_some() {
+                break;
+            }
+        }
+        // A serial list is the sole main sequence only when every other real
+        // group is a known independent section (extras, other editions, other
+        // series). Ambiguous layouts that also carry a volume list keep their
+        // original groups and legacy first-read fallback.
+        let mut unique_main: Option<usize> = None;
+        if merge.is_none() && groups.len() > 1 {
+            let serial: Vec<usize> = groups
+                .iter()
+                .enumerate()
+                .filter(|(_, (key, _))| {
+                    titles.get(key).map(String::as_str) == Some(SERIAL_CHAPTER_LIST_TITLE)
+                })
+                .map(|(index, _)| index)
+                .collect();
+            if let [only] = serial.as_slice() {
+                let independent = groups.iter().enumerate().all(|(index, (key, links))| {
+                    index == *only
+                        || (!links.is_empty()
+                            && titles
+                                .get(key)
+                                .map(String::as_str)
+                                .is_some_and(|title| INDEPENDENT_SECTION_TITLES.contains(&title)))
+                });
+                if independent && !groups[*only].1.is_empty() {
+                    unique_main = Some(*only);
+                }
+            }
+        }
         let mut updated = tag_values(doc, "更新于")?.into_iter().next();
         let mut updated_at = None;
         let mut entries = Vec::new();
         let mut seen = BTreeSet::new();
-        for (group_index, group) in groups.iter().enumerate().rev() {
-            let key = group.attr("id")?;
-            let links = group.all("li > a[href]")?;
-            for (position, link) in links.iter().enumerate().rev() {
-                let target = chapter(&link.attr("href")?)?;
-                if !seen.insert(target.path().to_string()) {
+        let mut push_link = |link: &Node, group: &str, position: u64, mark_updated: bool| -> Result<()> {
+            let target = chapter(&link.attr("href")?)?;
+            if !seen.insert(target.path().to_string()) {
+                return Ok(());
+            }
+            let title = link_title(link)?;
+            if mark_updated {
+                updated_at = updated.take();
+            }
+            entries.push(CatalogueChapter {
+                id: target.path().to_string(),
+                title,
+                group: group.to_string(),
+                position,
+            });
+            Ok(())
+        };
+        for (group_index, (key, links)) in groups.iter().enumerate().rev() {
+            if let Some((before, after)) = merge {
+                if group_index == after {
+                    let offset = groups[before].1.len() as u64;
+                    for (position, link) in links.iter().enumerate().rev() {
+                        let mark_updated =
+                            group_index == newest_group && position + 1 == links.len();
+                        push_link(link, MERGED_MAIN_GROUP, offset + position as u64, mark_updated)?;
+                    }
                     continue;
                 }
-                let title = if let Some(label) = link.one("span") {
-                    label.text()?
-                } else {
-                    link.text()?
-                };
-                if group_index == newest_group && position + 1 == links.len() {
-                    updated_at = updated.take();
+                if group_index == before {
+                    for (position, link) in links.iter().enumerate().rev() {
+                        push_link(link, MERGED_MAIN_GROUP, position as u64, false)?;
+                    }
+                    continue;
                 }
-                entries.push(CatalogueChapter {
-                    id: target.path().to_string(),
-                    title,
-                    group: key.clone(),
-                    position: position as u64,
-                });
+            }
+            for (position, link) in links.iter().enumerate().rev() {
+                let mark_updated = group_index == newest_group && position + 1 == links.len();
+                let output_group = if unique_main == Some(group_index) {
+                    MERGED_MAIN_GROUP
+                } else {
+                    key
+                };
+                push_link(link, output_group, position as u64, mark_updated)?;
             }
         }
         Ok(Self {

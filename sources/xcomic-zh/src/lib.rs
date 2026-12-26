@@ -12,8 +12,12 @@ mod chapter_editions;
 mod chapter_catalog;
 #[path = "../dedup.rs"]
 mod dedup;
-#[path = "../probe_batches.rs"]
-mod probe_batches;
+#[path = "../qwik.rs"]
+mod qwik;
+#[path = "../state.rs"]
+mod state;
+#[path = "../filters.rs"]
+mod filters;
 #[path = "../detail_context.rs"]
 mod detail_context;
 // Independent modified adaptation of XCOMIC published JSON contract, Apache-2.0.
@@ -487,6 +491,7 @@ const TITLE_BROWSE_PAGER_QUERY: &[u8] = br###"
         }
     }
 "###;
+#[allow(dead_code)]
 const TITLE_NODE_QUERY: &[u8] = br###"
     query get_title_titleNode($id: ID!) {
         get_title_titleNode(id: $id) {
@@ -646,6 +651,7 @@ const COMIC_NODE_QUERY: &[u8] = br###"
         }
     }
 "###;
+#[allow(dead_code)]
 const COMIC_PROBE_QUERY: &[u8] = br###"
     query get_comicNode($id: ID!) {
         get_comicNode(id: $id) {
@@ -740,27 +746,20 @@ static mut TITLE: [u8; MAX] = [0; MAX];
 static mut BROWSE: [u8; MAX] = [0; MAX];
 static mut VARIABLES: [u8; 32768] = [0; 32768];
 static mut POST_BODY: [u8; 49152] = [0; 49152];
-static mut IDS: [Identity; 512] = [NO_ID; 512];
 #[derive(Clone, Copy)]
 struct Edition {
     id: Identity,
     label: [u8; 512],
     label_len: usize,
+    chapter_count: i64,
 }
 const NO_EDITION: Edition = Edition {
     id: NO_ID,
     label: [0; 512],
     label_len: 0,
+    chapter_count: i64::MIN,
 };
 static mut EDITIONS: [Edition; 512] = [NO_EDITION; 512];
-fn edition(ident: Identity, data: &[u8]) -> Result<Edition, E> {
-    let mut v = NO_EDITION;
-    v.id = ident;
-    if let Some(raw) = optional_text(data, b"subName")? {
-        v.label_len = unescape(raw, &mut v.label)?.len();
-    }
-    Ok(v)
-}
 static mut CH_BYTES: [u8; MAX] = [0; MAX];
 #[derive(Clone, Copy)]
 struct Chapter {
@@ -902,30 +901,6 @@ fn optional_text<'a>(obj: &'a [u8], key: &[u8]) -> Result<Option<&'a [u8]>, E> {
         Some(v) => Ok(Some(quoted(v)?)),
     }
 }
-fn copy_title(work: &[u8]) -> Result<&'static [u8], E> {
-    let data = query(TITLE_NODE_QUERY, vars_id(work)?)?;
-    let node = required(data, b"get_title_titleNode")?;
-    if node == b"null" {
-        return Err("not found");
-    };
-    if text(node, b"id")? != work {
-        return Err("title identity mismatch");
-    };
-    let t = required(node, b"data")?;
-    if text(t, b"id")? != work {
-        return Err("title identity mismatch");
-    };
-    if member(t, b"is_merged")? == Some(b"true".as_slice()) {
-        return Err("merged title requires explicit identity review");
-    };
-    unsafe {
-        if t.len() >= TITLE.len() {
-            return Err("catalogue capacity exceeded");
-        };
-        TITLE[..t.len()].copy_from_slice(t);
-        Ok(&TITLE[..t.len()])
-    }
-}
 fn live_zh(probe: &[u8]) -> Result<bool, E> {
     let lang = optional_text(probe, b"translatedLanguage")?;
     let public = required(probe, b"isPublic")?;
@@ -934,60 +909,6 @@ fn live_zh(probe: &[u8]) -> Result<bool, E> {
     };
     let state = optional_text(probe, b"dbStatus")?;
     Ok(public == b"true" && state == Some(b"normal".as_slice()) && lang == Some(b"zh".as_slice()))
-}
-fn accept_probe(cid: Identity, data: &[u8], good: &mut usize) -> Result<(), E> {
-    let node = required(data, b"get_comicNode")?;
-    if node == b"null" {
-        return Err("edition missing");
-    };
-    if text(node, b"id")? != cid.as_bytes() {
-        return Err("edition identity mismatch");
-    };
-    let probe = required(node, b"data")?;
-    if probe == b"null" {
-        return Err("edition missing");
-    };
-    if live_zh(probe)? {
-        unsafe { EDITIONS[*good] = edition(cid, probe)? };
-        *good += 1
-    }
-    Ok(())
-}
-fn resolve(title: &[u8], req: &[u8]) -> Result<usize, E> {
-    let mut a = Array::new(required(title, b"comic_ids")?)?;
-    let mut count = 0;
-    while let Some(v) = a.next()? {
-        let idv = Identity::new(quoted(v)?)?;
-        unsafe {
-            if count == IDS.len() {
-                return Err("catalogue capacity exceeded");
-            };
-            if IDS[..count].iter().any(|x| x.as_bytes() == idv.as_bytes()) {
-                return Err("duplicate edition identity");
-            };
-            IDS[count] = idv
-        };
-        count += 1
-    }
-    let mut good = 0;
-    if probe_batches::supported(req) {
-        // Only independent probes are parallel. Keep the full catalogue and all
-        // ownership/language guards; no TTL cache or shortened validation.
-        for start in (0..count).step_by(probe_batches::MAX_REQUESTS) {
-            let end = core::cmp::min(start + probe_batches::MAX_REQUESTS, count);
-            probe_batches::collect(unsafe { &IDS[start..end] }, &mut good)?;
-        }
-    } else {
-        for i in 0..count {
-            let cid = unsafe { IDS[i] };
-            let data = query(COMIC_PROBE_QUERY, vars_id(cid.as_bytes())?)?;
-            accept_probe(cid, data, &mut good)?;
-        }
-    }
-    unsafe {
-        EDITIONS[..good].sort_unstable_by(|a, b| a.id.as_bytes().cmp(b.id.as_bytes()));
-    }
-    Ok(good)
 }
 fn rating<'a>(title: &'a [u8], comic: Option<&'a [u8]>) -> Result<&'static [u8], E> {
     let v = optional_text(title, b"content_rating_id")?.or(match comic {
@@ -1212,42 +1133,45 @@ fn emit_manga(
 fn detail(r: &[u8]) -> Result<usize, E> {
     let cleaner = title_cleaner(r)?;
     let work = manga_id(r)?;
-    let title = copy_title(work)?;
-    let good = resolve(title, r)?;
-    let mut best = None;
-    let mut largest = 0;
-    let mut comic_len = 0;
-    for i in 0..good {
-        let eid = unsafe { EDITIONS[i].id };
-        let d = query(COMIC_NODE_QUERY, vars_id(eid.as_bytes())?)?;
-        let c = required(required(d, b"get_comicNode")?, b"data")?;
-        if text(c, b"id")? != eid.as_bytes() || !live_zh(c)? {
-            return Err("edition identity changed");
-        };
-        let count = integer(required(c, b"chaps_normal")?)?;
-        if best.is_none() || count > largest {
-            best = Some(eid);
-            largest = count;
-            unsafe {
-                if c.len() >= COMIC.len() {
-                    return Err("catalogue capacity exceeded");
-                };
-                COMIC[..c.len()].copy_from_slice(c);
-                comic_len = c.len()
-            }
+    let fetched = state::fetch_title_state(work, b"zh")?;
+    let title = unsafe {
+        core::slice::from_raw_parts(core::ptr::addr_of!(TITLE) as *const u8, fetched.title_len)
+    };
+    let mut best: Option<Identity> = None;
+    let mut largest = i64::MIN;
+    for index in 0..fetched.good {
+        let edition = unsafe { EDITIONS[index] };
+        if best.is_none() || edition.chapter_count > largest {
+            best = Some(edition.id);
+            largest = edition.chapter_count;
         }
     }
+    let chosen = if let Some(edition) = best {
+        Some((edition, true))
+    } else {
+        state::first_comic_id(title).map(|edition| (edition, false))
+    };
+    let comic_len = match chosen {
+        Some((edition, require_live)) => state::load_comic_details(
+            fetched.title_id.as_bytes(),
+            edition.as_bytes(),
+            require_live,
+        )?,
+        None => None,
+    };
     let custom = xcomic_java_regex::pattern(r).and_then(|pattern| xcomic_java_regex::decode_title(required(title,b"title").ok()?).and_then(|t| xcomic_java_regex::remove(&pattern,&[t])).and_then(|mut v| v.pop()));
     let b = payload_buf();
     let mut n = 0;
     bytes(b, &mut n, b"{\"manga\":")?;
-    if best.is_some() {
-        let c = unsafe { &COMIC[..comic_len] };
+    if let Some(comic_len) = comic_len {
+        let c = unsafe {
+            core::slice::from_raw_parts(core::ptr::addr_of!(COMIC) as *const u8, comic_len)
+        };
         emit_manga(b, &mut n, title, Some(c), work, cleaner.as_ref(), custom.as_deref(), false, r)?
     } else {
         emit_manga(b, &mut n, title, None, work, cleaner.as_ref(), custom.as_deref(), false, r)?
     };
-    detail_context::emit(b,&mut n,r,title,work,good)?;
+    detail_context::emit(b,&mut n,r,title,work,fetched.good)?;
     bytes(b, &mut n, b"}")?;
     Ok(n)
 }
@@ -1267,6 +1191,20 @@ fn list(r: &[u8], search: bool) -> Result<usize, E> {
     } else {
         b""
     };
+    if search {
+        if let Some(lookup) = state::parse_lookup_query(queryword)? {
+            let b = payload_buf();
+            let mut n = 0usize;
+            bytes(b, &mut n, b"{\"items\":[")?;
+            state::write_lookup(lookup, b"zh", r, b, &mut n)?;
+            bytes(
+                b,
+                &mut n,
+                b"],\"page\":{\"nextCursor\":null,\"hasMore\":false}}",
+            )?;
+            return Ok(n);
+        }
+    }
     let sort = if search {
         b"field_score".as_slice()
     } else {
@@ -1354,35 +1292,48 @@ fn list(r: &[u8], search: bool) -> Result<usize, E> {
                     if !first { bytes(&mut vars, &mut v, b"]")?; }
                 }
             }
-            if tristate_host(r) {
-                let allowed: &[&[u8]] = &[b"1_koma",b"2_koma",b"3_koma",b"4_koma",b"adaptation",b"anthology",b"artbook",b"award_winning",b"doujinshi",b"fan_colored",b"fanbook",b"fanwork",b"full_color",b"guidebook",b"illustbook",b"illustration_book",b"japanese_novel",b"light_novel",b"long_strip",b"longstrip",b"novels",b"official_colored",b"oneshot",b"original_doujinshi",b"partially_colored",b"partially_colored_webtoon",b"web_comic",b"web_novel",b"webtoon"];
-                let mut included = Vec::new(); let mut excluded = Vec::new();
-                if let Some(raw) = member(filters, b"formats")? {
-                    if raw != b"null" {
-                        let mut values = Array::new(raw)?;
-                        while let Some(value) = values.next()? {
-                            let value = quoted(value)?;
-                            let (negated, id) = match value.strip_prefix(b"!") { Some(id) => (true, id), None => (false, value) };
-                            if !allowed.contains(&id) || included.contains(&id) || excluded.contains(&id) { return Err("invalid format"); }
-                            if negated { excluded.push(id); } else { included.push(id); }
-                        }
-                    }
-                }
-                for (name, values) in [(b"incGenres".as_slice(), &included), (b"excGenres".as_slice(), &excluded)] {
-                    if !values.is_empty() {
-                        bytes(&mut vars, &mut v, b",")?; q(&mut vars, &mut v, name)?; bytes(&mut vars, &mut v, b":[")?;
-                        for (i, value) in values.iter().enumerate() { if i > 0 { bytes(&mut vars, &mut v, b",")?; } q(&mut vars, &mut v, value)?; }
-                        bytes(&mut vars, &mut v, b"]")?;
-                    }
-                }
-                for (id, name, default, enabled) in [(b"genresIncludeMode".as_slice(), b"incGenresMode".as_slice(), b"and".as_slice(), !included.is_empty()), (b"genresExcludeMode".as_slice(), b"excGenresMode".as_slice(), b"or".as_slice(), !excluded.is_empty())] {
-                    let explicit = optional_text(filters, id)?;
-                    if enabled {
-                        let value = explicit.unwrap_or(default);
-                        if value != b"and" && value != b"or" { return Err("invalid genre mode"); }
-                        bytes(&mut vars, &mut v, b",")?; q(&mut vars, &mut v, name)?; bytes(&mut vars, &mut v, b":")?; q(&mut vars, &mut v, value)?;
-                    }
-                }
+            if filters::dynamic_enabled(r) {
+                filters::append_multiselect(
+                    filters,
+                    &mut vars,
+                    &mut v,
+                    b"contentRating",
+                    b"incContentRatings",
+                    "invalid content rating",
+                )?;
+                filters::append_multiselect(
+                    filters,
+                    &mut vars,
+                    &mut v,
+                    b"types",
+                    b"incTypes",
+                    "invalid type",
+                )?;
+                filters::append_multiselect(
+                    filters,
+                    &mut vars,
+                    &mut v,
+                    b"demographics",
+                    b"incDemographics",
+                    "invalid demographic",
+                )?;
+                filters::append_tristate(
+                    filters,
+                    &mut vars,
+                    &mut v,
+                    &[b"genres", b"formats"],
+                    None,
+                    "invalid genre",
+                )?;
+            } else if tristate_host(r) {
+                filters::append_tristate(
+                    filters,
+                    &mut vars,
+                    &mut v,
+                    &[b"formats"],
+                    Some(filters::LEGACY_FORMATS),
+                    "invalid format",
+                )?;
             }
             if let Some(raw) = member(filters, b"originalStatus")? {
                 if raw != b"null" {
@@ -1492,6 +1443,45 @@ fn numeric(v: Option<&[u8]>) -> Result<Option<(&[u8], f64)>, E> {
         }
     }
 }
+fn optional_timestamp(data: &[u8], key: &[u8]) -> Result<Option<u64>, E> {
+    match member(data, key)? {
+        None | Some(b"null") => Ok(None),
+        Some(value) => {
+            if value.is_empty() || !value.iter().all(|b| b.is_ascii_digit()) {
+                return Err("invalid chapter date");
+            }
+            let mut number = 0u64;
+            for &byte in value {
+                number = number
+                    .checked_mul(10)
+                    .and_then(|v| v.checked_add((byte - b'0') as u64))
+                    .ok_or("invalid chapter date")?;
+            }
+            Ok(Some(number))
+        }
+    }
+}
+fn write_u64_digits(mut value: u64, out: &mut [u8]) -> usize {
+    let mut buffer = [0u8; 20];
+    let mut position = buffer.len();
+    loop {
+        position -= 1;
+        if let Some(slot) = buffer.get_mut(position) {
+            *slot = b'0' + (value % 10) as u8;
+        }
+        value /= 10;
+        if value == 0 {
+            break;
+        }
+    }
+    let len = buffer.len() - position;
+    if let Some(target) = out.get_mut(..len) {
+        target.copy_from_slice(&buffer[position..]);
+        len
+    } else {
+        0
+    }
+}
 fn emit_chapter(
     b: &mut [u8],
     n: &mut usize,
@@ -1543,67 +1533,49 @@ fn emit_chapter(
         bytes(b, n, b",\"scanlator\":")?;
         q(b, n, name)?;
     }
+    let date = match optional_timestamp(data, b"dateCreate")? {
+        Some(value) => Some(value),
+        None => match optional_timestamp(data, b"datePublic")? {
+            Some(value) => Some(value),
+            None => optional_timestamp(data, b"dateModify")?,
+        },
+    };
+    if let Some(millis) = date.filter(|value| *value > 0) {
+        bytes(b, n, b",\"publishedAt\":\"")?;
+        let mut digits = [0u8; 20];
+        let len = write_u64_digits(millis, &mut digits);
+        bytes(b, n, &digits[..len])?;
+        bytes(b, n, b"\"")?;
+    }
     bytes(b, n, b"}")
 }
 fn collect(work: &[u8], target: Option<&[u8]>, normalize_labels: bool, deduplicate: bool, r: &[u8]) -> Result<(usize, usize, Vec<String>, usize), E> {
     let mut labels = Vec::new();
     let mut label_bytes = 0usize;
     let mut normalizer = if normalize_labels { Some(chapter_editions::Normalizer::new()?) } else { None };
-    let title = copy_title(work)?;
+    let fetched = state::fetch_title_state(work, b"zh")?;
+    let title = unsafe {
+        core::slice::from_raw_parts(core::ptr::addr_of!(TITLE) as *const u8, fetched.title_len)
+    };
+    let state_good = fetched.good;
     let good = if let Some(target) = target {
-        let mut a = Array::new(required(title, b"comic_ids")?)?;
-        let mut count = 0;
-        let mut found = false;
-        while let Some(v) = a.next()? {
-            let ident = Identity::new(quoted(v)?)?;
-            unsafe {
-                if count == IDS.len() {
-                    return Err("catalogue capacity exceeded");
-                };
-                if IDS[..count]
-                    .iter()
-                    .any(|x| x.as_bytes() == ident.as_bytes())
-                {
-                    return Err("duplicate edition identity");
-                };
-                IDS[count] = ident;
-            }
-            if ident.as_bytes() == target {
-                found = true;
-            }
-            count += 1;
-        }
-        if !found {
-            return Err("edition ownership mismatch");
-        };
-        let data = query(COMIC_NODE_QUERY, vars_id(target)?)?;
-        let node = required(data, b"get_comicNode")?;
-        if text(node, b"id")? != target {
-            return Err("edition identity mismatch");
-        };
-        let comic = required(node, b"data")?;
-        if text(comic, b"id")? != target || !live_zh(comic)? {
-            return Err("edition identity changed");
-        };
-        if let Some(wrapper) = member(comic, b"title_titleNode")? {
-            if wrapper != b"null" {
-                if text(wrapper, b"id")? != work {
-                    return Err("edition ownership mismatch");
-                };
-                let nested = required(wrapper, b"data")?;
-                if nested != b"null" && text(nested, b"id")? != work {
-                    return Err("edition ownership mismatch");
-                };
+        let mut found = None;
+        for index in 0..state_good {
+            if unsafe { EDITIONS[index] }.id.as_bytes() == target {
+                found = Some(index);
+                break;
             }
         }
+        let index = found.ok_or("edition ownership mismatch")?;
+        let edition = unsafe { EDITIONS[index] };
         unsafe {
-            EDITIONS[0] = edition(Identity::new(target)?, comic)?;
+            EDITIONS[0] = edition;
         }
         1
-    } else if let Some(good)=detail_context::load(r,title,work) {
+    } else if let Some(good) = detail_context::load(r, title, work, state_good) {
         good
     } else {
-        resolve(title, r)?
+        state_good
     };
     let mut used = 0;
     let mut count = 0;
@@ -1900,9 +1872,9 @@ fn tristate_host(r: &[u8]) -> bool {
         false
     })
 }
-fn run_get_filters(r: &[u8]) -> u32 {
+fn legacy_filter_schema(r: &[u8]) -> &'static [u8] {
     // Omit scope so the host exposes these same IDs in Browse and Search.
-    let schema = if filter_host(r) {
+    let schema: &'static [u8] = if filter_host(r) {
         if tristate_host(r) {
             r###"{"filters":[{"id":"sort","name":"排序","type":"select","options":[{"value":"field_score","label":"评分"},{"value":"field_update","label":"最近更新"},{"value":"field_create","label":"最近添加"},{"value":"field_name_asc","label":"名称 A-Z"},{"value":"field_name_desc","label":"名称 Z-A"},{"value":"field_follow","label":"关注最多"},{"value":"field_review","label":"评价最多"},{"value":"field_comment","label":"评论最多"},{"value":"field_chapter","label":"章节最多"}],"scope":"search"},{"id":"year","name":"年份或年份范围","type":"text","scope":"search"},{"id":"chapMin","name":"最少章节数","type":"text","scope":"search"},{"id":"chapMax","name":"最多章节数","type":"text","scope":"search"},{"id":"originalStatus","name":"原作状态","type":"multiselect","options":[{"value":"releasing","label":"连载中"},{"value":"completed","label":"已完结"},{"value":"hiatus","label":"暂停更新"},{"value":"cancelled","label":"已取消"},{"value":"upcoming","label":"即将推出"},{"value":"unknown","label":"未知"}],"scope":"search"},{"id":"originalLanguage","name":"原作语言","type":"multiselect","options":[{"label":"英语","value":"en"},{"label":"法语","value":"fr"},{"label":"葡萄牙语","value":"pt"},{"label":"韩语","value":"ko"},{"label":"日语","value":"ja"},{"label":"印度尼西亚语","value":"id"},{"label":"中文","value":"zh"},{"label":"繁体中文","value":"zh_hk"},{"label":"南非荷兰语","value":"af"},{"label":"阿尔巴尼亚语","value":"sq"},{"label":"阿拉伯语","value":"ar"},{"label":"阿塞拜疆语","value":"az"},{"label":"巴斯克语","value":"eu"},{"label":"白俄罗斯语","value":"be"},{"label":"孟加拉语","value":"bn"},{"label":"保加利亚语","value":"bg"},{"label":"缅甸语","value":"my"},{"label":"高棉语","value":"km"},{"label":"加泰罗尼亚语","value":"ca"},{"label":"宿务语","value":"ceb"},{"label":"克罗地亚语","value":"hr"},{"label":"楚瓦什语","value":"cv"},{"label":"捷克语","value":"cs"},{"label":"丹麦语","value":"da"},{"label":"荷兰语","value":"nl"},{"label":"世界语","value":"eo"},{"label":"爱沙尼亚语","value":"et"},{"label":"菲律宾语","value":"fil"},{"label":"芬兰语","value":"fi"},{"label":"加利西亚语","value":"gl"},{"label":"格鲁吉亚语","value":"ka"},{"label":"德语","value":"de"},{"label":"希腊语","value":"el"},{"label":"古吉拉特语","value":"gu"},{"label":"希伯来语","value":"he"},{"label":"印地语","value":"hi"},{"label":"匈牙利语","value":"hu"},{"label":"冰岛语","value":"is"},{"label":"爱尔兰语","value":"ga"},{"label":"意大利语","value":"it"},{"label":"爪哇语","value":"jv"},{"label":"哈萨克语","value":"kk"},{"label":"拉丁语","value":"la"},{"label":"拉脱维亚语","value":"lv"},{"label":"立陶宛语","value":"lt"},{"label":"马来语","value":"ms"},{"label":"马拉雅拉姆语","value":"ml"},{"label":"马拉地语","value":"mr"},{"label":"罗马尼亚语","value":"mo"},{"label":"蒙古语","value":"mn"},{"label":"尼泊尔语","value":"ne"},{"label":"挪威语","value":"no"},{"label":"波斯语","value":"fa"},{"label":"波兰语","value":"pl"},{"label":"巴西葡萄牙语","value":"pt_br"},{"label":"罗马尼亚语","value":"ro"},{"label":"俄语","value":"ru"},{"label":"塞尔维亚语","value":"sr"},{"label":"塞尔维亚语（拉丁文）","value":"sh"},{"label":"僧伽罗语","value":"si"},{"label":"斯洛伐克语","value":"sk"},{"label":"斯洛文尼亚语","value":"sl"},{"label":"西班牙语","value":"es"},{"label":"拉丁美洲西班牙语","value":"es_419"},{"label":"斯瓦蒂语","value":"ss"},{"label":"瑞典语","value":"sv"},{"label":"泰米尔语","value":"ta"},{"label":"泰卢固语","value":"te"},{"label":"泰语","value":"th"},{"label":"土耳其语","value":"tr"},{"label":"乌克兰语","value":"uk"},{"label":"乌尔都语","value":"ur"},{"label":"乌兹别克语","value":"uz"},{"label":"越南语","value":"vi"},{"label":"祖鲁语","value":"zu"},{"label":"其他","value":"_t"}],"scope":"search"},{"id":"formats","name":"格式","type":"tristate","options":[{"value":"1_koma","label":"单格漫画"},{"value":"2_koma","label":"两格漫画"},{"value":"3_koma","label":"三格漫画"},{"value":"4_koma","label":"四格漫画"},{"value":"adaptation","label":"改编"},{"value":"anthology","label":"合集"},{"value":"artbook","label":"画集"},{"value":"award_winning","label":"获奖作品"},{"value":"doujinshi","label":"同人志"},{"value":"fan_colored","label":"同人上色"},{"value":"fanbook","label":"粉丝书"},{"value":"fanwork","label":"同人作品"},{"value":"full_color","label":"全彩"},{"value":"guidebook","label":"指南书"},{"value":"illustbook","label":"插画集"},{"value":"illustration_book","label":"插图书"},{"value":"japanese_novel","label":"日本小说"},{"value":"light_novel","label":"轻小说"},{"value":"long_strip","label":"长条漫画"},{"value":"longstrip","label":"长条作品"},{"value":"novels","label":"小说"},{"value":"official_colored","label":"官方上色"},{"value":"oneshot","label":"短篇"},{"value":"original_doujinshi","label":"原创同人志"},{"value":"partially_colored","label":"部分彩色"},{"value":"partially_colored_webtoon","label":"部分彩色条漫"},{"value":"web_comic","label":"网络漫画"},{"value":"web_novel","label":"网络小说"},{"value":"webtoon","label":"条漫"}],"scope":"search"},{"id":"genresIncludeMode","name":"包含条件","type":"select","default":"and","options":[{"value":"and","label":"全部符合"},{"value":"or","label":"任一符合"}],"scope":"search"},{"id":"genresExcludeMode","name":"排除条件","type":"select","default":"or","options":[{"value":"and","label":"全部符合"},{"value":"or","label":"任一符合"}],"scope":"search"}],"useSearchForFilters":false}"###.as_bytes()
         } else {
@@ -1911,8 +1883,34 @@ fn run_get_filters(r: &[u8]) -> u32 {
     } else {
         br#"{"filters":[],"useSearchForFilters":false}"#.as_slice()
     };
-    payload_buf()[..schema.len()].copy_from_slice(schema);
-    write_success_payload("get_filters", schema.len())
+    schema
+}
+fn fetching_host(r: &[u8]) -> bool {
+    filters::host_feature(r, b"source_filter_fetching_v1")
+}
+fn run_get_filters(r: &[u8]) -> u32 {
+    let legacy = legacy_filter_schema(r);
+    if filter_host(r) && tristate_host(r) && fetching_host(r) {
+        let fetch = match args(r).and_then(|a| member(a, b"fetchFilterData")) {
+            Ok(Some(value)) => value == b"true",
+            Ok(None) => false,
+            Err(e) => return write_error("get_filters", error_code(e), e),
+        };
+        let categories = if fetch {
+            match state::fetch_categories() {
+                Ok(categories) => Some(categories),
+                Err(e) => return write_error("get_filters", error_code(e), e),
+            }
+        } else {
+            None
+        };
+        return match filters::dynamic_schema(legacy, false, categories.as_deref()) {
+            Ok(len) => write_success_payload("get_filters", len),
+            Err(e) => write_error("get_filters", error_code(e), e),
+        };
+    }
+    payload_buf()[..legacy.len()].copy_from_slice(legacy);
+    write_success_payload("get_filters", legacy.len())
 }
 fn run_get_settings(req: &[u8]) -> u32 {
     let schema = r#"{"settings":[{"id":"REMOVE_TITLE_VERSION","name":"移除作品标题中的版本信息","kind":"toggle","default":"false","description":"移除作品标题中的版本标签，例如“官方”或“耽美”。"},{"id":"IGNORE_GENRE_BLOCKLIST","name":"忽略网页中的类型屏蔽列表","kind":"toggle","default":"false"},{"id":"GROUP_BY_SOURCE","name":"按版本分组章节","kind":"toggle","default":"false","description":"按版本名称和章节号排序。"}]}"#.as_bytes();

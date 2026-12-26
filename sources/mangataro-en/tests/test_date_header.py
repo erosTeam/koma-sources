@@ -30,6 +30,10 @@ def replay(engine, module, headers, expected_error=None, title=""):
                 return None
             if name == "check_cancel":
                 return 0
+            if name == "unix_time_ms":
+                # Optional chapter display time is unavailable in this host.
+                # The request token still has to use the fixed server Date.
+                return -1
             assert name == "http_request", f"Unexpected host call: {name}"
             memory = caller.get("memory")
             ptr, size, output, capacity = args
@@ -54,7 +58,8 @@ def replay(engine, module, headers, expected_error=None, title=""):
                 assert query["_t"] == [TOKEN]
                 body = {"success": True, "has_more": False, "chapters": [{
                     "url": "https://mangataro.org/read/one-piece/ch1-100",
-                    "chapter": "1", "title": title, "language": "en"}]}
+                    "chapter_type": "media", "chapter": "1", "title": title,
+                    "language": "en"}]}
                 envelope = {"ok": True, "status": 200,
                             "bodyText": json.dumps(body)}
             encoded = json.dumps(envelope, separators=(",", ":")).encode()

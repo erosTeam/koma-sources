@@ -196,10 +196,15 @@ fn card(base: &Url, link: Node, image: Option<Node>) -> Result<Value> {
         .and_then(|image| image.attr("src").ok())
         .and_then(|raw| port::absolute(base.as_str(), &raw).ok())
         .and_then(|thumb| {
-            thumb
+            let source = thumb
                 .query_pairs()
                 .find(|(key, _)| key == "src")
-                .and_then(|(_, raw)| secure_image(base.as_str(), &raw).ok())
+                .map(|(_, raw)| raw.into_owned())
+                .filter(|raw| !raw.is_empty());
+            match source {
+                Some(raw) => secure_image(base.as_str(), &raw).ok(),
+                None => secure_image(base.as_str(), thumb.as_str()).ok(),
+            }
         });
     Ok(item(&id, &link.text()?, cover))
 }
@@ -281,8 +286,8 @@ fn browse(
         .map(|article| {
             let mut item = card(
                 &url,
-                article.require(".grid-title a[href]")?,
-                article.one("figure img"),
+                article.require(".entry-title a[href]")?,
+                article.one(".gp-grid-cover img"),
             )?;
             // Only reuse fields attached to this article; the popular widget has
             // a different structure and keeps its existing fallback summary.

@@ -82,8 +82,23 @@ const GENRES: &[(&str, &str)] = &[
     ("25", "Sports"),
     ("9", "Supernatural"),
 ];
+const SEARCH_RESULT_LIMIT: usize = 50;
+const MAX_SELECTED_GENRES: usize = 128;
+const MAX_DYNAMIC_YEARS: usize = 200;
+const MAX_DYNAMIC_STATUSES: usize = 32;
+const MAX_DYNAMIC_GENRES: usize = 512;
+const ZERO_WIDTH_SPACE: &[u8] = b"\xE2\x80\x8B";
+const DAY_MS: i64 = 86_400_000;
+const DAY_MS_U64: u64 = 86_400_000;
 koma_source_sdk::koma_source_buffers! {payload: 2 * 1024 * 1024,http_out: 8 * 1024 * 1024,body:4 * 1024 * 1024,http_req:4096,scratch:8192,}
 koma_source_sdk::koma_source_helpers!();
+fn feature(request: &[u8], name: &[u8]) -> bool {
+    source_protocol::feature(request, name)
+}
+fn modern_filter_features(request: &[u8]) -> bool {
+    feature(request, b"source_filter_scope_header_v1")
+        && feature(request, b"source_filter_fetching_v1")
+}
 fn field<'a>(v: &'a Value, k: &str) -> Result<&'a str> {
     v[k].as_str().ok_or("parse_error")
 }
@@ -91,10 +106,49 @@ fn digits(s: &str) -> bool {
     !s.is_empty() && s.len() <= 12 && s.bytes().all(|b| b.is_ascii_digit()) && !s.starts_with('0')
 }
 fn slug(s: &str) -> bool {
-    !s.is_empty()
-        && s.len() <= 200
-        && s.bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+    if s.is_empty() || s.len() > 200 || matches!(s, "." | "..") {
+        return false;
+    }
+    let bytes = s.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let byte = bytes[i];
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            i += 1;
+        } else if byte == b'%'
+            && i + 2 < bytes.len()
+            && bytes[i + 1].is_ascii_hexdigit()
+            && bytes[i + 2].is_ascii_hexdigit()
+        {
+            i += 3;
+        } else {
+            return false;
+        }
+    }
+    true
+}
+fn manga_slug(u: &Url) -> Option<&str> {
+    let path = u.path().trim_end_matches('/');
+    let rest = path
+        .strip_prefix("/manga/")
+        .or_else(|| path.strip_prefix("/read/"))?;
+    if rest.is_empty() || rest.contains('/') {
+        None
+    } else {
+        Some(rest)
+    }
+}
+fn chapter_slug(u: &Url) -> Result<&str> {
+    let path = u.path().trim_end_matches('/');
+    let rest = path.strip_prefix("/read/").ok_or("parse_error")?;
+    let (work_slug, chapter) = rest.split_once('/').ok_or("parse_error")?;
+    if !slug(work_slug)
+        || !slug(chapter)
+        || !chapter.rsplit_once('-').is_some_and(|(_, id)| digits(id))
+    {
+        return Err("parse_error");
+    }
+    Ok(chapter)
 }
 fn work(args: &Value) -> Result<(&str, &str)> {
     let (id, s) = args["mangaId"]
@@ -163,18 +217,21 @@ fn text(raw: &str) -> Result<String> {
     }
     Ok(s)
 }
+fn cover_value(cover: &str) -> Result<Value> {
+    // The live catalogue uses this external placeholder for missing artwork.
+    // Preserve the work without fetching the placeholder host.
+    if cover == "https://via.placeholder.com/300x400" || cover.is_empty() {
+        Ok(json!({"kind":"none"}))
+    } else {
+        let cover = media(cover, false)?;
+        Ok(json!({"kind":"url","url":cover.as_str(),"headers":{"Referer":SITE}}))
+    }
+}
 fn card(id: &str, s: &str, title: &str, cover: &str) -> Result<Value> {
     if !digits(id) || !slug(s) {
         return Err("parse_error");
     }
-    // The live catalogue uses this external placeholder for missing artwork.
-    // Preserve the work without fetching the placeholder host.
-    let cover = if cover == "https://via.placeholder.com/300x400" || cover.is_empty() {
-        json!({"kind":"none"})
-    } else {
-        let cover = media(cover, false)?;
-        json!({"kind":"url","url":cover.as_str(),"headers":{"Referer":SITE}})
-    };
+    let cover = cover_value(cover)?;
     Ok(
         json!({"id":format!("manga:{id}:{s}"),"title":text(title)?,"url":format!("{SITE}manga/{s}"),"language":"en","contentRating":"mixed","cover":cover}),
     )
@@ -197,8 +254,128 @@ fn page(a: &Value) -> Result<usize> {
         _ => Err("invalid_request"),
     }
 }
-fn list(a: &Value, search: bool) -> Result<Value> {
-    let page = page(a)?;
+fn result_id(value: &Value) -> Result<String> {
+    let id = match value {
+        Value::Number(number) => number.as_u64().ok_or("parse_error")?.to_string(),
+        Value::String(text) => text.clone(),
+        _ => return Err("parse_error"),
+    };
+    if digits(&id) {
+        Ok(id)
+    } else {
+        Err("parse_error")
+    }
+}
+fn selected_genres(a: &Value) -> Result<Vec<u64>> {
+    match a["filters"].get("genre") {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(Value::String(value)) => {
+            if value.is_empty() {
+                return Ok(Vec::new());
+            }
+            if !digits(value) {
+                return Err("invalid_request");
+            }
+            let id = value.parse::<u64>().map_err(|_| "invalid_request")?;
+            let mut out = Vec::new();
+            out.push(id);
+            Ok(out)
+        }
+        Some(Value::Array(values)) => {
+            if values.len() > MAX_SELECTED_GENRES {
+                return Err("invalid_request");
+            }
+            let mut out: Vec<u64> = Vec::new();
+            for value in values {
+                let text = value.as_str().ok_or("invalid_request")?;
+                if !digits(text) {
+                    return Err("invalid_request");
+                }
+                let id = text.parse::<u64>().map_err(|_| "invalid_request")?;
+                if !out.contains(&id) {
+                    out.push(id);
+                }
+            }
+            Ok(out)
+        }
+        _ => Err("invalid_request"),
+    }
+}
+fn selected_year(a: &Value) -> Result<Option<u32>> {
+    match a["filters"].get("year") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(value)) if value.is_empty() => Ok(None),
+        Some(Value::String(value)) => {
+            if !digits(value) || value.len() > 4 {
+                return Err("invalid_request");
+            }
+            let year: u32 = value.parse().map_err(|_| "invalid_request")?;
+            if year == 0 || year > 9999 {
+                return Err("invalid_request");
+            }
+            Ok(Some(year))
+        }
+        _ => Err("invalid_request"),
+    }
+}
+fn tag_match(a: &Value) -> Result<&'static str> {
+    let value = match a["filters"].get("tagMatch") {
+        Some(Value::String(value)) => value.as_str(),
+        Some(Value::Null) | None => match a["filters"].get("genreMatchMode") {
+            Some(Value::String(value)) => value.as_str(),
+            Some(Value::Null) | None => return Ok("any"),
+            _ => return Err("invalid_request"),
+        },
+        _ => return Err("invalid_request"),
+    };
+    match value {
+        "any" => Ok("any"),
+        "all" => Ok("all"),
+        _ => Err("invalid_request"),
+    }
+}
+fn valid_status_filter(value: &str) -> bool {
+    matches!(
+        value,
+        "" | "Ongoing" | "Completed" | "Hiatus" | "Cancelled"
+    )
+}
+fn search_with_filters(a: &Value) -> Result<bool> {
+    match a["filters"].get("searchWithFilters") {
+        None | Some(Value::Null) => Ok(false),
+        Some(Value::Bool(value)) => Ok(*value),
+        _ => Err("invalid_request"),
+    }
+}
+fn search_titles(query: &str) -> Result<Value> {
+    let root = api(
+        "auth/search",
+        Some(&json!({"limit": SEARCH_RESULT_LIMIT, "query": query})),
+    )?;
+    let rows = root["results"].as_array().ok_or("parse_error")?;
+    let mut items = Vec::new();
+    let mut seen = BTreeSet::new();
+    for r in rows {
+        if r["type"].as_str() == Some("Novel") {
+            continue;
+        }
+        let id = result_id(&r["id"])?;
+        let slug_value = field(r, "slug")?;
+        if seen.insert(id.clone()) {
+            let mut m = card(
+                &id,
+                slug_value,
+                field(r, "title")?,
+                field(r, "thumbnail")?,
+            )?;
+            m["status"] = json!(status(r["status"].as_str().unwrap_or("")));
+            items.push(m);
+        }
+    }
+    Ok(port::items(items, None))
+}
+fn list(a: &Value, request: &[u8], search: bool) -> Result<Value> {
+    let page_number = page(a)?;
     let listing = a["listingId"].as_str().unwrap_or("popular");
     let listing = listing.strip_prefix("listing:").unwrap_or(listing);
     let sort = if search {
@@ -225,6 +402,7 @@ fn list(a: &Value, search: bool) -> Result<Value> {
     if q.len() > 512 || q.chars().any(char::is_control) {
         return Err("invalid_request");
     }
+    let toggle = search_with_filters(a)?;
     let as_list = |s: &str| {
         if s.is_empty() {
             String::from("[]")
@@ -232,30 +410,65 @@ fn list(a: &Value, search: bool) -> Result<Value> {
             json!([s]).to_string()
         }
     };
+    let facet_value = |key: &str, options: &[(&str, &str)]| -> Result<String> {
+        if !search {
+            if let Some((kind, id)) = listing.split_once(':') {
+                if kind == key {
+                    if options[1..].iter().any(|(value, _)| *value == id) {
+                        return Ok(id.to_string());
+                    }
+                    return Err("invalid_request");
+                }
+            }
+        }
+        choice(a, key, options, "").map(str::to_string)
+    };
+    let genre_ids = if !search && listing.split_once(':').is_some_and(|(kind, _)| kind == "genre") {
+        let id = listing.split_once(':').map(|(_, id)| id).unwrap_or("");
+        if !GENRES[1..].iter().any(|(value, _)| *value == id) {
+            return Err("invalid_request");
+        }
+        let mut out = Vec::new();
+        out.push(id.parse::<u64>().map_err(|_| "invalid_request")?);
+        out
+    } else {
+        selected_genres(a)?
+    };
+    let type_filter = facet_value("type", TYPES)?;
+    let status_filter: String = if !search && listing == "completed" {
+        String::from("Completed")
+    } else if !search && listing.split_once(':').is_some_and(|(kind, _)| kind == "status") {
+        let id = listing.split_once(':').map(|(_, id)| id).unwrap_or("");
+        if STATUS[1..].iter().any(|(value, _)| *value == id) {
+            id.to_string()
+        } else {
+            return Err("invalid_request");
+        }
+    } else {
+        match a["filters"].get("status") {
+            None | Some(Value::Null) => String::new(),
+            Some(Value::String(value)) if valid_status_filter(value) => value.clone(),
+            _ => return Err("invalid_request"),
+        }
+    };
+    let year = selected_year(a)?;
+    let genre_match = tag_match(a)?;
     // Browse IDs bind one catalogue facet. Keyword searches keep combinable filters.
-    let facet = |key, options: &[(&str, &str)]| match listing.split_once(':') {
-        Some((kind, id)) if !search && kind == key => options[1..]
-            .iter()
-            .find(|(value, _)| *value == id)
-            .map(|_| id)
-            .ok_or("invalid_request"),
-        _ => choice(a, key, options, ""),
-    };
-    let genre = facet("genre", GENRES)?;
-    let status_filter = if !search && listing == "completed" {
-        "Completed"
-    } else {
-        facet("status", STATUS)?
-    };
-    let genre = if genre.is_empty() {
-        json!([])
-    } else {
-        json!([genre.parse::<u64>().map_err(|_| "invalid_request")?])
-    };
+    let mut years_values: Vec<u32> = Vec::new();
+    if let Some(value) = year {
+        years_values.push(value);
+    }
+    let years_json = serde_json::to_string(&years_values).map_err(|_| "internal_error")?;
+    let genres_json = serde_json::to_string(&genre_ids).map_err(|_| "internal_error")?;
+    let types_json = as_list(&type_filter);
+    let statuses_json = as_list(&status_filter);
+    if search && modern_filter_features(request) && !q.is_empty() && !toggle {
+        return search_titles(q);
+    }
     let root = api(
         "wp-json/manga/v1/load",
         Some(
-            &json!({"page":page,"search":q,"sort":sort,"years":"[]","genres":genre.to_string(),"types":as_list(facet("type",TYPES)?),"statuses":as_list(status_filter),"genreMatchMode":"any"}),
+            &json!({"page":page_number,"search":q,"years":years_json,"genres":genres_json,"types":types_json,"statuses":statuses_json,"sort":sort,"genreMatchMode":genre_match}),
         ),
     )?;
     let rows = root.as_array().ok_or("parse_error")?;
@@ -266,68 +479,291 @@ fn list(a: &Value, search: bool) -> Result<Value> {
             continue;
         }
         let id = field(r, "id")?;
-        let u = site(field(r, "url")?)?;
-        let s = u
-            .path()
-            .strip_prefix("/manga/")
-            .ok_or("parse_error")?
-            .trim_end_matches('/');
+        let Ok(u) = site(field(r, "url")?) else {
+            continue;
+        };
+        let Some(s) = manga_slug(&u) else {
+            continue;
+        };
         if seen.insert(id) {
             let mut m = card(id, s, field(r, "title")?, field(r, "cover")?)?;
             m["status"] = json!(status(r["status"].as_str().unwrap_or("")));
             items.push(m);
         }
     }
-    Ok(port::items(items, (rows.len() == 24).then_some(page + 1)))
+    Ok(port::items(
+        items,
+        (rows.len() == 24).then_some(page_number + 1),
+    ))
 }
 fn status(s: &str) -> &'static str {
     match s {
         "Ongoing" | "ongoing" => "ongoing",
         "Completed" | "completed" => "completed",
+        "Hiatus" | "hiatus" => "hiatus",
+        "Cancelled" | "cancelled" => "cancelled",
         _ => "unknown",
     }
 }
+fn split_alt_titles(value: &str) -> Vec<String> {
+    let mut parts = Vec::new();
+    let mut rest = value;
+    loop {
+        let mut cut: Option<(usize, &str)> = None;
+        for separator in [" / ", " | ", " ; "] {
+            if let Some(index) = rest.find(separator) {
+                if cut.map_or(true, |(best, _)| index < best) {
+                    cut = Some((index, separator));
+                }
+            }
+        }
+        match cut {
+            Some((index, separator)) => {
+                let part = rest[..index].trim();
+                if !part.is_empty() {
+                    parts.push(part.to_string());
+                }
+                rest = &rest[index + separator.len()..];
+            }
+            None => {
+                let part = rest.trim();
+                if !part.is_empty() {
+                    parts.push(part.to_string());
+                }
+                break;
+            }
+        }
+    }
+    parts
+}
+fn author_from_html(html: &str) -> Option<String> {
+    let mut marker_at = None;
+    for marker in ["Author & Artist", "Author &amp; Artist"] {
+        if let Some(position) = html.find(marker) {
+            if marker_at.map_or(true, |current| position < current) {
+                marker_at = Some(position);
+            }
+        }
+    }
+    let marker_at = marker_at?;
+    let before = &html[..marker_at];
+    let label_start = before.rfind("<div")?;
+    let prior = &html[..label_start];
+    let value_end = prior.rfind("</div>")?;
+    let value_start = prior[..value_end].rfind("<div")?;
+    let open_end = prior[value_start..].find('>')? + value_start + 1;
+    if open_end >= value_end {
+        return None;
+    }
+    text(&prior[open_end..value_end])
+        .ok()
+        .filter(|value| !value.is_empty())
+}
+fn detail_author(doc: &Node, html: &str) -> Result<String> {
+    if let Some(node) = doc.one("div.text-sm.text-neutral-200") {
+        if let Ok(value) = node.text() {
+            if !value.is_empty() {
+                return Ok(value);
+            }
+        }
+    }
+    Ok(author_from_html(html).unwrap_or_default())
+}
+fn detail_type(doc: &Node) -> Result<String> {
+    if let Some(node) = doc.one("span:has(+ .capitalize)") {
+        if let Ok(value) = node.text() {
+            if !value.is_empty() {
+                return Ok(value);
+            }
+        }
+    }
+    for node in doc.all("span")? {
+        if let Ok(class) = node.attr("class") {
+            if class.split_whitespace().any(|part| part == "capitalize") {
+                continue;
+            }
+        }
+        if let Ok(value) = node.text() {
+            if matches!(
+                value.as_str(),
+                "Manga" | "Manhwa" | "Manhua" | "Novel" | "One-shot" | "Light Novel"
+            ) {
+                return Ok(value);
+            }
+        }
+    }
+    Ok(String::new())
+}
 fn detail(a: &Value) -> Result<Value> {
-    let (id, s) = work(a)?;
-    let r = api(&format!("wp-json/wp/v2/manga/{id}?_embed"), None)?;
-    if r["id"].as_u64().map(|n| n.to_string()).as_deref() != Some(id)
-        || r["slug"].as_str() != Some(s)
-    {
+    let (id, stored_slug) = work(a)?;
+    let short_link = site(&format!("?p={id}"))?;
+    let html = port::get(short_link.as_str())?;
+    let doc = Node::parse(&html)?;
+    let page_id = doc.require("body")?.attr("data-manga-id")?;
+    if !digits(&page_id) {
+        return Err("parse_error");
+    }
+    if page_id != id {
         return Err("not_found");
     }
-    let e = &r["_embedded"];
-    let cover = e["wp:featuredmedia"][0]["source_url"]
-        .as_str()
+    let canonical_href = doc.require("link[rel='canonical']")?.attr("href")?;
+    let canonical = site(&canonical_href)?;
+    let canonical_slug = manga_slug(&canonical)
+        .filter(|value| slug(value))
         .ok_or("parse_error")?;
-    let mut m = card(id, s, field(&r["title"], "rendered")?, cover)?;
-    m["description"] = json!(text(field(&r["content"], "rendered")?)?);
-    for (tax, key) in [("post_tag", "tags"), ("manga_author", "authors")] {
-        let tags = e["wp:term"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_array)
-            .flatten()
-            .filter(|t| t["taxonomy"].as_str() == Some(tax))
-            .filter_map(|t| t["name"].as_str())
-            .map(text)
-            .collect::<Result<Vec<_>>>()?;
-        m[key] = json!(tags);
+    let kind = detail_type(&doc)?;
+    if kind == "Novel" {
+        return Err("unsupported");
     }
-    // WP's `status: publish` is visibility, not serialization status. Read the
-    // site's visible status rather than labelling every work ongoing.
-    let doc = Node::parse(&port::get(&format!("{SITE}manga/{s}"))?)?;
-    m["status"] = json!(doc
-        .all(".capitalize")?
-        .iter()
-        .filter_map(|n| n.text().ok())
-        .map(|s| status(&s))
-        .find(|s| *s != "unknown")
-        .unwrap_or("unknown"));
+    let title = doc.require("h1")?.text()?;
+    let alt_titles = match doc.one("h1 + p") {
+        Some(node) => {
+            let value = node.text()?;
+            split_alt_titles(&value)
+        }
+        None => Vec::new(),
+    };
+    let cover = match doc.one("img[alt^='Cover for']") {
+        Some(node) => cover_value(&node.attr("src").unwrap_or_default())?,
+        None => cover_value("")?,
+    };
+    let author = detail_author(&doc, &html)?;
+    let status_text = doc
+        .one("span.capitalize")
+        .and_then(|node| node.text().ok())
+        .unwrap_or_default();
+    let description = {
+        let mut parts: Vec<String> = Vec::new();
+        for selector in ["#description-content-tab", "#description-content-tab + div"] {
+            if let Some(node) = doc.one(selector) {
+                let value = node.text()?;
+                if !value.is_empty() {
+                    parts.push(value);
+                }
+            }
+        }
+        parts.join("\n\n")
+    };
+    let mut tags: Vec<String> = Vec::new();
+    if !kind.is_empty() {
+        tags.push(kind);
+    }
+    for node in doc.all("a[href*='/tag/']")? {
+        let value = node.text()?;
+        if !value.is_empty() && !tags.contains(&value) {
+            tags.push(value);
+        }
+    }
+    let mut authors = Vec::new();
+    if !author.is_empty() {
+        authors.push(author);
+    }
+    let mut m = json!({
+        "id": format!("manga:{id}:{stored_slug}"),
+        "title": title,
+        "description": description,
+        "cover": cover,
+        "authors": authors,
+        "status": status(&status_text),
+        "contentRating": "mixed",
+        "language": "en",
+        "tags": tags,
+        "url": format!("{SITE}manga/{canonical_slug}"),
+    });
+    if !alt_titles.is_empty() {
+        m["alternateTitles"] = json!(alt_titles);
+    }
     Ok(json!({"manga":m}))
 }
 // Generate the site's public chapter-list token from its current HTTP Date.
 // No device clock, cookies or account credentials enter the token or output.
+fn is_leap_year(year: i64) -> bool {
+    (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
+}
+fn days_in_month(year: i64, month: i64) -> i64 {
+    match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 => {
+            if is_leap_year(year) {
+                29
+            } else {
+                28
+            }
+        }
+        _ => 30,
+    }
+}
+fn civil_from_days(days: i64) -> (i64, i64, i64) {
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let year = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    (if month <= 2 { year + 1 } else { year }, month, day)
+}
+fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+    let year = if month <= 2 { year - 1 } else { year };
+    let era = if year >= 0 { year } else { year - 399 } / 400;
+    let yoe = year - era * 400;
+    let mp = if month > 2 { month - 3 } else { month + 9 };
+    let doy = (153 * mp + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+fn subtract_months_ms(now_ms: u64, months: u64) -> Option<u64> {
+    if months > 120_000 {
+        return None;
+    }
+    let now = i64::try_from(now_ms).ok()?;
+    let months = i64::try_from(months).ok()?;
+    let days = now.div_euclid(DAY_MS);
+    let time_of_day = now.rem_euclid(DAY_MS);
+    let (year, month, day) = civil_from_days(days);
+    let total = year
+        .checked_mul(12)?
+        .checked_add(month - 1)?
+        .checked_sub(months)?;
+    let new_year = total.div_euclid(12);
+    let new_month = total.rem_euclid(12) + 1;
+    let new_day = day.min(days_in_month(new_year, new_month));
+    let new_days = days_from_civil(new_year, new_month, new_day);
+    if new_days < 0 {
+        return None;
+    }
+    let value = new_days.checked_mul(DAY_MS)?.checked_add(time_of_day)?;
+    u64::try_from(value).ok()
+}
+fn relative_date_ms(date: &str, now_ms: u64) -> Option<u64> {
+    if date.is_empty() || date.len() > 64 {
+        return None;
+    }
+    let mut fields = date.split(' ');
+    let amount = fields.next()?;
+    let unit = fields.next()?;
+    if fields.next() != Some("ago") || fields.next().is_some() {
+        return None;
+    }
+    if amount.is_empty() || amount.len() > 12 || !amount.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let amount: u64 = amount.parse().ok()?;
+    let unit = unit.strip_suffix('s').unwrap_or(unit);
+    match unit {
+        "second" => now_ms.checked_sub(amount.checked_mul(1_000)?),
+        "minute" => now_ms.checked_sub(amount.checked_mul(60_000)?),
+        "hour" => now_ms.checked_sub(amount.checked_mul(3_600_000)?),
+        "day" => now_ms.checked_sub(amount.checked_mul(DAY_MS_U64)?),
+        "week" => now_ms.checked_sub(amount.checked_mul(604_800_000)?),
+        "month" => subtract_months_ms(now_ms, amount),
+        "year" => subtract_months_ms(now_ms, amount.checked_mul(12)?),
+        _ => None,
+    }
+}
 fn clock(date: &str) -> Result<(i64, String)> {
     let p: Vec<_> = date.split_whitespace().collect();
     if p.len() != 6 || p[5] != "GMT" {
@@ -437,6 +873,7 @@ fn run_get_chapters(req: &[u8]) -> ChapterResult<'static, (&'static str, String)
         };
         let (id, s) = work(a)?;
         let owner = format!("manga:{id}:{s}");
+        let now_ms = koma_source_sdk::runtime::unix_time_ms().ok();
         let mut rows = Vec::new();
         let mut seen = BTreeSet::new();
         let mut offset = 0;
@@ -450,15 +887,17 @@ fn run_get_chapters(req: &[u8]) -> ChapterResult<'static, (&'static str, String)
             if more && batch.is_empty() {
                 return Err("catalog_changed");
             };
-            let mut added = 0;
+            let mut added = 0usize;
+            let mut skipped_unreadable = 0usize;
             for row in batch {
-                let u = site(field(row, "url")?)?;
-                let prefix = format!("/read/{s}/");
-                let c = u
-                    .path()
-                    .strip_prefix(&prefix)
-                    .ok_or("parse_error")?
-                    .trim_end_matches('/');
+                let readable = row["url"].as_str().is_some_and(|value| !value.is_empty())
+                    && row["chapter_type"].as_str() == Some("media");
+                if !readable {
+                    skipped_unreadable += 1;
+                    continue;
+                }
+                let u = site(row["url"].as_str().ok_or("parse_error")?)?;
+                let c = chapter_slug(&u)?;
                 chapter_key(&format!("chapter:{s}/{c}"))?;
                 if seen.insert(u.path().to_string()) {
                     added += 1;
@@ -470,10 +909,10 @@ fn run_get_chapters(req: &[u8]) -> ChapterResult<'static, (&'static str, String)
                     }
                 }
             }
-            if more && added == 0 {
+            if more && added == 0 && skipped_unreadable == 0 {
                 return Err("catalog_changed");
             }
-            offset += batch.len();
+            offset = offset.checked_add(batch.len()).ok_or("result_too_large")?;
             if !more {
                 break;
             }
@@ -482,11 +921,7 @@ fn run_get_chapters(req: &[u8]) -> ChapterResult<'static, (&'static str, String)
         let mut data = Vec::new();
         for row in &rows {
             let u = site(field(row, "url")?)?;
-            let key = u
-                .path()
-                .strip_prefix("/read/")
-                .ok_or("parse_error")?
-                .trim_end_matches('/');
+            let c = chapter_slug(&u)?;
             let number = field(row, "chapter")?;
             // Gachiakuta's live catalogue includes a whitespace-only title.
             // Treat it as absent before HTML decoding, preserving its chapter.
@@ -496,23 +931,32 @@ fn run_get_chapters(req: &[u8]) -> ChapterResult<'static, (&'static str, String)
             } else {
                 format!("{}: {}", label.replace("{number}", number), text(title)?)
             };
+            let date = row["date"]
+                .as_str()
+                .and_then(|value| now_ms.and_then(|now| relative_date_ms(value, now)));
             data.push((
-                format!("chapter:{key}"),
+                format!("chapter:{s}/{c}"),
                 u,
                 title,
                 number,
                 row["group_name"]
                     .as_str()
-                    .filter(|s| !s.is_empty() && !matches!(*s, "N/A" | "—")),
+                    .filter(|s| !s.trim().is_empty() && !matches!(*s, "N/A" | "—")),
+                date,
             ));
         }
+        let has_scanlator = data.iter().any(|row| row.4.is_some());
         let chapters = data
             .iter()
-            .map(|(id, u, title, num, group)| {
+            .map(|(id, u, title, num, group, date)| {
                 let mut c = Chapter::new(id.as_bytes(), owner.as_bytes(), title.as_bytes());
                 c.url = Some(u.as_str().as_bytes());
                 c.language = Some(b"en");
-                c.scanlator = group.map(str::as_bytes);
+                c.scanlator = group.map(str::as_bytes).or(if has_scanlator {
+                    Some(ZERO_WIDTH_SPACE)
+                } else {
+                    None
+                });
                 c.chapter_number = num
                     .parse::<usize>()
                     .ok()
@@ -520,6 +964,7 @@ fn run_get_chapters(req: &[u8]) -> ChapterResult<'static, (&'static str, String)
                     .or_else(|| {
                         DecimalChapterNumber::new(num.as_bytes()).map(ChapterNumber::Decimal)
                     });
+                c.updated_at_millis = *date;
                 c
             })
             .collect::<Vec<_>>();
@@ -562,10 +1007,10 @@ fn call(op: &str, r: &[u8], f: impl FnOnce(&Value) -> Result<Value>) -> u32 {
     port_catalog::write_localized(METADATA, r, op, out)
 }
 fn run_get_manga_list(r: &[u8]) -> u32 {
-    call("get_manga_list", r, |a| list(a, false))
+    call("get_manga_list", r, |a| list(a, r, false))
 }
 fn run_search(r: &[u8]) -> u32 {
-    call("search", r, |a| list(a, true))
+    call("search", r, |a| list(a, r, true))
 }
 fn run_get_manga(r: &[u8]) -> u32 {
     call("get_manga", r, detail)
@@ -598,24 +1043,191 @@ fn run_get_listings(r: &[u8]) -> u32 {
         Ok(json!({"listings":listings}))
     })
 }
-fn run_get_filters(r: &[u8]) -> u32 {
-    call("get_filters", r, |_| {
-        let l = Labels::new(METADATA, r)?;
-        let mut filters = Vec::new();
-        for (id, opts) in [
-            ("genre", GENRES),
-            ("type", TYPES),
-            ("status", STATUS),
-            ("sort", SORT),
-        ] {
-            let options = opts
-                .iter()
-                .map(|(v, t)| Ok(json!({"value":v,"label":l.text(&format!("option.{id}.{v}"),t)?})))
-                .collect::<Result<Vec<_>>>()?;
-            filters.push(json!({"type":"select","scope":"search","id":id,"name":l.text(&format!("filter.{id}"),id)?,
-                "default":if id=="sort"{"post_desc"}else{""},"options":options}));
+struct DynamicFilters {
+    years: Vec<String>,
+    statuses: Vec<String>,
+    genres: Vec<(String, String)>,
+}
+fn parse_dynamic_filters(html: &str) -> Option<DynamicFilters> {
+    let doc = Node::parse(html).ok()?;
+    let mut years = Vec::new();
+    for node in doc.all("button.year-btn").ok()? {
+        let value = node.attr("data-value").ok()?;
+        if value.is_empty() {
+            continue;
         }
-        Ok(json!({"filters":filters,"useSearchForFilters":false}))
+        if !digits(&value) || value.len() > 4 {
+            return None;
+        }
+        let year: u32 = value.parse().ok()?;
+        if year == 0 || year > 9999 {
+            return None;
+        }
+        if years.len() >= MAX_DYNAMIC_YEARS {
+            break;
+        }
+        years.push(year.to_string());
+    }
+    let mut statuses = Vec::new();
+    for node in doc.all("button.status-btn").ok()? {
+        let value = node.attr("data-value").ok()?;
+        if value.is_empty() {
+            continue;
+        }
+        if value.len() > 64 || value.bytes().any(|b| b < 32 || b == 127) {
+            return None;
+        }
+        if statuses.len() >= MAX_DYNAMIC_STATUSES {
+            break;
+        }
+        statuses.push(value);
+    }
+    let mut genres = Vec::new();
+    for node in doc.all("button.genre-btn").ok()? {
+        let value = node.attr("data-value").ok()?;
+        if !digits(&value) || value.len() > 10 {
+            return None;
+        }
+        let label = node.one("div")?.text().ok()?;
+        if label.len() > 512 {
+            return None;
+        }
+        let label = if label.is_empty() { value.clone() } else { label };
+        if genres.len() >= MAX_DYNAMIC_GENRES {
+            break;
+        }
+        genres.push((value, label));
+    }
+    if years.is_empty() && statuses.is_empty() && genres.is_empty() {
+        return None;
+    }
+    Some(DynamicFilters {
+        years,
+        statuses,
+        genres,
+    })
+}
+fn fetch_dynamic_filters() -> Result<DynamicFilters> {
+    let html = port::get(&format!("{SITE}browse"))?;
+    parse_dynamic_filters(&html).ok_or("parse_error")
+}
+fn localized_select_options(l: &Labels, id: &str, opts: &[(&str, &str)]) -> Result<Vec<Value>> {
+    let mut out = Vec::new();
+    for (value, fallback) in opts {
+        let label = l.text(&format!("option.{id}.{value}"), fallback)?;
+        out.push(json!({"value": value, "label": label}));
+    }
+    Ok(out)
+}
+fn legacy_filters(l: &Labels) -> Result<Value> {
+    let mut filters = Vec::new();
+    for (id, opts) in [
+        ("genre", GENRES),
+        ("type", TYPES),
+        ("status", STATUS),
+        ("sort", SORT),
+    ] {
+        let options = opts
+            .iter()
+            .map(|(value, fallback)| {
+                let label = l.text(&format!("option.{id}.{value}"), fallback)?;
+                Ok(json!({"value": value, "label": label}))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        filters.push(json!({
+            "type":"select","scope":"search","id":id,
+            "name": l.text(&format!("filter.{id}"), id)?,
+            "default": if id == "sort" { "post_desc" } else { "" },
+            "options": options
+        }));
+    }
+    Ok(json!({"filters":filters,"useSearchForFilters":false}))
+}
+fn modern_filters_schema(l: &Labels, dynamic: Option<&DynamicFilters>) -> Result<Value> {
+    let mut filters: Vec<Value> = Vec::new();
+    filters.push(json!({
+        "id":"searchWithFilters","type":"boolean","scope":"search","default":false,
+        "name": l.text("filter.searchWithFilters", "Apply filters to Text Search")?
+    }));
+    filters.push(json!({
+        "id":"sort","type":"select","scope":"search","default":"post_desc",
+        "name": l.text("filter.sort", "Sort order")?,
+        "options": localized_select_options(l, "sort", SORT)?
+    }));
+    filters.push(json!({
+        "id":"type","type":"select","scope":"search","default":"",
+        "name": l.text("filter.type", "Comic type")?,
+        "options": localized_select_options(l, "type", TYPES)?
+    }));
+    let mut status = json!({
+        "id":"status","type":"select","scope":"search","default":"",
+        "name": l.text("filter.status", "Publication status")?
+    });
+    if let Some(data) = dynamic {
+        if !data.statuses.is_empty() {
+            let mut options = Vec::new();
+            options.push(json!({"value":"","label": l.text("option.status.", "Any")?}));
+            for value in &data.statuses {
+                options.push(json!({
+                    "value": value,
+                    "label": l.text(&format!("option.status.{value}"), value)?
+                }));
+            }
+            status["options"] = json!(options);
+        }
+    }
+    filters.push(status);
+    let mut year = json!({
+        "id":"year","type":"select","scope":"search","default":"",
+        "name": l.text("filter.year", "Year")?
+    });
+    if let Some(data) = dynamic {
+        if !data.years.is_empty() {
+            let mut options = Vec::new();
+            options.push(json!({"value":"","label": l.text("option.year.", "Any")?}));
+            for value in &data.years {
+                options.push(json!({"value": value, "label": value}));
+            }
+            year["options"] = json!(options);
+        }
+    }
+    filters.push(year);
+    let mut genre = json!({
+        "id":"genre","type":"multiselect","scope":"search","default":[],
+        "name": l.text("filter.genre", "Genre")?
+    });
+    if let Some(data) = dynamic {
+        if !data.genres.is_empty() {
+            let mut options = Vec::new();
+            for (value, page_label) in &data.genres {
+                options.push(json!({
+                    "value": value,
+                    "label": l.text(&format!("option.genre.{value}"), page_label)?
+                }));
+            }
+            genre["options"] = json!(options);
+        }
+    }
+    filters.push(genre);
+    filters.push(json!({
+        "id":"tagMatch","type":"select","scope":"search","default":"any",
+        "name": l.text("filter.tagMatch", "Tag Match")?,
+        "options": [
+            {"value":"any","label": l.text("option.tagMatch.any", "Any")?},
+            {"value":"all","label": l.text("option.tagMatch.all", "All")?}
+        ]
+    }));
+    Ok(json!({"filters":filters,"useSearchForFilters":false,"supportsFilterFetching":true}))
+}
+fn run_get_filters(r: &[u8]) -> u32 {
+    call("get_filters", r, |args| {
+        let l = Labels::new(METADATA, r)?;
+        if !modern_filter_features(r) {
+            return legacy_filters(&l);
+        }
+        let fetch = args["fetchFilterData"].as_bool() == Some(true);
+        let dynamic = if fetch { Some(fetch_dynamic_filters()?) } else { None };
+        modern_filters_schema(&l, dynamic.as_ref())
     })
 }
 fn run_get_settings(r: &[u8]) -> u32 {

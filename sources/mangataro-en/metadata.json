@@ -1,8 +1,12 @@
 {
-  "version": "0.1.7",
+  "version": "0.1.8",
   "icon": "icon.png",
   "homepage": "https://mangataro.org/",
   "minAppVersion": "1.5.5",
+  "optionalHostFeatures": [
+    "source_filter_scope_header_v1",
+    "source_filter_fetching_v1"
+  ],
   "localizedNames": {
     "zh-Hans": "MangaTaro",
     "zh-Hant": "MangaTaro",
@@ -147,6 +151,27 @@
         "ja": "連載状況",
         "ko": "연재 상태"
       },
+      "filter.searchWithFilters": {
+        "zh-Hans": "关键词搜索时应用筛选",
+        "zh-Hant": "關鍵詞搜尋時套用篩選",
+        "en": "Apply filters to Text Search",
+        "ja": "テキスト検索にもフィルターを適用",
+        "ko": "텍스트 검색에 필터 적용"
+      },
+      "filter.year": {
+        "zh-Hans": "年份",
+        "zh-Hant": "年份",
+        "en": "Year",
+        "ja": "年",
+        "ko": "연도"
+      },
+      "filter.tagMatch": {
+        "zh-Hans": "题材匹配",
+        "zh-Hant": "題材匹配",
+        "en": "Tag Match",
+        "ja": "タグ一致",
+        "ko": "태그 일치"
+      },
       "option.genre.": {
         "zh-Hans": "不限",
         "zh-Hant": "不限",
@@ -167,6 +192,27 @@
         "en": "Any",
         "ja": "すべて",
         "ko": "전체"
+      },
+      "option.year.": {
+        "zh-Hans": "不限",
+        "zh-Hant": "不限",
+        "en": "Any",
+        "ja": "すべて",
+        "ko": "전체"
+      },
+      "option.tagMatch.any": {
+        "zh-Hans": "任一",
+        "zh-Hant": "任一",
+        "en": "Any",
+        "ja": "いずれか",
+        "ko": "하나라도"
+      },
+      "option.tagMatch.all": {
+        "zh-Hans": "全部",
+        "zh-Hant": "全部",
+        "en": "All",
+        "ja": "すべて",
+        "ko": "모두"
       },
       "option.type.Manga": {
         "zh-Hans": "日漫",
@@ -202,6 +248,20 @@
         "en": "Completed",
         "ja": "完結",
         "ko": "완결"
+      },
+      "option.status.Hiatus": {
+        "zh-Hans": "暂停更新",
+        "zh-Hant": "暫停更新",
+        "en": "On hiatus",
+        "ja": "休載",
+        "ko": "휴재"
+      },
+      "option.status.Cancelled": {
+        "zh-Hans": "已取消",
+        "zh-Hant": "已取消",
+        "en": "Cancelled",
+        "ja": "打ち切り",
+        "ko": "취소됨"
       },
       "option.genre.7": {
         "zh-Hans": "动作",

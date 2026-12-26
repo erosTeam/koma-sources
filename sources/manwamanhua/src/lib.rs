@@ -13,6 +13,8 @@ use koma_source_sdk::{
     json_utils::request_page_number,
     source::{SourceCapabilities, SourceInfo},
 };
+use base64::{engine::general_purpose::STANDARD, Engine};
+use koma_source_sdk::host;
 use serde_json::{json, Value};
 use url::Url;
 
@@ -20,7 +22,18 @@ use url::Url;
 mod port_support;
 use port_support::{self as port, Node, Result};
 
-const WEB: &str = "https://manwacn.cc";
+const WEB: &str = "https://manwacx.cc";
+const ADDRESS_PAGE: &str = "https://mwmw.cc/";
+const BASE_ORIGINS: &[&str] = &[
+    "https://manwacx.cc",
+    "https://www.manwacx.cc",
+    "https://manwacs.cc",
+    "https://manwamm.cc",
+    "https://manwawz.cc",
+    "https://manwabb.cc",
+    "https://manwaxu.cc",
+    "https://manwacn.cc",
+];
 const MIRRORS: &[&str] = &[
     "manwadz.cc",
     "manwauu.cc",
@@ -34,6 +47,9 @@ const MIRRORS: &[&str] = &[
     "manwayy.cc",
     "manwacn.cc",
     "manwahh.cc",
+    "manwacx.cc",
+    "manwads.cc",
+    "manwazz.cc",
 ];
 // Keiyoushi's public reader key, encoded as UTF-8 hex for the shared CBC processor.
 const IMAGE_KEY: &str = "30423636363641302d424235392d313338312d423734362d6130453443394143";
@@ -108,6 +124,143 @@ fn text(value: &str) -> String {
         .and_then(|doc| doc.require("span")?.text())
         .unwrap_or_else(|_| value.trim().to_string())
 }
+fn has_feature(input: &Value, name: &str) -> bool {
+    input["hostFeatures"]
+        .as_array()
+        .is_some_and(|values| values.iter().any(|value| value.as_str() == Some(name)))
+}
+fn address_candidates(page: &str) -> Vec<String> {
+    let bytes = page.as_bytes();
+    let mut candidates = Vec::new();
+    let mut i = 0usize;
+    while i + 6 < bytes.len() {
+        if bytes[i] == b'"' && &bytes[i + 1..i + 6] == b"aHR0c" {
+            let start = i + 1;
+            let Some(relative_end) = bytes[start..].iter().position(|b| *b == b'"') else {
+                break;
+            };
+            let end = start + relative_end;
+            if let Ok(decoded) = STANDARD.decode(&bytes[start..end]) {
+                if let Ok(text) = core::str::from_utf8(&decoded) {
+                    if let Ok(url) = Url::parse(text.trim_end_matches('/')) {
+                        if url.scheme() == "https"
+                            && url.username().is_empty()
+                            && url.password().is_none()
+                            && url.port().is_none()
+                            && url.fragment().is_none()
+                        {
+                            if let Some(host) = url.host_str() {
+                                let origin = format!("https://{host}");
+                                if BASE_ORIGINS.contains(&origin.as_str())
+                                    && !candidates.contains(&origin)
+                                {
+                                    candidates.push(origin);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            i = end;
+        } else {
+            i += 1;
+        }
+    }
+    candidates
+}
+fn check_live_origin(candidate: &str) -> Result<Option<String>> {
+    let request = serde_json::to_vec(&json!({
+        "version": 1,
+        "method": "GET",
+        "url": format!("{candidate}/check"),
+        "includeResponseUrl": true,
+        "headers": {
+            "Accept": "application/json",
+            "Referer": ADDRESS_PAGE,
+            "X-Requested-With": "XMLHttpRequest"
+        },
+        "responseKind": "bodyText",
+        "timeoutMs": 3000
+    }))
+    .map_err(|_| "internal_error")?;
+    let len = match host::http_request(&request, http_out()) {
+        Ok(len) => len,
+        Err(_) => {
+            if host::check_cancel() {
+                return Err("cancelled");
+            }
+            return Ok(None);
+        }
+    };
+    if host::check_cancel() {
+        return Err("cancelled");
+    }
+    let envelope: Value =
+        serde_json::from_slice(&http_out()[..len]).map_err(|_| "network_error")?;
+    if envelope["ok"].as_bool() != Some(true) {
+        return Ok(None);
+    }
+    let Some(final_url) = envelope["responseUrl"].as_str() else {
+        return Ok(None);
+    };
+    let Ok(url) = Url::parse(final_url) else {
+        return Ok(None);
+    };
+    if url.scheme() != "https"
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.port().is_some()
+        || url.fragment().is_some()
+    {
+        return Ok(None);
+    }
+    let Some(host) = url.host_str() else {
+        return Ok(None);
+    };
+    let origin = format!("https://{host}");
+    if !BASE_ORIGINS.contains(&origin.as_str()) {
+        return Ok(None);
+    }
+    if !envelope["bodyText"].as_str().unwrap_or("").contains("mw") {
+        return Ok(None);
+    }
+    Ok(Some(origin))
+}
+fn resolve_base(input: &Value) -> Result<String> {
+    if !has_feature(input, "source_http_response_url_v1") {
+        return Ok(WEB.to_string());
+    }
+    if host::check_cancel() {
+        return Err("cancelled");
+    }
+    if let Some(base) = check_live_origin(WEB)? {
+        return Ok(base);
+    }
+    let page = match port::request(ADDRESS_PAGE, "GET", json!({"Accept":"text/html"}), None) {
+        Ok(page) => page,
+        Err(_) => {
+            if host::check_cancel() {
+                return Err("cancelled");
+            }
+            return Ok(WEB.to_string());
+        }
+    };
+    for candidate in address_candidates(&page) {
+        if host::check_cancel() {
+            return Err("cancelled");
+        }
+        if let Some(base) = check_live_origin(&candidate)? {
+            return Ok(base);
+        }
+    }
+    Ok(WEB.to_string())
+}
+fn recognized_host(host: &str, base: &str) -> bool {
+    let base_host = Url::parse(base).ok().and_then(|url| url.host_str().map(str::to_string));
+    host == base_host.as_deref().unwrap_or("")
+        || MIRRORS.contains(&host)
+        || host.strip_prefix("www.").is_some_and(|bare| MIRRORS.contains(&bare))
+}
 fn selected<'a>(
     args: &'a Value,
     key: &str,
@@ -117,14 +270,14 @@ fn selected<'a>(
     let value = port::filter(args, key, options)?;
     Ok(if value.is_empty() { default } else { value })
 }
-fn request(input: &Value, url: Url, referer: &str, body: Option<Value>) -> Result<String> {
+fn request(input: &Value, base: &str, url: Url, referer: &str, body: Option<Value>) -> Result<String> {
     let channel = input["settings"]["channel"].as_str().unwrap_or("0");
     if !CHANNELS.iter().any(|(id, _)| *id == channel) {
         return Err("invalid_request");
     }
     let mut headers = json!({
         "Accept":"application/json",
-        "Referer":format!("{WEB}{referer}"),
+        "Referer":format!("{base}{referer}"),
         "X-Requested-With":"XMLHttpRequest",
         "Cookie":format!("typeId={channel}")
     });
@@ -134,23 +287,23 @@ fn request(input: &Value, url: Url, referer: &str, body: Option<Value>) -> Resul
     }
     port::request(url.as_str(), "GET", headers, None)
 }
-fn api(input: &Value, url: Url, referer: &str, body: Option<Value>) -> Result<Value> {
-    let raw = request(input, url, referer, body)?;
+fn api(input: &Value, base: &str, url: Url, referer: &str, body: Option<Value>) -> Result<Value> {
+    let raw = request(input, base, url, referer, body)?;
     serde_json::from_str(&raw).map_err(|_| "parse_error")
 }
-fn data(input: &Value, path: &str, referer: &str) -> Result<Value> {
-    let mut response = api(input, port::absolute(WEB, path)?, referer, None)?;
+fn data(input: &Value, base: &str, path: &str, referer: &str) -> Result<Value> {
+    let mut response = api(input, base, port::absolute(base, path)?, referer, None)?;
     response
         .as_object_mut()
         .and_then(|x| x.remove("data"))
         .filter(|x| !x.is_null())
         .ok_or("parse_error")
 }
-fn card(row: &Value) -> Result<Value> {
+fn card(base: &str, row: &Value) -> Result<Value> {
     let id = if let Some(id) = row["id"].as_u64() {
         id.to_string()
     } else {
-        let route = port::absolute(WEB, row["url"].as_str().ok_or("parse_error")?)?;
+        let route = port::absolute(base, row["url"].as_str().ok_or("parse_error")?)?;
         numeric(
             route
                 .path()
@@ -165,13 +318,13 @@ fn card(row: &Value) -> Result<Value> {
     if title.is_empty() {
         return Err("parse_error");
     }
-    let mut item = json!({"id":id,"title":title,"links":[{"kind":"source","url":format!("{WEB}/comic/{id}")}]});
+    let mut item = json!({"id":id,"title":title,"links":[{"kind":"source","url":format!("{base}/comic/{id}")}]});
     if let Some(raw) = row["cover"]
         .as_str()
         .or_else(|| row["pic"].as_str())
         .filter(|s| !s.is_empty())
     {
-        let image = port::absolute(WEB, raw)?;
+        let image = port::absolute(base, raw)?;
         item["cover"] = if encrypted(&image) {
             json!({"kind":"url","url":image.as_str()})
         } else {
@@ -201,11 +354,11 @@ fn card(row: &Value) -> Result<Value> {
     });
     Ok(item)
 }
-fn work(input: &Value, id: &str) -> Result<Value> {
+fn work(input: &Value, base: &str, id: &str) -> Result<Value> {
     let id = numeric(id)?;
     let provider = format!("/comic/{id}");
-    let row = data(input, &format!("/api{provider}"), &provider)?;
-    let mut item = card(&row)?;
+    let row = data(input, base, &format!("/api{provider}"), &provider)?;
+    let mut item = card(base, &row)?;
     let mut description = row["intro"].as_str().map(text).unwrap_or_default();
     if let Some(alias) = row["alias"].as_str().filter(|v| !v.trim().is_empty()) {
         description.push_str(&format!("\n\n别名：{}", text(alias)));
@@ -230,13 +383,14 @@ fn work(input: &Value, id: &str) -> Result<Value> {
     // Related works are optional. A failed recommendation request cannot hide the opened title.
     if let Ok(Value::Array(rows)) = api(
         input,
-        port::absolute(WEB, &format!("/api{provider}/recommends"))?,
+        base,
+        port::absolute(base, &format!("/api{provider}/recommends"))?,
         &provider,
         None,
     ) {
         item["relatedManga"] = json!(rows
             .iter()
-            .filter_map(|row| card(row).ok())
+            .filter_map(|row| card(base, row).ok())
             .collect::<Vec<_>>());
     }
     Ok(item)
@@ -245,6 +399,7 @@ fn list(input: &Value, request_bytes: &[u8], search: bool) -> Result<Value> {
     let args = &input["args"];
     let page = request_page_number(request_bytes);
     let query = args["query"].as_str().unwrap_or("").trim();
+    let base = resolve_base(input)?;
     let (payload, count) = if search && !query.is_empty() {
         if let Ok(url) = Url::parse(query) {
             let id = url
@@ -252,21 +407,24 @@ fn list(input: &Value, request_bytes: &[u8], search: bool) -> Result<Value> {
                 .trim_end_matches('/')
                 .strip_prefix("/comic/")
                 .ok_or("not_found")?;
-            if !url.host_str().is_some_and(|host| MIRRORS.contains(&host)) {
+            if !url
+                .host_str()
+                .is_some_and(|host| recognized_host(host, &base))
+            {
                 return Err("not_found");
             }
-            return Ok(port::items(vec![work(input, id)?], None));
+            return Ok(port::items(vec![work(input, &base, id)?], None));
         }
         let count = 20;
         let field = selected(args, "field", FIELDS, "keyword")?;
-        let mut url = port::absolute(WEB, "/api/search")?;
+        let mut url = port::absolute(&base, "/api/search")?;
         url.query_pairs_mut().extend_pairs([
             ("type", "mh"),
             ("page", page.to_string().as_str()),
             ("pageSize", "20"),
             (field, query),
         ]);
-        (api(input, url, "/search/", None)?, count)
+        (api(input, &base, url, "/search/", None)?, count)
     } else {
         let count = 36;
         let mut path = String::from("/api/cate/");
@@ -305,7 +463,7 @@ fn list(input: &Value, request_bytes: &[u8], search: bool) -> Result<Value> {
             "comic":{"status":field("status",STATES,"-1")?,"day":field("day",DAYS,"0")?,
             "level":field("level",LEVELS,"0")?,"areaId":field("area",AREAS,"0")?}});
         (
-            api(input, port::absolute(WEB, &path)?, "/cate/", Some(body))?,
+            api(input, &base, port::absolute(&base, &path)?, "/cate/", Some(body))?,
             count,
         )
     };
@@ -319,7 +477,7 @@ fn list(input: &Value, request_bytes: &[u8], search: bool) -> Result<Value> {
         None
     };
     Ok(port::items(
-        rows.iter().map(card).collect::<Result<Vec<_>>>()?,
+        rows.iter().map(|row| card(&base, row)).collect::<Result<Vec<_>>>()?,
         next,
     ))
 }
@@ -352,8 +510,9 @@ fn taiwan_title(title: &str) -> String {
 fn run_get_chapters(request: &[u8]) -> ChapterResult<'static, &'static str> {
     let input = port::input(request)?;
     let id = numeric(input["args"]["mangaId"].as_str().ok_or("invalid_request")?)?;
+    let base = resolve_base(&input)?;
     let provider = format!("/comic/{id}");
-    let payload = data(&input, &format!("/api{provider}/chapters"), &provider)?;
+    let payload = data(&input, &base, &format!("/api{provider}/chapters"), &provider)?;
     let mut rows = payload["list"]
         .as_array()
         .ok_or("parse_error")?
@@ -409,22 +568,23 @@ fn pages(input: &Value) -> Result<Value> {
     if args["mangaId"].as_str().is_some_and(|id| id != owner) {
         return Err("invalid_request");
     }
+    let base = resolve_base(input)?;
     let mut all = Vec::new();
     let mut current = 1usize;
     loop {
-        let mut url = port::absolute(WEB, &format!("/api/comic/image/{id}"))?;
+        let mut url = port::absolute(&base, &format!("/api/comic/image/{id}"))?;
         url.query_pairs_mut().extend_pairs([
             ("page", current.to_string().as_str()),
             ("page_size", "100"),
             ("image_source", ""),
         ]);
-        let response = api(input, url, route, None)?;
+        let response = api(input, &base, url, route, None)?;
         let data = &response["data"];
         for image in data["images"].as_array().ok_or("parse_error")? {
             if image["width"] == -1 {
                 continue;
             }
-            let url = port::absolute(WEB, image["url"].as_str().ok_or("parse_error")?)?;
+            let url = port::absolute(&base, image["url"].as_str().ok_or("parse_error")?)?;
             all.push(port::page(all.len(), route, url));
         }
         let end = data["pagination"]["total_pages"]
@@ -447,7 +607,14 @@ fn encrypted(url: &Url) -> bool {
     url.path().starts_with("/en_images/")
 }
 fn image(input: &Value) -> Result<Value> {
-    let url = port::absolute(WEB, input["args"]["url"].as_str().ok_or("invalid_request")?)?;
+    let raw = input["args"]["url"].as_str().ok_or("invalid_request")?;
+    let url = match Url::parse(raw) {
+        Ok(url) => url,
+        Err(_) => {
+            let base = resolve_base(input)?;
+            port::absolute(&base, raw)?
+        }
+    };
     let mut result = json!({"url":url.as_str(),"headers":{}});
     if encrypted(&url) {
         if !input["hostFeatures"].as_array().is_some_and(|v| {
@@ -494,7 +661,11 @@ fn run(op: &str, request: &[u8]) -> u32 {
             {"id":"dedupe_taiwan","name":"隐藏重复的台版章节","kind":"toggle","default":"false"}]})),
         "get_manga_list" => list(&input, request, false),
         "search" => list(&input, request, true),
-        "get_manga" => work(&input,input["args"]["mangaId"].as_str().ok_or("invalid_request")?).map(|manga|json!({"manga":manga})),
+        "get_manga" => {
+            let id = input["args"]["mangaId"].as_str().ok_or("invalid_request")?;
+            let base = resolve_base(&input)?;
+            work(&input, &base, id).map(|manga|json!({"manga":manga}))
+        }
         "get_pages" => pages(&input),
         "get_image_request" => image(&input),
         _ => Err("not_implemented"),
@@ -548,14 +719,15 @@ fn load_comments(request: &[u8]) -> Result<Value> {
             .filter(|page| *page > 0)
             .ok_or("invalid_request")
     })?;
-    let mut url = port::absolute(WEB, "/api/comments")?;
+    let base = resolve_base(&input)?;
+    let mut url = port::absolute(&base, "/api/comments")?;
     url.query_pairs_mut().extend_pairs([
         ("comic_id", id),
         ("page", page.to_string().as_str()),
         ("page_size", "20"),
         ("sort", "time"),
     ]);
-    let payload = api(&input, url, &format!("/comic/{id}"), None)?;
+    let payload = api(&input, &base, url, &format!("/comic/{id}"), None)?;
     if payload["code"] != 200 {
         return Err(match payload["code"].as_u64() {
             Some(401) => "auth_required",

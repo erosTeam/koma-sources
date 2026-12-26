@@ -16,8 +16,8 @@
 
 | 上游行为 | Koma 入口及实现 |
 | --- | --- |
-| 热门先以 REST 取得最新文章的链接，再读取文章侧栏的 `#hot_post_widget li`，无分页 | `get_manga_list` → `popular`。封面还原 timthumb 查询参数中的原图地址。 |
-| 最新为首页及 `/page/{n}/`。按分类浏览用 `/html/category/…/`，带词搜索为 `?s=`，选分类时附 `cat` | `get_manga_list`／`search` → `browse`。六个分类的 ID 和路径来自上游 `CATEGORIES`。是否续页由 `a.next.page-numbers` 决定。 |
+| 热门先以 REST 取得最新文章的链接，再读取文章侧栏的 `#hot_post_widget li`，无分页 | `get_manga_list` → `popular`。封面还原 timthumb 查询参数中的原图地址；没有 `src` 参数时使用图片自身 URL。 |
+| 最新为首页及 `/page/{n}/`。按分类浏览用 `/html/category/…/`，带词搜索为 `?s=`，选分类时附 `cat` | `get_manga_list`／`search` → `browse`。六个分类的 ID 和路径来自上游 `CATEGORIES`。是否续页由 `a.next.page-numbers` 决定。列表与搜索卡片使用 `.entry-title a` 和 `.gp-grid-cover img`，封面处理同热门。 |
 | 作品参数为 `?p={id}`，公开永久链接文件名为数字文章 ID | 普通 `search` 识别同站作品地址。详情和分享链接使用 `?p={id}`。当前书源 ABI 无独立站点链接分派导出。 |
 | REST 通过 `?rest_route=/wp/v2/posts/{id}`，用文章标题、分类、正文首图构造完结作品 | `get_manga` → `details`。当前宿主没有 Mihon 的 `ONLY_FETCH_ONCE` 作品更新标记。 |
 | 单篇画集返回一个 `Ch. 1`，日期取 `date_gmt`，页序等于正文 HTML 图片顺序 | `get_chapters` 用 SDK `ChapterResponse::single`，`get_pages` 提取 `img[src]`，图片按上游切换到 HTTPS。 |
@@ -32,3 +32,5 @@
 当前 WASM 经宿主 runner 读取了站点实际热门、最近更新的前两页、分类和带分类词搜。样本文章 `8826672` 返回完整详情、单章及 70 项 HTTPS 页表。
 
 237 验过热门、文字搜索、作品链接、详情和单章首图。
+
+对照 [Keiyoushi #22186](https://github.com/keiyoushi/extensions-source/pull/22186)：最新、搜索和分类列表的卡片选择器由 `.grid-title a`、`figure img` 更新为 `.entry-title a`、`.gp-grid-cover img`；缩略图没有 `src` 查询参数时回退整张图片 URL。作品、章节与页 ID、分类路径、分页和站内链接检测未变。候选包已用命令行运行器实网核对最新列表、搜索、详情、章节与页表；真机 UI 已核对最新列表封面、首个作品详情、单章与阅读器首图。

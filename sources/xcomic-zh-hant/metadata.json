@@ -1,5 +1,13 @@
 {
-  "version": "0.1.28",
+  "optionalHostFeatures": [
+    "source_chapter_exclusions_v1",
+    "source_detail_chapter_context_v1",
+    "source_filter_fetching_v1",
+    "source_filter_scope_header_v1",
+    "source_filter_tristate_v1",
+    "source_java_regex_v1"
+  ],
+  "version": "0.1.29",
   "supportsFilters": false,
   "localizedDescriptions": {
     "zh-Hans": "同时收录日本分页漫画与韩国全彩纵向条漫译作的繁体中文目录，部分章节保留多个发布版本供切换阅读。",

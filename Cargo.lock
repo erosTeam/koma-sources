@@ -3581,7 +3581,7 @@ dependencies = [
 
 [[package]]
 name = "koma_mangataro_en_source"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "dlmalloc",
  "koma_source_sdk",
@@ -3694,8 +3694,9 @@ dependencies = [
 
 [[package]]
 name = "koma_manwamanhua_source"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
+ "base64 0.22.1",
  "dlmalloc",
  "koma_source_sdk",
  "serde_json",
@@ -5121,7 +5122,7 @@ dependencies = [
 
 [[package]]
 name = "koma_xcomic_zh_hant_source"
-version = "0.1.28"
+version = "0.1.29"
 dependencies = [
  "dlmalloc",
  "koma_source_sdk",
@@ -5131,7 +5132,7 @@ dependencies = [
 
 [[package]]
 name = "koma_xcomic_zh_source"
-version = "0.1.26"
+version = "0.1.27"
 dependencies = [
  "dlmalloc",
  "koma_source_sdk",
@@ -5198,7 +5199,7 @@ dependencies = [
 
 [[package]]
 name = "koma_yiqiqimanhua_source"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "dlmalloc",
  "koma_source_sdk",

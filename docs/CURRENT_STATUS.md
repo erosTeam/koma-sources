@@ -26,6 +26,7 @@
 
 | 编号 | 问题 | 验证结果与限制 |
 | --- | --- | --- |
+| S501 | 上游周检 · XCOMIC 等五源 | 177漫画 0.1.11、漫蛙漫画 0.1.11、MangaTaro 0.1.8、XCOMIC 简中 0.1.27／繁中 0.1.29 通过发布前复核。包子漫画 0.1.46 已确认图片回退退化，本次沿用 0.1.45。真机实测、最终声明和待验范围见时间线。 |
 | S497 | 上游周检 · 漫蛙等五源 | 五源已发布，公开订阅包校验通过。漫蛙待原站复测，少年ジャンプ＋待公开期号样本。Mitaku 见 S446。 |
 | S329 | 图片插件 · 水印处理 | 白底样本经实测，v5 已发布。与画面或文字重叠、部分缩放样本仍有限制。后续 v6 的算法优化单独提交。 |
 | S281 | 素材 · 六个图标 | 已更新五款，未核对深色背景和浏览首页。爱看漫待取得可核对的官方图标。 |
@@ -159,6 +160,25 @@
 | 插件与日志 | 包子横幅 v10 验证两张原图的首尾横幅和页尾白线。花火漫画的两条更新日志已上线。 |
 
 ## 时间线
+
+### S501 上游周检 · 筛选、版本、图片与域名
+
+- 2026-12-26 · 发布前拆分。对与送测留档哈希一致的包子 0.1.46 和公开索引 SHA-256 匹配的 0.1.45 传入同一条带 `w640` 的合成页图 URL，`hostFeatures` 为空。旧包将 `s1.baozicdn.com` 改写至 `s1.baozimh.com`，宿主 404 规则能还原原始 URL；候选改成 `static-tw.baozimh.com` 并删掉 `w640`，两条旧规则均不匹配，宿主只替换主机也无法补回该路径段。另用同一合成 App 章页与确定性结果回放从公开主线重建的 0.1.45 和送测 0.1.46。原首图线路模拟传输失败、第一备选返回 404、第二备选返回 200 时，旧包只探测首图三次，将同分片同目录两页切至可用节点，其他页不变；候选零探测，保留页表 URL，读图时统一走 `static-tw`。两包四页的身份与顺序一致。历史提交 `af329bc0` 和包子 README 的 0.1.10 段有真实故障及旧选路成功记录。本轮真机首图只覆盖 `static-tw` 成功样本。已从本次发布提交排除包子 0.1.46，原候选留在原分支 `0084f21b`。
+- 2026-12-26 · 最终包能力声明。漫蛙增加可选 `source_http_response_url_v1`，MangaTaro 增加可选 `source_filter_scope_header_v1`、`source_filter_fetching_v1`。两源的包内清单和安装索引一致，最低 App 仍为 1.5.5，无新增必需能力。macOS arm64 使用 rustup stable Rust/Cargo 1.96.1 锁定构建，补声明前两包的 WASM 与送测留档逐字节一致。补声明后，两包整包哈希均改变。漫蛙的 WASM 字节一致，离线执行确认空能力用默认入口，协商后使用允许的最终跳转地址。MangaTaro 将 metadata 内嵌进 WASM，字节因此改变，同一输入下声明前后的列表、旧版筛选、协商筛选及动态拉取、章表和图片请求七组结果及请求轨迹一致。用原站筛选响应和合成删除章样本补验，删除章与非媒体章被跳过；原站删除章仍无实测样本。既有 Date 回放保持原断言，补齐宿主时钟不可用和 `chapter_type: "media"` 夹具后通过。
+- 2026-12-26 · 交付版检查。177、XCOMIC 简中与繁中三包的整包哈希与送测留档一致。177 合成卡片回放覆盖两种封面来源、数值作品 ID 和翻页；XCOMIC 双源用保存的 `/signin` 响应核对协商筛选，同时确认空能力返回旧版筛选。注册表和文案检查覆盖 419 源，六个目标版本的 WASM 类型检查、构建及分发校验通过，SDK 文档测试和包子选路四项独立单测通过。真机记录仍限下列送测版本，两个补声明后的整包未重新导入。漫蛙真实宿主的重定向主机确认、XCOMIC 合并链与超限／异常状态、繁中真机筛选以及各包最低版本真机复测仍待验证。
+- 2026-12-26 · 同步候选：177漫画 0.1.11、包子漫画 0.1.46、漫蛙漫画 0.1.11、MangaTaro 0.1.8、XCOMIC 简中 0.1.27／繁中 0.1.29。`./build.sh --check-registry`（419 源）、`check_copy_style.py`、`cargo check --locked --release --target wasm32-unknown-unknown` 与 `node scripts/test_source_dist.mjs`（6 包）通过。以下 CLI 均为最终候选包在开发运行器的实网抽检，不是真机或发布验收。
+- 177漫画：CLI 核对栏目、最新列表首屏（新选择器与封面）、搜索、详情、章节和页表。
+- 包子漫画：CLI 核对搜索、详情和章节；正文页表实网请求返回 403 权限拒绝，本轮未取得有效页表样张；`get_image_request` 以候选 WASM 验证正文页改走 `static-tw.baozimh.com`、去除首个 `w640`、保留查询串与片段且封面不变。原 URL 失败回退未在宿主实现，已有 `imageUrlFallbacks` 保持。
+- 漫蛙漫画：CLI 核对列表、搜索、详情、章节、页表和加密图描述；协商 `source_http_response_url_v1` 路径在开发运行器缺少 `responseUrl` 时完成默认 `/check`、读取 `mwmw.cc` 地址页并解码五个候选的尝试顺序后回退默认入口；真实宿主重定向最终主机选择未验证。
+- MangaTaro：CLI 核对旧宿主静态筛选与搜索、协商宿主动态 `/browse` 筛选（年份 100、状态 3、题材 400 个选项）、默认 `/auth/search`（上限 50，含百分号编码 slug）、带筛选 browse、`?p=` 详情、One Piece 英文目录三页完整分页及 Date 令牌、正文页表和图片请求。已删除章节过滤未被实网样本命中；动态筛选失败后的宿主重试路径未逐一验证。
+- XCOMIC 双源：CLI 核对旧宿主静态筛选与搜索、`/signin` 动态筛选（181 分类生成内容分级/类型/受众/题材/格式选项）、热门与 GraphQL 搜索及新筛选变量组合、`/title/{id}` 页面状态详情、样章目录（含 `publishedAt`）、正文页表和图片请求、完整作品链接与 `id:` 查询；合并链、超限状态、异常页面与真实宿主 HTML 解析未单独实测。
+- 2026-12-26 · 真机 UI 实测：Koma 1.8.6 本地导入六个候选包，在书源管理已安装列表确认实际版本（177漫画 0.1.11、包子漫画 0.1.46、漫蛙漫画 0.1.11、MangaTaro 0.1.8、XCOMIC 简中 0.1.27／繁中 0.1.29），导入前回读哈希与构建产物一致。177漫画：最新列表封面、首个作品详情、单章与阅读器首图。包子漫画：热门列表、《大奉打更人》详情（713 章）与阅读器首图（`static-tw` 图片在 App 内实际显示，返回后源状态显示图片加载正常）。漫蛙漫画：热门列表、《错撩》详情（167 章）与阅读器首图。MangaTaro：热门列表、One Piece 详情（1208 章）、阅读器首图、搜索页与筛选面板（含“关键词搜索时应用筛选”开关和年份动态选项）；真机搜索输入中文无结果，英文搜索结果仅由 CLI 验证。XCOMIC 简中：热门列表、中文搜索“秘密”、筛选面板与内容分级动态选项、Secret Lady 详情和阅读器首图。XCOMIC 繁中：热门列表、Within The Villainess 详情和阅读器首图。真机未复验：漫蛙协商路径的真实宿主重定向最终主机选择、包子漫画原 URL 失败回退（未实现）、MangaTaro 已删除章节样本、XCOMIC 合并链与异常页面、XCOMIC 繁中筛选面板。清理与恢复：删除六个临时导入包并逐路径回读确认不存在；清除六条测试阅读历史与进度，保留原有历史；恢复屏幕超时 10000ms、休眠并释放租约；候选源保留安装，云同步保持关闭。
+- 2026-12-26 · 对照各源 README／NOTICE 固定提交与本周上游 `450dc063`（上次周检 `d02d087d`）。以下均为本机源码对照，未做原站、CLI 或真机验证，待同步。
+- XCOMIC [#22204](https://github.com/keiyoushi/extensions-source/pull/22204) · `src/all/xcomic` 的 `XCOMIC.kt`、`Filters.kt`、`QwikState.kt` 改为从 `/signin` 页面 `qwik/state` 的 `_categorys` 动态读取内容分级、类型、受众、题材和格式筛选，并从 `/title/{id}` 页面状态读取公开版本；`fetchTitle` 跟随 `merged_to`，详情选用章节数最多的版本。Koma `sources/xcomic-zh/src/lib.rs` 和 `sources/xcomic-zh-hant/src/lib.rs` 的 `run_get_filters`、`list` 仍硬编码筛选（没有 `incContentRatings`/`incTypes`/`incDemographics` 等变量），版本发现仍用 `resolve`/`probe_batches` 逐版本请求 GraphQL `get_comicNode`，`copy_title` 遇到 merged 作品直接报错。保留现有作品/章节身份、版本筛选和排序。另 [#22332](https://github.com/keiyoushi/extensions-source/pull/22332) 把章节日期优先改为 `dateCreate ?: datePublic ?: dateModify`，Koma 章节输出当前不含日期字段。
+- MangaTaro [#22273](https://github.com/keiyoushi/extensions-source/pull/22273) · `lib-multisrc/mangataro` 的 `MangaTaro.kt`、`Dto.kt`、`Filters.kt` 改为从 `/browse` 页面读取年份/状态/标签筛选项，新增“Apply filters to Text Search”开关（默认关闭），默认有词搜索走 `POST /auth/search`（上限 50）；详情改走 HTML 页面，`getMangaUpdate` 用 `?p={id}` 短链，不再要求 slug 一致；章节 DTO 的 `url` 改为 `JsonPrimitive` 并新增 `chapter_type`，`isReadable` 只保留 `url` 为字符串且 `media` 的章节。Koma `sources/mangataro-en/src/lib.rs` 的 `run_get_filters` 仍是静态筛选，`list` 始终走 `/wp-json/manga/v1/load`，`detail` 用 WP REST 且要求 slug 匹配，`run_get_chapters` 直接把 `row["url"]` 当字符串解析、没有 `chapter_type` 过滤，遇到已删除章节（`url=false`）会报 `parse_error`。保留现有章节身份和英文语言过滤。
+- 包子漫画 [#22378](https://github.com/keiyoushi/extensions-source/pull/22378) · `src/zh/baozimanhua` 的 `Baozi.kt::getImageRequest` 把图片主机改为 `static-tw.baozimh.com` 并移除路径中的 `w640` 段，原 URL 作为回退；`ImageFallbackInterceptor` 在请求异常或非成功响应时回退原 URL，且 `static-tw.baozimh.com` 不再走 `/scomic` 的 404 到 `baozicdn` 回退。Koma `sources/baozimh/src/lib.rs::run_modify_image_request` 仍只把 `s1/s2.baozicdn.com/scomic/` 改写为 `s1/s2.baozimh.com/scomic/`（且仅 `page:` 页面），未切到 `static-tw`、未去 `w640`，也没有原 URL 回退。保留现有封面、镜像、页 ID 与有界 CDN 选路。
+- 漫蛙漫画 [#22375](https://github.com/keiyoushi/extensions-source/pull/22375) · `src/zh/manwamanhua/build.gradle.kts` 默认入口改为 `https://manwacx.cc`，并在 deeplink 与 `MIRROR_HOSTS` 加入 `manwacx.cc`；`ManwaManhua.kt::fetchBaseUrls` 改为用 `/check` 响应的 `response.request.url.host` 返回 `https://$host`，跟随重定向后的域名，避免列出的域名跳到当前域名后把 API POST 当成 GET。Koma `sources/manwamanhua/src/lib.rs` 固定 `WEB = https://manwacn.cc`，`MIRRORS` 不含 `manwacx.cc`，且没有地址页 live 探测；`list` 的镜像 URL 输入依赖该列表。保留现有作品/章节 ID、频道与去重设置；同步时需补 `manwacx.cc` 入口/识别与重定向后的 live host 处理。
+- 177漫画 [#22186](https://github.com/keiyoushi/extensions-source/pull/22186) · `src/zh/yiqiqimanhua/YiqiqiManhua.kt::getPostList` 把列表/搜索卡片选择器由 `.grid-title a`、`figure img` 改为 `.entry-title a`、`.gp-grid-cover img`；`postManga` 的封面在缩略图 URL 没有 `src` 查询参数时回退整张图片 URL。Koma `sources/yiqiqimanhua/src/lib.rs::browse` 仍用 `.grid-title a[href]` 和 `figure img`，`card` 只在存在 `src` 参数时取封面（缺失则无封面）；`popular` 的 `.new-title a` 选择器与上游一致。保留现有作品/章节 ID、分页和站内链接检测。
 
 ### S497 上游周检 · 章节、封面和目录
 

@@ -9,6 +9,12 @@ fn decoded(raw: &[u8], key: &[u8]) -> Result<Vec<u8>, E> {
     let mut out = alloc::vec![0; value.len()];
     let len = unescape(value, &mut out)?.len();out.truncate(len);Ok(out)
 }
+fn optional_decoded(raw: &[u8], key: &[u8]) -> Result<Option<Vec<u8>>, E> {
+    match member(raw, key)? {
+        None | Some(b"null") => Ok(None),
+        Some(_) => decoded(raw, key).map(Some),
+    }
+}
 fn number<'a>(raw: &'a [u8], key: &[u8]) -> Result<Option<ChapterNumber<'a>>, E> {
     match member(raw, key)? {
         None | Some(b"null") => Ok(None),
@@ -21,10 +27,12 @@ pub fn push(catalog: &mut GroupedChapters<'_>, raw: &[u8], label: Option<&str>,
     let id=decoded(raw,b"id")?;let work=decoded(raw,b"mangaId")?;
     let title=decoded(raw,b"title")?;let language=decoded(raw,b"language")?;
     let scanlator=if member(raw,b"scanlator")?.is_some(){Some(decoded(raw,b"scanlator")?)}else{None};
+    let published=optional_decoded(raw,b"publishedAt")?;
     let mut chapter=OutputChapter::new(&id,&work,&title);
     chapter.chapter_number=number(raw,b"chapterNumber")?;
     chapter.volume_number=number(raw,b"volumeNumber")?;
     chapter.language=Some(&language);
     chapter.scanlator=label.map(str::as_bytes).or(scanlator.as_deref());
+    chapter.published_at=published.as_deref();
     catalog.push(chapter,placement).map_err(|_| "payload overflow")
 }

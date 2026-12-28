@@ -26,7 +26,7 @@
 
 | 编号 | 问题 | 验证结果与限制 |
 | --- | --- | --- |
-| S502 | 上游周检 · 章节、筛选、登录与页链 | 按上游 `b7e8d357` 完成 25 个升版候选和喜漫漫画的目录可用性调整。已做最终包校验及关键路径回放，泰拉作品外链和阅读链另有实网对照。东立图片续期、涉及访问防护的改动和真机复验见本条实施结果。候选未发布。 |
+| S502 | 上游周检 · 章节、筛选、登录与页链 | S502 已正式发布并逐包回读。公开订阅收录 417 项，本轮升版 25 包，喜漫漫画保留完整目录及原安装身份。东立图片续期、访问防护留项和真机复验见本条实施记录。 |
 | S501 | 上游周检 · XCOMIC 等五源 | 177漫画 0.1.11、漫蛙漫画 0.1.11、MangaTaro 0.1.8、XCOMIC 简中 0.1.27／繁中 0.1.29 [已正式发布](https://github.com/erosTeam/koma-sources/actions/runs/51915517193)。包子漫画 0.1.45 的公开包 SHA-256 与发布前一致。正式回读及真机待验范围见时间线。 |
 | S497 | 上游周检 · 漫蛙等五源 | 五源已发布，公开订阅包校验通过。漫蛙待原站复测，少年ジャンプ＋待公开期号样本。Mitaku 见 S446。 |
 | S329 | 图片插件 · 水印处理 | 白底样本经实测，v5 已发布。与画面或文字重叠、部分缩放样本仍有限制。后续 v6 的算法优化单独提交。 |
@@ -163,6 +163,40 @@
 ## 时间线
 
 ### S502 上游周检 · 章节、筛选、登录与页链同步
+
+- 2026-12-28 · [主分支正式发布](https://github.com/erosTeam/koma-sources/actions/runs/52256287722)成功。提交 `9cdef357` 发布到 `source-library-a`。公开可安装项由 418 变为 417，完整目录 419 项。
+  - [公开安装索引](https://github.com/erosTeam/koma-sources/releases/latest/download/index.json) 的 SHA-256 为 `e8c447cd8c3a42e21091f1605f9c5dd77389d55fb5774921e24c57955fb71b41`。[完整目录](https://github.com/erosTeam/koma-sources/releases/latest/download/catalogue.json) 的 SHA-256 为 `96c313d4d6d471f890953ffebb60e446abc6f06a42babe8eb0dcbb3e0a8b35ef`。
+  - 下表逐包核对了公开版本、实际整包 SHA-256、包内身份和清单、WASM 文件头及包内与公开图标字节。同步核对了 25 个公开版本的书源更新日志。喜漫漫画在完整目录标记不可安装，既有包身份沿用。
+  - 本轮范围以外的可安装书源版本与整包 SHA-256 一致。正式包的真机复验仍按下列路径执行。
+
+| 书源 | 公开版本 | 目录状态 | 整包 SHA-256 |
+| --- | --- | --- | --- |
+| `3hentai-zh` | 0.1.14 | 可安装 | `dcf8f06c412bcf0b89f4f7bde5f443448a9021f0621a21cbfba67e7c9312824f` |
+| `bakamh` | 0.1.9 | 可安装 | `80938152a43c216c24dbe84d29dcac0d0b4fdf6fda265c8ce58e9a8c51a1b33e` |
+| `dumanwu` | 0.1.9 | 可安装 | `a68e219df2138b4bfb88432adab7910491f80af7fc28d82cab72109cf38e367b` |
+| `favcomic` | 0.1.5 | 目录保留 | `e8002ab0bef51d3d3ffbe3fb4d896faef06de03ca4cdd553cb35e9bc2f34f605` |
+| `hentaiclub` | 0.1.15 | 可安装 | `44c3a69f51f00c5ad92e96719f5af1e6ec662d1618c0a971eeef5511e522148c` |
+| `jinmantiantang` | 0.1.22 | 可安装 | `bb3d6886fa653ecaf591ed510bd4638a64b74760eebb10c0e3fd348e399da4d5` |
+| `magazinepocket-ja` | 0.1.6 | 可安装 | `4361fad5b678cd828c95b7444e3392fc7d94aeacd7a0a15dc765dbdf9f2f0035` |
+| `mangaball-zh` | 0.1.17 | 可安装 | `bc688eade416f0f5ea8c326f5b559c8733326c7721aacc9b7a7f54f6937c6b76` |
+| `mangareadorg` | 0.1.8 | 可安装 | `924499493ee7c16541618c31146a89cbd4c336b2f27bf43ee2a9b0511b6de22d` |
+| `manhuawu` | 0.1.25 | 可安装 | `77310c2db105938064ae7481f73358de31b05c0ceed8beeee789d5b4c680e93b` |
+| `mh160` | 0.1.24 | 可安装 | `be388281609c465cf051a3f066bc01918f8e6d70be654592f8f802ea91b738ba` |
+| `rumanhua` | 0.1.9 | 可安装 | `d996b18ed17ea04220321034b81788a809c4127f8c2feb68f35284433e1f4b17` |
+| `sixmh` | 0.1.18 | 可安装 | `1909bc74ae91005f1931160ef46d2690e567c914370a5ba7cae5c425cb141c44` |
+| `terrahistoricus` | 0.1.17 | 可安装 | `97afec196c7acd91e2bc18126f1bd0348e2aa017266861fdc13611a312e701ca` |
+| `tongli` | 0.1.22 | 可安装 | `95eb8742d246f8213abc2086a7ef210ab7ac93f8b59d0000b82164cd9816c727` |
+| `vomic` | 0.1.4 | 可安装 | `abfdd8f40914705926c323c1dfde5206fcbc7ee507a444780dfffd07bc855bcf` |
+| `webtoons` | 0.1.20 | 可安装 | `70ce889dc31913084e4e9ead65e5178f6219593509f331e919ba0f62642010a7` |
+| `webtoons-de` | 0.1.8 | 可安装 | `e6800a71f95089fb18d48f558d3d723b735fb17cc58c1b1a3fd017206fb0eb6b` |
+| `webtoons-es` | 0.1.8 | 可安装 | `2f51cf15c6e44fc9abd51efd76511d76a9b68f44158b0b5d6e2f7f1b4a9ea24d` |
+| `webtoons-fr` | 0.1.8 | 可安装 | `9151dbd24cdc5f3e08f1bcd691b04539ae8d6eb8db75e36dd3ee70c040ec7009` |
+| `webtoons-id` | 0.1.8 | 可安装 | `36b22767aaf0fc1f98c62806f754d7c3cf5b41a5dadb756825b0f61d18ad2702` |
+| `webtoons-th` | 0.1.8 | 可安装 | `a1b23693d2ed79324749c9fd1e4d03766721dba8d6165b799307318163ba1c99` |
+| `webtoons-zh-hant` | 0.1.25 | 可安装 | `0b10a6b55320bb68a8cec81b6eebfa01894c096c428af06b241968c8c9025288` |
+| `weebcentral-en` | 0.1.8 | 可安装 | `e4adaf9e76f8a747715fac58108fb511584f69dcffaf7d73447b436bc96eb61b` |
+| `yiqiqimanhua` | 0.1.12 | 可安装 | `2fbdf313b01509dfa446ad1a44491c80823005fc3f1b3fa9fc7f9df38630ab52` |
+| `zaimanhua` | 0.1.24 | 可安装 | `4904039467165631f1da51f97c557a68253867ec506724d23ae09190319f824d` |
 
 - 2026-12-28 · 依据实际发布基线 `fe4b8610`、周检台账 `90484d7b` 与冻结上游 `b7e8d357` 产出隔离候选。以下为实施结果，后附周检时的原始依据。3Hentai 的公开索引实际为 0.1.12，周检所列 0.1.13 是本仓原 Cargo 版本。候选 0.1.14 的 Cargo、清单、索引及零参信息一致。
   - `ab177ff5` · MangaBall 中文 0.1.17、泰拉记事社 0.1.17、喜漫漫画 0.1.5。MangaBall 旧站作品和章节网页均返回跳往新域的 301，保留按关键词和已保存 ID 访问，最终包回放新域列表、详情、目录、页表、图片及评论。匿名实网搜索和列表遇到 403。泰拉对照公开两主题列表及详情，辅助查询最多两次，明确拒绝、限流或取消时停止。无法确认主题时继续使用旧作品网页入口；旧平铺请求有效。两主题实网外链正确，旧入口对 Talos-II 作品回首页。新旧包对照同一章均返回 61 页，首屏页 ID 和图片解析一致。喜漫按 S200 做目录级撤下，候选安装索引无该源，完整目录保留原版本和身份。

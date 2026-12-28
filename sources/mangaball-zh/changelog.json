@@ -1,6 +1,9 @@
 {
   "sourceId": "com.mangaball.zh.koma",
   "releases": {
+    "0.1.17": [
+      "将作品浏览、搜索和阅读迁移至 MangaBall 的新站点域名。"
+    ],
     "0.1.16": [
       "遇到网站验证时，可在应用内打开验证页面。"
     ]

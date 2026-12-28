@@ -13,7 +13,7 @@ use koma_source_sdk::{
     json_utils::*,
     source::{SourceCapabilities, SourceInfo},
 };
-const BASE: &[u8] = b"https://mangaball.com";
+const BASE: &[u8] = b"https://mangaball.net";
 const SOURCE_INFO: SourceInfo = SourceInfo {
     id: "com.mangaball.zh.koma",
     name: "MangaBall",
@@ -421,7 +421,7 @@ fn fetch(path: &[u8], post: Option<&[u8]>) -> Result<&'static [u8], &'static str
     )?;
     bytes(request, &mut rn, b",\"url\":")?;
     q(request, &mut rn, &url[..n])?;
-    bytes(request,&mut rn,b",\"headers\":{\"User-Agent\":\"Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:121.0) Gecko/20100101 Firefox/121.0\",\"Referer\":\"https://mangaball.com/\",\"Origin\":\"https://mangaball.com\"")?;
+    bytes(request,&mut rn,b",\"headers\":{\"User-Agent\":\"Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:121.0) Gecko/20100101 Firefox/121.0\",\"Referer\":\"https://mangaball.net/\",\"Origin\":\"https://mangaball.net\"")?;
     if post.is_some() {
         bytes(request, &mut rn, b",\"Content-Type\":\"application/json\"")?;
     }
@@ -841,7 +841,7 @@ fn emit_manga(o: &[u8], b: &mut [u8], n: &mut usize, detail: bool, list_request:
         bytes(
             b,
             n,
-            b",\"links\":[{\"kind\":\"source\",\"url\":\"https://mangaball.com/title-detail/",
+            b",\"links\":[{\"kind\":\"source\",\"url\":\"https://mangaball.net/title-detail/",
         )?;
         bytes(b, n, id)?;
         bytes(b, n, b"\"}]")?;
@@ -1288,7 +1288,7 @@ fn image_request(r: &[u8]) -> Result<usize, &'static str> {
     let mut n = 0;
     bytes(b, &mut n, b"{\"imageRequest\":{\"url\":")?;
     q(b, &mut n, u)?;
-    bytes(b,&mut n,b",\"method\":\"GET\",\"headers\":{\"User-Agent\":\"Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:121.0) Gecko/20100101 Firefox/121.0\",\"Referer\":\"https://mangaball.com/\",\"Origin\":\"https://mangaball.com\"}}}")?;
+    bytes(b,&mut n,b",\"method\":\"GET\",\"headers\":{\"User-Agent\":\"Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:121.0) Gecko/20100101 Firefox/121.0\",\"Referer\":\"https://mangaball.net/\",\"Origin\":\"https://mangaball.net\"}}}")?;
     Ok(n)
 }
 fn run_search(r: &[u8]) -> u32 {

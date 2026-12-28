@@ -520,6 +520,36 @@ fn append_topic_items(
     Ok(())
 }
 
+fn topic_contains_comic(topic: &[u8], cid: &[u8]) -> Result<bool, &'static str> {
+    let url_len = build_topic_url(topic).ok_or("internal_error")?;
+    let req_len = build_get_request(http_req_buf(), scratch_slice(url_len), None, &[])
+        .ok_or("internal_error")?;
+    let len = http_request(&http_req_buf()[..req_len], http_out()).map_err(|_| "network_error")?;
+    let len = koma_source_sdk::source_protocol::body(&http_out()[..len], body_buf())?;
+    let data = extract_array_for_key(body_slice(len), b"data").ok_or("parse_error")?;
+    let mut pos = 0;
+    while let Some(item) = next_raw_object(data, &mut pos)? {
+        if extract_json_string(item, b"cid").is_some_and(|id| json_text_eq(id, cid)) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn comic_topic(cid: &[u8]) -> Option<&'static [u8]> {
+    for topic in [TOPIC_TERRA, TOPIC_TALOS] {
+        if host::check_cancel() {
+            break;
+        }
+        match topic_contains_comic(topic, cid) {
+            Ok(true) => return Some(topic),
+            Err("auth_required" | "forbidden" | "challenge_required" | "rate_limit") => break,
+            _ => {}
+        }
+    }
+    None
+}
+
 fn append_recent_items(
     operation: &str,
     topic: &[u8],
@@ -588,9 +618,14 @@ fn run_search(req: &[u8]) -> u32 {
 }
 
 fn run_get_manga(req: &[u8]) -> u32 {
-    let cid = match request_string(req, b"mangaId") {
-        Some(v) => v,
-        None => return write_error("get_manga", "invalid_request", "missing mangaId"),
+    use koma_source_sdk::source_protocol as protocol;
+    let mut id = [0; 256];
+    let cid = match protocol::complete(req)
+        .and_then(|_| protocol::direct(req, b"args"))
+        .and_then(|args| protocol::text(args.unwrap_or(req), b"mangaId", &mut id))
+    {
+        Ok(Some(v)) if !v.is_empty() => v,
+        _ => return write_error("get_manga", "invalid_request", "missing or invalid mangaId"),
     };
     let url_len = match build_detail_url(cid) {
         Some(n) => n,
@@ -647,9 +682,17 @@ fn run_get_manga(req: &[u8]) -> u32 {
                 && write_bytes(payload, &mut c, b"\"")
         }
         && write_bytes(payload, &mut c, br#"],"links":[{"kind":"source","url":""#)
-        && write_bytes(payload, &mut c, BASE_URL)
-        && write_bytes(payload, &mut c, b"/comic/")
-        && append_json_escaped(payload, &mut c, cid)
+        && write_bytes(payload, &mut c, BASE_URL);
+    if !ok {
+        return write_error("get_manga", "internal_error", "payload overflow");
+    }
+    // The detail response has no topicKey. Serialize it before the optional
+    // lookups reuse the HTTP buffer. Use the original entry for unknown topics.
+    let topic = comic_topic(cid);
+    let ok = topic.is_none_or(|topic| {
+        write_bytes(payload, &mut c, b"/") && write_bytes(payload, &mut c, topic)
+    }) && write_bytes(payload, &mut c, b"/comic/")
+        && write_url_encoded(payload, &mut c, cid)
         && write_bytes(payload, &mut c, br#""}]}}"#);
     if !ok {
         return write_error("get_manga", "internal_error", "payload overflow");

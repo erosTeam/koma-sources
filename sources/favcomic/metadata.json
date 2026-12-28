@@ -67,5 +67,6 @@
         }
       ]
     }
-  }
+  },
+  "distribution": {"available": false, "reason": "upstream unavailable"}
 }

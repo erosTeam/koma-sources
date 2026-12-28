@@ -3468,7 +3468,7 @@ dependencies = [
 
 [[package]]
 name = "koma_mangaball_zh_source"
-version = "0.1.16"
+version = "0.1.17"
 dependencies = [
  "dlmalloc",
  "koma_source_sdk",
@@ -4713,7 +4713,7 @@ dependencies = [
 
 [[package]]
 name = "koma_terrahistoricus_source"
-version = "0.1.16"
+version = "0.1.17"
 dependencies = [
  "koma_source_sdk",
 ]

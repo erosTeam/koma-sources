@@ -1,0 +1,8 @@
+{
+  "sourceId": "com.terrahistoricus.koma",
+  "releases": {
+    "0.1.17": [
+      "修复从作品详情打开泰拉和塔罗斯二号漫画官网链接时跳转错误的问题。"
+    ]
+  }
+}

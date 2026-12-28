@@ -10,3 +10,7 @@
 ## v0.1.1 站点依据与浏览入口
 
 主站和 `/boy`、`/search` 本次均未建立 TLS，`.xyz` 返回停放页脚本，`.net`、`.cc` 证书与域名不符。文案按[固定上游源码](https://github.com/keiyoushi/extensions-source/tree/f1d882a93ef34a33dc4f4467753ad5f99eab43f4/src/zh/favcomic)和已索引的喜漫页面描述撰写。上游 `/search` 能同时接收关键词与地区、完结状态等条件，故保留关键词搜索筛选。浏览由排行、最近更新栏目直接发起请求，空词不再启用筛选搜索。
+
+## S502 目录可用性
+
+上游 [#21686](https://github.com/keiyoushi/extensions-source/pull/21686) 撤下失效的站点适配。本站目录持续不可用，本仓候选依照 S200 在分发目录标记不可安装。沿用现有包版本、安装身份、源文件和图标，已安装用户的数据仍归原书源。

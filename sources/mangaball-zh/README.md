@@ -8,7 +8,7 @@ MangaBall 的中文章節書庫，同一作品可能有不同翻譯組發布的�
 
 独立源 `com.mangaball.zh.koma`，API 0.2，语言 zh。中文选择章节语言；不保证中文标题或特定书写字母。既有 `mb:`/`mbc:`/页身份、提供方章节顺序、实际章节/卷号和精确页所有权保持。既有 512px MangaBall 身份图标不变；官网品牌使用 MangaBall；归因见 NOTICE。
 
-公开列表/搜索/详情/中文章节/页使用规范 `mangaball.com`、既有精确封面/页宿主和既有有界 JSON 和分页校验。不引入 cookie、账号凭据、镜像、脚本、统计请求、推断章节编号或 URL 重写。畸形、重复、不完整和禁止实体保持错误。付费/锁定章节和页守衛独立于列表设置。
+公开列表/搜索/详情/中文章节/页使用规范 `mangaball.net`、既有精确封面/页宿主和既有有界 JSON 和分页校验。不引入 cookie、账号凭据、镜像、脚本、统计请求、推断章节编号或 URL 重写。畸形、重复、不完整和禁止实体保持错误。付费/锁定章节和页守衛独立于列表设置。
 
 `nsfw_pref`（隐藏 NSFW 内容）默认 **true**，保留 Koma 显式采用的非成人默认和 `adult_mode=no_18`。显式 false 使用参考 `adult_mode=all`；未知/缺失成人标志仍失败校验。这控制列表/搜索请求，不改变既有单书权限。
 
@@ -41,3 +41,7 @@ MangaBall 的中文章節書庫，同一作品可能有不同翻譯組發布的�
 源码对照固定为当前 Keiyoushi `5d54f0d02e2a7dbdda08e823de444f7527cc883c`：`MangaBall.kt:198-207` 直接消费规范 `/api/v1/chapter/chapter-listing-by-title-id` 数组并按语言/黑名单选择；`Dto.kt:137-172` 允许 number/group 缺省，没有同号排除。Koma 源 `chapters` 保留该请求与全量输入/权限校验；`chapter_edition` 仅负责真实边界，typed GroupedChapters 输出序位。宿主实际经 `projectSourceChapterResponse → parseSourceChapterRow → sourceCatalogChronology → continuationChapterIds` 消费。本次 Cargo 与安装版本同步步进为0.1.9，SourceInfo继续由Cargo版本生成；锁文件只同步本源条目。未改SDK、其他消费者或素材。
 
 作品和章节评论复用网页的 `/api/v1/comment/load-comments` 只读列表。作品使用站点的 `title_only` 筛选，章节按章节 ID 读取，翻页沿用原站分页。
+
+## S502 规范域
+
+上游 [#21667](https://github.com/keiyoushi/extensions-source/pull/21667) 将网页与 API 迁至 `mangaball.net`。Koma 的 `fetch`、作品 `links`、图片 Referer／Origin 和包内唯一网页会话来源使用新域。旧 `mangaball.com` 网页链接由官网跳转。已保存的作品、目录、页 ID 直接沿用，图片继续按既有 CDN 与所有权规则校验。原有设置、匿名请求与跨域会话限制继续生效。

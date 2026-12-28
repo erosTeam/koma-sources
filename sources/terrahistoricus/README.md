@@ -60,3 +60,7 @@ ID、标题中的type前缀、原本可识别的展示章号、详情/正文及�
 章序、邻章函数及反向显示投影，get_pages代表回归独立记录。原件同响应回放
 与最终包代表性真实HTTP均保留于Koma审计static-expanded/及static-final-packages.json。
 这些结果不冒充设备安装、图片解码或普通App UI验收。
+
+## S502 作品网页链接
+
+上游 [#19873](https://github.com/keiyoushi/extensions-source/pull/19873) 把作品网页移入主题路径。Koma `get_manga` 的公开详情响应没有 `topicKey`，因此按 CID 查询官网 Terra、Talos-II 主题目录，最多各一次，匹配即停止。Koma 从作品详情 `links` 读取原站网页地址。缺少可确认的主题时仍返回详情，作品网页沿用旧 `/comic/{cid}` 入口。详情 API、身份、目录分组、章节和阅读全沿用原路径。

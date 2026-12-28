@@ -806,7 +806,14 @@ fn run_get_chapters(request: &[u8]) -> ChapterResult<'static, &'static str> {
             verified = false;
             continue;
         };
-        let target = port::absolute(url.as_str(), &link.attr("href")?)?;
+        let href = link.attr("href")?;
+        let href = href.trim();
+        if href.is_empty() || href.starts_with('#')
+            || href.get(..11).is_some_and(|prefix| prefix.eq_ignore_ascii_case("javascript:"))
+        {
+            continue;
+        }
+        let target = port::absolute(url.as_str(), href)?;
         if target.host_str() != Some("bakamh.com") {
             verified = false;
             continue;

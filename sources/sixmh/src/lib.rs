@@ -8,7 +8,7 @@ const BASE: &[u8] = b"https://www.liumanhua.com";
 const SOURCE_INFO: SourceInfo = SourceInfo {
     id: "com.sixmh.koma",
     name: "六漫画",
-    version: "0.1.17",
+    version: "0.1.18",
     api_version: "0.2",
     language: "zh",
     author: "erosTeam",
@@ -743,20 +743,37 @@ fn list(r: &[u8], search: bool) -> Result<usize, &'static str> {
     };
     let container = root.select(b"div.cy_list_mh")?;
     let cards = Nodes::get(&root, b"div.cy_list_mh ul")?;
+    let keyword_search = search && !filtered;
+    let nav = root.select(b"#Pagination, .NewPages");
+    let mut text = [0; 8192];
+    let empty_notice = keyword_search && container.text(&mut text).is_ok_and(|text| {
+        text.windows("没有找到相关漫画".len()).any(|w| w == "没有找到相关漫画".as_bytes())
+    });
+    let known_recommendations = || {
+        let mut href = [0; 8192];
+        container.select(b"ul li.title > a[href]")
+            .ok()
+            .and_then(|link| link.attr(b"href", &mut href).ok())
+            .is_some_and(|url| path(url).is_ok())
+    };
+    if keyword_search && match &nav {
+        Err(_) => empty_notice || (cards.n > 0 && known_recommendations()),
+        Ok(nav) => empty_notice && Nodes::get(nav, b"a").is_ok_and(|links| links.n < 2),
+    } {
+        // A no-results keyword page may contain unrelated recommendation cards.
+        let mut n = 0;
+        bytes(payload_buf(), &mut n, br#"{"items":[],"page":{"hasMore":false}}"#)?;
+        return Ok(n);
+    }
     if cards.n == 0 {
         if !search {
             return Err("public listing empty or unknown");
         }
-        let mut text = [0; 8192];
-        if !filtered && !container
-            .text(&mut text)?
-            .windows("没有找到相关漫画".len())
-            .any(|w| w == "没有找到相关漫画".as_bytes())
-        {
+        if !filtered && !empty_notice {
             return Err("unknown empty search response");
         }
     }
-    let nav = root.select(b"#Pagination, .NewPages")?;
+    let nav = nav?;
     if filtered {
         // Filter pages can legitimately contain no cards and no empty-state
         // text. Require the actual category controls and selected route before

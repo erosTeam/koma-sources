@@ -94,7 +94,7 @@ fn listings(request: &[u8]) -> Value {
         json!({
             "id": "popular",
             "name": label(request, "listing.popular", "熱門排行"),
-            "supportsPaging": false,
+            "supportsPaging": true,
             "supportsFilters": false,
         }),
     ];
@@ -209,22 +209,6 @@ fn card(base: &Url, link: Node, image: Option<Node>) -> Result<Value> {
     Ok(item(&id, &link.text()?, cover))
 }
 
-fn popular() -> Result<Value> {
-    let newest = rest("/wp/v2/posts", &[("per_page", "1"), ("_fields", "link")])?;
-    let url = port::absolute(BASE, newest[0]["link"].as_str().ok_or("parse_error")?)?;
-    if !site(&url) {
-        return Err("parse_error");
-    }
-    let doc = get_doc(&url)?;
-    let ranking = doc.require("#hot_post_widget")?;
-    let items = ranking
-        .all("li")?
-        .into_iter()
-        .map(|row| card(&url, row.require(".new-title a[href]")?, row.one("img")))
-        .collect::<Result<Vec<_>>>()?;
-    Ok(port::items(items, None))
-}
-
 fn browse(
     args: &Value,
     request: &[u8],
@@ -262,16 +246,21 @@ fn browse(
     } else {
         ""
     };
-    let mut path = if path.is_empty() {
-        String::new()
-    } else {
-        format!("{path}/")
-    };
+    let latest = !search && args["listingId"] == "latest";
+    let mut path = String::from(path);
     if page > 1 {
-        path.push_str(&format!("page/{page}/"));
+        if !path.is_empty() {
+            path.push('/');
+        }
+        path.push_str(&format!("page/{page}"));
+        if latest {
+            path.push('/');
+        }
     }
     let mut url = port::absolute(BASE, if path.is_empty() { "/" } else { &path })?;
-    if !query.is_empty() {
+    if !search && args["listingId"] == "popular" {
+        url.query_pairs_mut().append_pair("cat", "30,24,32,36,37,35");
+    } else if !query.is_empty() {
         url.query_pairs_mut().append_pair("s", query);
         if let Some((id, _, _)) = category {
             url.query_pairs_mut().append_pair("cat", id);
@@ -289,8 +278,7 @@ fn browse(
                 article.require(".entry-title a[href]")?,
                 article.one(".gp-grid-cover img"),
             )?;
-            // Only reuse fields attached to this article; the popular widget has
-            // a different structure and keeps its existing fallback summary.
+            // Only reuse fields attached to this article.
             if source_protocol::feature(request, koma_source_sdk::list_info::HOST_FEATURE) {
                 let mut info = Vec::new();
                 for selector in [".g-cat a", ".date"] {
@@ -412,8 +400,9 @@ fn dispatch(operation: &str, request: &[u8]) -> Result<Value> {
     let args = &input["args"];
     match operation {
         "get_listings" => Ok(listings(request)),
-        "get_manga_list" if args["listingId"] == "popular" => popular(),
-        "get_manga_list" if args["listingId"] == "latest" => browse(args, request, false, None),
+        "get_manga_list" if matches!(args["listingId"].as_str(), Some("popular" | "latest")) => {
+            browse(args, request, false, None)
+        }
         "get_manga_list" => {
             let category = args["listingId"]
                 .as_str()

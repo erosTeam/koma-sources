@@ -176,6 +176,12 @@ pub(crate) fn pages(args: &Value, request: &[u8]) -> core::result::Result<Value,
             }
             index += 1;
         }
+        if images.is_empty() && doc.one(".content-blocked.login-required").is_some() {
+            return Err(PageError {
+                code: "auth_required",
+                message: Some("需在 WebView 中登录，账号有封禁风险".into()),
+            });
+        }
         images
     };
     if images.is_empty() {

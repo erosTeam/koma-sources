@@ -904,6 +904,20 @@ fn list(r: &[u8], search: bool) -> Result<usize, OperationError> {
         return Err("permission denied".into());
     }
     let mobile = root.select(b"ul.catagory-list").is_ok();
+    if search && !mobile && root.select(b"#Pagination, .NewPages").is_err() {
+        // The known desktop no-results template contains recommendation cards,
+        // with the same valid work links as an ordinary paginated result.
+        let mut href = [0; 1024];
+        if root.select(b".common-comic-item .comic__title > a[href]")
+            .ok()
+            .and_then(|link| link.attr(b"href", &mut href).ok())
+            .is_some_and(|url| manga_slug(url).is_ok())
+        {
+            let mut n = 0;
+            bytes(payload_buf(), &mut n, br#"{"items":[],"page":{"hasMore":false}}"#)?;
+            return Ok(n);
+        }
+    }
     let nodes = Nodes::get(
         &root,
         if mobile {

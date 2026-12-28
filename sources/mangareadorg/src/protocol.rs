@@ -330,14 +330,24 @@ fn chapters(v: &Value, r: &[u8]) -> Result<(Vec<C>, Option<usize>)> {
     }
     let mut rows = Vec::new();
     let mut seen = BTreeSet::new();
+    let prefix = format!("/manga/{mid}/");
+    let base = format!("{BASE}{prefix}");
     for a in d.all(".wp-manga-chapter a")? {
-        let u = url(&a.attr("href")?)?;
-        let id = u
-            .path()
-            .trim_matches('/')
-            .strip_prefix("manga/")
-            .ok_or("parse_error")?;
-        if !id.starts_with(&format!("{mid}/")) || !seen.insert(id.to_string()) {
+        let Ok(href) = a.attr("href") else { continue };
+        let href = href.trim();
+        if href.is_empty() || href.starts_with('#') {
+            continue;
+        }
+        let Ok(u) = port_support::absolute(&base, href).and_then(|u| url(u.as_str())) else {
+            continue;
+        };
+        let path = u.path().trim_end_matches('/');
+        let Some(chapter) = path.strip_prefix(&prefix) else { continue };
+        if work_id(chapter).is_err() {
+            continue;
+        }
+        let id = &path["/manga/".len()..];
+        if !seen.insert(id.to_string()) {
             continue;
         }
         rows.push(C {

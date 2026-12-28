@@ -17,6 +17,7 @@ const STATUS: &[(&str, &str)] = &[
     ("on-going", "连载中"),
     ("canceled", "已取消"),
     ("on-hold", "暂停"),
+    ("upcoming", "即将推出"),
 ];
 const SORT: &[(&str, &str)] = &[
     ("", "相关度"),
@@ -104,7 +105,6 @@ pub(crate) fn search(form: &mut Form, args: &Value, by_alt_name: bool) -> Result
             tax += 1;
         }
     }
-    let mut meta = 1;
     if let Some(status) = args["filters"].get("status") {
         let array = status.as_array().ok_or("invalid_request")?;
         if !array.is_empty() {
@@ -117,7 +117,6 @@ pub(crate) fn search(form: &mut Form, args: &Value, by_alt_name: bool) -> Result
                     .ok_or("invalid_request")?;
                 form.append_pair(&format!("vars[meta_query][1][value][{index}]"), value);
             }
-            meta += 1;
         }
     }
     match port::filter(args, "sort", SORT)? {
@@ -149,15 +148,22 @@ pub(crate) fn search(form: &mut Form, args: &Value, by_alt_name: bool) -> Result
         _ => {}
     }
     let adult = port::filter(args, "adult", ADULT)?;
-    if !adult.is_empty() {
-        form.append_pair(
-            &format!("vars[meta_query][{meta}][key]"),
-            "manga_adult_content",
-        )
-        .append_pair(
-            &format!("vars[meta_query][{meta}][compare]"),
-            if adult == "0" { "not exists" } else { "exists" },
-        );
+    match adult {
+        "1" => {
+            form.append_pair("vars[meta_query][adult][key]", "manga_adult_content")
+                .append_pair("vars[meta_query][adult][value]", "yes")
+                .append_pair("vars[meta_query][adult][compare]", "LIKE");
+        }
+        "0" => {
+            // Non-adult works may omit the field or set it to a value other than yes.
+            form.append_pair("vars[meta_query][adult][relation]", "OR")
+                .append_pair("vars[meta_query][adult][missing][key]", "manga_adult_content")
+                .append_pair("vars[meta_query][adult][missing][compare]", "NOT EXISTS")
+                .append_pair("vars[meta_query][adult][non_adult][key]", "manga_adult_content")
+                .append_pair("vars[meta_query][adult][non_adult][value]", "yes")
+                .append_pair("vars[meta_query][adult][non_adult][compare]", "NOT LIKE");
+        }
+        _ => {}
     }
     if let Some(value) = args["filters"].get("genres") {
         let genres = value

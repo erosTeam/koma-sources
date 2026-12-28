@@ -34,3 +34,7 @@
 素材官方原件、处理与包内实图检查见ASSET_SOURCES.md；最终包WASM联调与12张正文×双Referer、PNG/WebP/JPEG像素/魔数/SHA证据在dist/wave-36/verification.json与根wave36_sol_report.md。没有操作设备，App书源列表真实显示需后续用户QA。
 
 原生只读请求若发生网络传输瞬断，最多重试1次；HTTP拒绝、429、服务器状态和解析失败不重试，取消优先。不是绕过访问限制。
+
+## S502 兼容修复
+
+对照 Keiyoushi #21581 的 Madara 目录。Koma 以本作品地址解析同站相对链接，过滤占位行和其它作品链接后计算序位，保留旧 ID、章序及读图 Referer。

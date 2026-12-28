@@ -34,3 +34,7 @@
 237 验过热门、文字搜索、作品链接、详情和单章首图。
 
 对照 [Keiyoushi #22186](https://github.com/keiyoushi/extensions-source/pull/22186)：最新、搜索和分类列表的卡片选择器由 `.grid-title a`、`figure img` 更新为 `.entry-title a`、`.gp-grid-cover img`；缩略图没有 `src` 查询参数时回退整张图片 URL。作品、章节与页 ID、分类路径、分页和站内链接检测未变。候选包已用命令行运行器实网核对最新列表、搜索、详情、章节与页表；真机 UI 已核对最新列表封面、首个作品详情、单章与阅读器首图。
+
+## S502 兼容修复
+
+对照 Keiyoushi #22509 的全站六分类列表与分页标记。Koma 的 `get_manga_list` 热门读取合并列表，仍以数字游标续页。空关键词搜索、最近更新与已保存的栏目 ID、作品及章节 ID 沿用既有入口。

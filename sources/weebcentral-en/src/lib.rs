@@ -176,8 +176,14 @@ fn listing(input: &Value, search: bool) -> Result<Value> {
     for item in doc.all("article > section > a[href]")? {
         let (url, id) = site_path(&item.attr("href")?, "series")?;
         if seen.insert(id.clone()) {
+            let title = item.require("div:not([class]):last-child")?.text()?;
+            let title = if input["settings"]["pref_clean_title"].as_bool() == Some(true) {
+                clean_title(&title)
+            } else {
+                &title
+            };
             items.push(json!({
-                "id":format!("{WORK}{id}"), "title":item.require("div:not([class]):last-child")?.text()?,
+                "id":format!("{WORK}{id}"), "title":title,
                 "cover":cover(&item)?, "url":url.as_str(), "language":"en",
                 "links":[{"kind":"source","url":url.as_str()}]
             }));
@@ -340,6 +346,20 @@ fn clean_title(title: &str) -> &str {
         .map_or(title, |start| title[..start].trim_end())
 }
 
+fn has_season(title: &str) -> bool {
+    let lower = title.to_ascii_lowercase();
+    let mut tokens = lower.split(|c: char| !c.is_ascii_alphanumeric()).peekable();
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    while let Some(token) = tokens.next() {
+        if (matches!(token, "season" | "s") && tokens.peek().is_some_and(|n| digits(n)))
+            || token.strip_prefix("season").or_else(|| token.strip_prefix('s')).is_some_and(digits)
+        {
+            return true;
+        }
+    }
+    false
+}
+
 fn chapters(request: &[u8]) -> ChapterResult<'static, &'static str> {
     let input = port::input(request)?;
     let (work, id) = work_id(&input)?;
@@ -357,9 +377,15 @@ fn chapters(request: &[u8]) -> ChapterResult<'static, &'static str> {
         }
         let (url, id) = site_path(&row.attr("href")?, "chapters")?;
         if seen.insert(id.clone()) {
-            catalog.push((id, url, row));
+            let title = row.require("span.flex > span").and_then(|node| node.text());
+            catalog.push((id, url, row, title));
         }
     }
+    // Decide numbering over the full de-duplicated catalogue before applying
+    // the saved cursor or the single-chapter restoration selection.
+    let use_indexing = catalog.iter().any(|(_, _, _, title)| {
+        title.as_ref().is_ok_and(|title| has_season(title))
+    });
     let args = &input["args"];
     let exact = args["chapterId"].as_str();
     let start = match &args["page"]["cursor"] {
@@ -371,7 +397,7 @@ fn chapters(request: &[u8]) -> ChapterResult<'static, &'static str> {
                 .ok_or("invalid_request")?;
             catalog
                 .iter()
-                .position(|(id, _, _)| id == anchor)
+                .position(|(id, _, _, _)| id == anchor)
                 .ok_or("invalid_request")?
                 + 1
         }
@@ -379,12 +405,12 @@ fn chapters(request: &[u8]) -> ChapterResult<'static, &'static str> {
     let mut output = GroupedChapters::new(payload_buf(), request).map_err(port::chapter_error)?;
     let mut last = String::new();
     let mut budget = OUTPUT - 2048;
-    for (position, (id, url, row)) in catalog.iter().enumerate().skip(start) {
+    for (position, (id, url, row, title)) in catalog.iter().enumerate().skip(start) {
         let id = format!("{prefix}{id}");
         if exact.is_some_and(|exact| exact != id) {
             continue;
         }
-        let title = row.require("span.flex > span")?.text()?;
+        let title = title.as_ref().map_err(|error| *error)?;
         let date = row
             .one("time[datetime]")
             .map(|n| n.attr("datetime"))
@@ -415,19 +441,7 @@ fn chapters(request: &[u8]) -> ChapterResult<'static, &'static str> {
         chapter.published_at = date.as_deref().map(str::as_bytes);
         chapter.scanlator = Some(if official { b"Official" } else { b"Unknown" });
         let lower = title.to_ascii_lowercase();
-        let season = lower
-            .split(|c: char| !c.is_ascii_alphanumeric())
-            .collect::<Vec<_>>();
-        let season = season.windows(2).any(|parts| {
-            matches!(parts[0], "season" | "s")
-                && !parts[1].is_empty()
-                && parts[1].bytes().all(|b| b.is_ascii_digit())
-        }) || season.iter().any(|s| {
-            s.strip_prefix("season")
-                .or_else(|| s.strip_prefix('s'))
-                .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-        });
-        chapter.chapter_number = if season {
+        chapter.chapter_number = if use_indexing {
             Some(ChapterNumber::Integer(catalog.len() - position))
         } else {
             lower

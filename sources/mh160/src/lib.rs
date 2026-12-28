@@ -940,7 +940,8 @@ fn list(r: &[u8], search: bool) -> Result<usize, OperationError> {
         }) {
             let mut src = [0; 8192];
             let mut u = [0; 8192];
-            let url = absolute(img.attr(b"src", &mut src)?, &mut u)?;
+            let raw = img.attr(b"src", &mut src)?;
+            let url = absolute(&raw[..find_subslice(raw, b"@!").unwrap_or(raw.len())], &mut u)?;
             bytes(b, &mut n, b"{\"kind\":\"url\",\"url\":")?;
             q(b, &mut n, url)?;
             bytes(b, &mut n, b"}")?;
@@ -993,6 +994,12 @@ fn first(root: &Node, selectors: &[&[u8]]) -> Result<Node, &'static str> {
     }
     Err("required HTML node missing")
 }
+fn novel_meta<'a>(root: &Node, selector: &[u8], out: &'a mut [u8]) -> Option<&'a [u8]> {
+    let value = root.select(selector).ok()?.attr(b"content", out).ok()?;
+    let value = trim_ascii(value);
+    (!value.is_empty()).then_some(value)
+}
+
 fn detail(r: &[u8]) -> Result<usize, OperationError> {
     let id = manga_id(r)?;
     let root = manga_doc(id,r)?;
@@ -1023,7 +1030,8 @@ fn detail(r: &[u8]) -> Result<usize, OperationError> {
     if let Ok(img) = first(&root, &[b".mh-date-bgpic img", b"#Cover img"]) {
         let mut src = [0; 8192];
         let mut u = [0; 8192];
-        let u = absolute(img.attr(b"src", &mut src)?, &mut u)?;
+        let raw = img.attr(b"src", &mut src)?;
+        let u = absolute(&raw[..find_subslice(raw, b"@!").unwrap_or(raw.len())], &mut u)?;
         bytes(b, &mut n, b"{\"kind\":\"url\",\"url\":")?;
         q(b, &mut n, u)?;
         bytes(b, &mut n, b"}")?;
@@ -1031,12 +1039,15 @@ fn detail(r: &[u8]) -> Result<usize, OperationError> {
         bytes(b, &mut n, b"null")?;
     }
     bytes(b, &mut n, b",\"authors\":[")?;
+    let mut has_author = false;
     if let Ok(author) = root.select(b".works-info-tc .one em") {
-        let a = author.text(&mut text)?;
-        if !a.is_empty() {
-            q(b, &mut n, a)?;
+        let author = trim_ascii(author.text(&mut text)?);
+        if !author.is_empty() {
+            q(b, &mut n, author)?;
+            has_author = true;
         }
-    } else {
+    }
+    if !has_author {
         let nodes = Nodes::get(&root, b".sub_r .txtItme")?;
         for i in 0..nodes.n {
             let node = selected(&nodes, i);
@@ -1045,13 +1056,23 @@ fn detail(r: &[u8]) -> Result<usize, OperationError> {
                 let author = trim_ascii(&a[i + "作者：".len()..]);
                 if !author.is_empty() {
                     q(b, &mut n, author)?;
+                    has_author = true;
+                    break;
                 }
-                break;
             }
         }
     }
-    bytes(b, &mut n, b"],\"tags\":[],\"status\":")?;
-    let nodes = Nodes::get(&root, b"p.works-info-tc span")?;
+    if !has_author {
+        if let Some(author) = novel_meta(&root, br#"meta[property="og:novel:author"]"#, &mut text) {
+            q(b, &mut n, author)?;
+        }
+    }
+    bytes(b, &mut n, br#"],"tags":["#)?;
+    if let Some(category) = novel_meta(&root, br#"meta[property="og:novel:category"]"#, &mut text) {
+        q(b, &mut n, category)?;
+    }
+    bytes(b, &mut n, br#"],"status":"#)?;
+    let nodes = Nodes::get(&root, b".works-info-tc span")?;
     let mut status = b"unknown".as_slice();
     for i in 0..nodes.n {
         let node = selected(&nodes, i);

@@ -271,7 +271,9 @@ fn list(r: &[u8], input: &Value, search: bool) -> R<Value> {
     let mut items = Vec::new();
     let public_covers = protocol::feature(r, b"source_public_cover_user_agent_v1");
     for node in &nodes {
-        let a = node.required("a.item-link")?;
+        let a = node.one("a.item-link[href]")
+            .or_else(|| node.one("a.tile[href]"))
+            .ok_or("parse_error")?;
         let path = local(&a.attr("href")?.ok_or("parse_error")?).map_err(|_| "parse_error")?;
         let title_text = node.required(".item-link-text")?.text()?;
         // The HTML indents this span. Keep the title itself intact for the grid and search.
@@ -330,15 +332,20 @@ fn detail(r: &[u8], input: &Value) -> R<Value> {
     }
     let content = d.required(".content")?;
     let mut manga = json!({"id":format!("hentaiclub:{}",path),"title":title,"contentRating":"unknown","status":if path.contains("/r18/"){"completed"}else{"ongoing"},"links":[{"kind":"source","url":u}]});
-    if let Some(first) = content.one("div.post-item[data-src]") {
-        let raw = first.attr("data-src")?.ok_or("parse_error")?;
-        if !raw.is_empty() {
-            manga["cover"] = cover(
-                &raw,
-                &u,
-                protocol::feature(r, b"source_public_cover_user_agent_v1"),
-            )?
+    let mut first_cover = None;
+    for (selector, attribute) in [
+        ("div.post-item[data-src]", "data-src"),
+        ("img.post-item-img[data-original]", "data-original"),
+    ] {
+        if let Some(first) = content.one(selector) {
+            first_cover = first.attr(attribute)?.filter(|raw| !raw.trim().is_empty());
+            if first_cover.is_some() {
+                break;
+            }
         }
+    }
+    if let Some(raw) = first_cover {
+        manga["cover"] = cover(&raw, &u, protocol::feature(r, b"source_public_cover_user_agent_v1"))?;
     }
     let tags = content
         .all("a[href*='/tag/']")?
@@ -374,7 +381,12 @@ fn pages(r: &[u8], input: &Value) -> R<Value> {
     rate(r)?;
     let u = format!("{}{}", BASE, path);
     let d = fetch(&u)?;
-    let images = d.all("div.post-item[data-src]")?;
+    let mut images = d.all("div.post-item[data-src]")?;
+    let mut attribute = "data-src";
+    if images.is_empty() {
+        images = d.all(".content a.gallery-item[href]")?;
+        attribute = "href";
+    }
     if images.is_empty() {
         if d.one(".content").is_some() && d.required("title")?.text()?.contains("绅士会所") {
             return Err("chapter_unavailable");
@@ -383,7 +395,7 @@ fn pages(r: &[u8], input: &Value) -> R<Value> {
     }
     let mut pages = Vec::new();
     for (i, node) in images.iter().enumerate() {
-        let raw = node.attr("data-src")?.ok_or("parse_error")?;
+        let raw = node.attr(attribute)?.ok_or("parse_error")?;
         if raw.is_empty() {
             return Err("parse_error");
         }

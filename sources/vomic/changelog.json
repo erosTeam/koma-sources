@@ -1,0 +1,8 @@
+{
+  "sourceId": "com.vomicmh.koma",
+  "releases": {
+    "0.1.4": [
+      "修复账号登录与原站接口的兼容性。"
+    ]
+  }
+}

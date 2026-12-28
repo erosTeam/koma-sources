@@ -12,7 +12,7 @@ const WEB: &[u8] = b"https://3hentai.net";
 const SOURCE_INFO: SourceInfo = SourceInfo {
     id: "com.hentai3.zh.koma",
     name: "3Hentai",
-    version: "0.1.13",
+    version: env!("CARGO_PKG_VERSION"),
     api_version: "0.2",
     language: "zh",
     author: "erosTeam",
@@ -663,15 +663,50 @@ fn count(d: HtmlDescriptor) -> R<usize> {
     }
     result.ok_or("page count missing")
 }
-fn emit_work(out: &mut [u8], n: &mut usize, id: &[u8], t: &[u8], c: &[u8], req: &[u8]) -> R<()> {
-    // Keep Koma's adopted full title default; fixed reference defaults short.
-    // Only an explicit false requests the fixed shortenTitle algorithm.
-    let short = json_object_member(req, b"settings")
-        .and_then(|v| json_object_member(v, b"full_title"))
-        == Some(b"false");
-    let mut shown = [0u8; 4096];
-    let t = koma_source_sdk::gallery_titles::display_short(short, t, &mut shown)?;
-    emit_work_card(out, n, id, t, Some(c))
+fn display_title<'a>(title: &'a [u8], req: &[u8], output: &'a mut [u8]) -> R<&'a [u8]> {
+    if json_object_member(req, b"settings")
+        .and_then(|v| json_object_member(v, b"full_title")) != Some(b"false")
+    {
+        return Ok(title);
+    }
+    let original = core::str::from_utf8(title).map_err(|_| "invalid title UTF8")?;
+    let mut at = 0;
+    let mut written = 0;
+    while at < title.len() {
+        let rest = &title[at + 1..];
+        let closing = match title[at] {
+            b'[' => square_annotation_end(rest),
+            b'(' | b'{' => rest.iter().position(|&b| b == b')' || b == b'}'),
+            _ => None,
+        };
+        if let Some(end) = closing {
+            at += end + 2;
+        } else {
+            bytes(output, &mut written, &title[at..at + 1])?;
+            at += 1;
+        }
+    }
+    let shown = core::str::from_utf8(&output[..written]).map_err(|_| "invalid title UTF8")?.trim();
+    Ok(if shown.is_empty() { original.trim().as_bytes() } else { shown.as_bytes() })
+}
+
+fn square_annotation_end(rest: &[u8]) -> Option<usize> {
+    let mut nested = false;
+    for (index, &byte) in rest.iter().enumerate() {
+        match byte {
+            b'[' if nested => return None,
+            b'[' => nested = true,
+            b']' if !nested => return Some(index),
+            b']' => nested = false,
+            _ => {}
+        }
+    }
+    None
+}
+
+fn emit_work(out: &mut [u8], n: &mut usize, id: &[u8], title: &[u8], cover: Option<&[u8]>, req: &[u8]) -> R<()> {
+    let mut shown = [0; 4096];
+    emit_work_card(out, n, id, display_title(title, req, &mut shown)?, cover)
 }
 
 fn emit_work_card(
@@ -762,7 +797,7 @@ fn filter_terms(a: &[u8], out: &mut [u8]) -> R<(usize, Option<&'static [u8]>)> {
         None | Some(b"null") => None,
         Some(v) => Some(match quoted(v)? { b"recent" => b"".as_slice(), b"popular" => b"popular", b"popular-7d" => b"popular-7d", b"popular-24h" => b"popular-24h", _ => return Err("invalid sort filter") }),
     };
-    let fields: &[(&[u8], &[u8], &[u8])] = &[(b"tags",b"tags",b""),(b"male_tags",b"tags",b"male"),(b"female_tags",b"tags",b"female"),(b"series",b"series",b""),(b"characters",b"characters",b""),(b"artists",b"artist",b""),(b"groups",b"groups",b""),(b"languages",b"language",b""),(b"pages",b"page",b"")];
+    let fields: &[(&[u8], &[u8], &[u8])] = &[(b"tags",b"tag",b""),(b"male_tags",b"tag",b"male"),(b"female_tags",b"tag",b"female"),(b"series",b"series",b""),(b"characters",b"character",b""),(b"artists",b"artist",b""),(b"groups",b"group",b""),(b"languages",b"language",b""),(b"pages",b"pages",b"")];
     let mut n = 0;
     for &(key, kind, specific) in fields {
         let raw = match member(f, key)? { None | Some(b"null") => continue, Some(v) => v };
@@ -772,14 +807,30 @@ fn filter_terms(a: &[u8], out: &mut [u8]) -> R<(usize, Option<&'static [u8]>)> {
         for raw_tag in text.split(',').map(str::trim).filter(|s| !s.is_empty()) {
             let tag = raw_tag.to_lowercase();
             let tag = tag.as_bytes();
-            if tag.starts_with(b"-") { bytes(out, &mut n, b"-")?; }
+            let excluded = tag.starts_with(b"-");
+            let value = tag.strip_prefix(b"-").unwrap_or(tag);
+            if value.is_empty() {
+                continue;
+            }
+            if n > 0 {
+                bytes(out, &mut n, b" ")?;
+            }
+            if excluded {
+                bytes(out, &mut n, b"-")?;
+            }
             bytes(out, &mut n, kind)?;
-            if kind == b"page" { bytes(out, &mut n, b":")?; bytes(out, &mut n, tag)?; }
-            else {
-                bytes(out, &mut n, b":'")?;
-                bytes(out, &mut n, tag.strip_prefix(b"-").unwrap_or(tag))?;
-                if !specific.is_empty() { bytes(out, &mut n, b" (")?; bytes(out, &mut n, specific)?; bytes(out, &mut n, b")")?; }
-                bytes(out, &mut n, b"' ")?;
+            bytes(out, &mut n, b":")?;
+            if kind == b"pages" {
+                bytes(out, &mut n, value)?;
+            } else {
+                bytes(out, &mut n, b"'")?;
+                bytes(out, &mut n, value)?;
+                if !specific.is_empty() {
+                    bytes(out, &mut n, b" (")?;
+                    bytes(out, &mut n, specific)?;
+                    bytes(out, &mut n, b")")?;
+                }
+                bytes(out, &mut n, b"'")?;
             }
         }
     }
@@ -867,6 +918,7 @@ fn listing(r: &[u8]) -> R<usize> {
     let out = payload_buf();
     let mut n = 0;
     bytes(out, &mut n, b"{\"items\":[")?;
+    let mut emitted = 0;
     for i in 0..cards.len {
         let d = cards.at(i);
         let mut h = [0u8; 1024];
@@ -877,20 +929,20 @@ fn listing(r: &[u8]) -> R<usize> {
         seen[i][..id.len()].copy_from_slice(id);
         lens[i] = id.len();
         let mut tb = [0u8; 4096];
-        let t = st(d, b"div.title", &mut tb)?;
-        if t.is_empty() {
-            return Err("card title");
-        };
-        let mut cb = [0u8; 2048];
-        let c = sa(d, b"img[data-src]", b"data-src", &mut cb)?;
-        let (_, file) = asset(c)?;
-        if file != b"thumb.jpg" {
-            return Err("card cover template");
-        };
-        if i > 0 {
-            bytes(out, &mut n, b",")?
-        };
-        emit_work(out, &mut n, id, t, c, r)?;
+        let Ok(title) = st(d, b"div.title", &mut tb) else { continue };
+        if title.is_empty() {
+            continue;
+        }
+        let mut cover = [0; 2048];
+        let cover = related_cover(d, &mut cover);
+        if emitted > 0 {
+            bytes(out, &mut n, b",")?;
+        }
+        emit_work(out, &mut n, id, title, cover, r)?;
+        emitted += 1;
+    }
+    if emitted == 0 && cards.len > 0 {
+        return Err("card title");
     }
     bytes(out, &mut n, b"],\"page\":{\"hasMore\":")?;
     bytes(out, &mut n, if nxt.is_some() { b"true" } else { b"false" })?;
@@ -998,6 +1050,7 @@ fn search_inner(r: &[u8], browsing: bool) -> R<usize> {
     let out = payload_buf();
     let mut n = 0;
     bytes(out, &mut n, b"{\"items\":[")?;
+    let mut emitted = 0;
     for i in 0..cards.len {
         let d = cards.at(i);
         let mut h = [0u8; 1024];
@@ -1008,20 +1061,20 @@ fn search_inner(r: &[u8], browsing: bool) -> R<usize> {
         seen[i][..id.len()].copy_from_slice(id);
         lens[i] = id.len();
         let mut tb = [0u8; 4096];
-        let t = st(d, b"div.title", &mut tb)?;
-        if t.is_empty() {
-            return Err("card title");
-        };
-        let mut cb = [0u8; 2048];
-        let c = sa(d, b"img[data-src]", b"data-src", &mut cb)?;
-        let (_, file) = asset(c)?;
-        if file != b"thumb.jpg" {
-            return Err("card cover template");
-        };
-        if i > 0 {
-            bytes(out, &mut n, b",")?
-        };
-        emit_work(out, &mut n, id, t, c, r)?;
+        let Ok(title) = st(d, b"div.title", &mut tb) else { continue };
+        if title.is_empty() {
+            continue;
+        }
+        let mut cover = [0; 2048];
+        let cover = related_cover(d, &mut cover);
+        if emitted > 0 {
+            bytes(out, &mut n, b",")?;
+        }
+        emit_work(out, &mut n, id, title, cover, r)?;
+        emitted += 1;
+    }
+    if emitted == 0 && cards.len > 0 {
+        return Err("card title");
     }
     bytes(out, &mut n, b"],\"page\":{\"hasMore\":")?;
     bytes(out, &mut n, if nxt.is_some() { b"true" } else { b"false" })?;
@@ -1063,7 +1116,7 @@ fn detail(r: &[u8]) -> R<usize> {
     let out = payload_buf();
     let mut n = 0;
     bytes(out, &mut n, b"{\"manga\":")?;
-    emit_work(out, &mut n, id, t, c, r)?;
+    emit_work(out, &mut n, id, t, Some(c), r)?;
     n -= 1;
     bytes(out, &mut n, b",\"status\":\"completed\",\"authors\":[")?;
     if an > 0 {
@@ -1327,7 +1380,7 @@ pub extern "C" fn koma_source_init(ptr: u32, len: u32) -> i32 {
 }
 #[no_mangle]
 pub extern "C" fn koma_source_info() -> u32 {
-    response_buffer().write_success("source_info","{\"sourceInfo\":{\"id\":\"com.hentai3.zh.koma\",\"name\":\"3Hentai\",\"version\":\"0.1.12\",\"apiVersion\":\"0.2\",\"language\":\"zh\",\"author\":\"erosTeam\",\"description\":\"成人漫畫圖庫3Hentai的中文分區，主要收錄同人社團與個人繪師創作的成人向漫畫。\",\"contentRating\":\"adult\",\"localizedNames\":{\"zh-Hans\":\"3Hentai\",\"zh-Hant\":\"3Hentai\",\"en\":\"3Hentai\"}},\"capabilities\":{\"search\":true,\"mangaDetail\":true,\"chapters\":true,\"pages\":true,\"listings\":true,\"mangaList\":true,\"imageRequest\":true,\"home\":false,\"filters\":true,\"settings\":true,\"future\":{\"login\":false,\"auth\":false,\"process_page_image\":false,\"page_description\":false,\"base_url\":false,\"deeplink\":false,\"migration\":false}}}".as_bytes())
+    response_buffer().write_success("source_info",concat!("{\"sourceInfo\":{\"id\":\"com.hentai3.zh.koma\",\"name\":\"3Hentai\",\"version\":\"",env!("CARGO_PKG_VERSION"),"\",\"apiVersion\":\"0.2\",\"language\":\"zh\",\"author\":\"erosTeam\",\"description\":\"成人漫畫圖庫3Hentai的中文分區，主要收錄同人社團與個人繪師創作的成人向漫畫。\",\"contentRating\":\"adult\",\"localizedNames\":{\"zh-Hans\":\"3Hentai\",\"zh-Hant\":\"3Hentai\",\"en\":\"3Hentai\"}},\"capabilities\":{\"search\":true,\"mangaDetail\":true,\"chapters\":true,\"pages\":true,\"listings\":true,\"mangaList\":true,\"imageRequest\":true,\"home\":false,\"filters\":true,\"settings\":true,\"future\":{\"login\":false,\"auth\":false,\"process_page_image\":false,\"page_description\":false,\"base_url\":false,\"deeplink\":false,\"migration\":false}}}").as_bytes())
 }
 macro_rules! export_op {
     ($f:ident,$op:literal,$run:ident) => {

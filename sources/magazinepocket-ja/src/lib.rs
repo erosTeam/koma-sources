@@ -108,6 +108,10 @@ fn api(path: &str, mut params: Vec<(&str, String)>, post: bool) -> Result<Value>
         "Accept":"application/json","Origin":SITE,"Referer":format!("{SITE}/"),
         "X-Manga-Platform":"3","X-Manga-Hash":hash
     });
+    if matches!(path, "/episode/list" | "/web/episode/viewer") {
+        // 0 is the public API's anonymous client ID.
+        headers["X-Manga-Client-Id"] = json!("0");
+    }
     let mut form = None;
     if post {
         let mut serializer = url::form_urlencoded::Serializer::new(String::new());
@@ -277,7 +281,7 @@ fn details(args: &Value) -> Result<Value> {
             .collect::<Result<_>>()?;
         let response = api(
             "/genre/list",
-            alloc::vec![("genre_id_list", ids.join(", "))],
+            alloc::vec![("genre_id_list", ids.join(","))],
             false,
         )?;
         let tags: Vec<_> = rows(&response, "genre_list")?
@@ -335,7 +339,7 @@ fn ranking(id: u32, offset: usize) -> Result<Value> {
         ids.iter()
             .map(|n| format!("{n:05}"))
             .collect::<Vec<_>>()
-            .join(", "),
+            .join(","),
     )?;
     let list = rows(&response, "title_list")?;
     let ordered: Vec<_> = ids
@@ -502,7 +506,7 @@ fn catalog(request: &[u8]) -> ChapterResult<'static, &'static str> {
         .iter()
         .map(u32::to_string)
         .collect::<Vec<_>>()
-        .join(", ");
+        .join(",");
     let response = api(
         "/episode/list",
         alloc::vec![("episode_id_list", joined)],

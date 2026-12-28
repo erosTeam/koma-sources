@@ -16,3 +16,7 @@
 | 设置与登录 | 参考扩展可以使用官网 WebView 租借或购买，公开路径使用匿名签名。 | 匿名接口固定使用空账户签名字段。书源只提供公开话，锁定内容由官网处理。 |
 
 Wave 7 的首选 MANGA Plus 已对照 [Keiyoushi MANGA Plus](https://github.com/keiyoushi/extensions-source/tree/c09b174459c037c62292e4e7a929a0cd59430bc4/src/all/mangaplus)。带 `format=json` 的目录、详情及查看器返回 403。去掉该参数后，Protobuf 可匿名读取，公开话经 XOR 能解码。v1.5.5 的源 HTTP 返回文本，无法无损传输这些 Protobuf 响应，因此按本批兼容条件采用 Magazine Pocket。图标见 [ASSET_SOURCES.md](ASSET_SOURCES.md)。
+
+## S502 兼容修复
+
+对照 Keiyoushi #21680 的正常公开 API 客户端 ID 与逗号分隔参数。Koma 沿用匿名目录和阅读，保留原站锁定与图像授权路径。

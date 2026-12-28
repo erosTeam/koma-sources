@@ -39,3 +39,7 @@ Keiyoushi `949dea2` 的 `Zaimanhua.getPageList`、`imageRequest` 和 `CommentsIn
 以 API 的 chapter_order 为组内顺序。重复或未知位置保留为可手动选择的章节，自动续读在这些位置断开。保留原分组、目录次序、ID 及时间。
 
 半模态章节评论沿用章节阅读权限检查及 `/viewpoint/list`。原站返回单页吐槽且样本只确认正文，客户端不把未确认的数组字段当作作者或时间。章末吐槽继续使用原开关及延迟加载。
+
+## S502 兼容修复
+
+对照 Keiyoushi #22594 的可空 `chapter_name` 和 `chapter_title` 合同。Koma 在显示层优先有效专用章名并格式化简单卷话标题，目录身份、分组、顺序及用于宿主排序的编号仍从旧规则得出。

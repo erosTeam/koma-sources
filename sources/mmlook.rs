@@ -302,7 +302,9 @@ impl Site {
         {
             return Err("invalid_request");
         }
-        let url = format!("{}/{chapter}.html", self.mobile);
+        // The public reader route now belongs to the desktop site. Keep the
+        // mobile work links and the saved chapter path independent of this origin.
+        let url = format!("{}/{chapter}.html", self.desktop);
         let html = port::get(&url)?;
         let document = Node::parse(&html)?;
         let index = document

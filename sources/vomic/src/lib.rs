@@ -134,9 +134,16 @@ fn check_feature(request: &[u8], feature: &[u8]) -> Result<()> {
     }
 }
 
-fn signature(url: &Url, timestamp: &str) -> String {
+fn signature(url: &Url, timestamp: &str, body: Option<&Value>) -> Result<String> {
     const SALT: &str = "hhhasda";
-    let params: BTreeMap<_, _> = url.query_pairs().collect();
+    let mut params: BTreeMap<_, _> = url.query_pairs().collect();
+    // The provider signs the same decoded string parameters that it receives.
+    // A login POST contributes its JSON fields, overriding matching URL keys.
+    if let Some(body) = body {
+        for (key, value) in body.as_object().ok_or("invalid_request")? {
+            params.insert(key.as_str().into(), value.as_str().ok_or("invalid_request")?.into());
+        }
+    }
     let payload = params
         .iter()
         .filter(|(_, value)| !value.is_empty())
@@ -166,7 +173,7 @@ fn signature(url: &Url, timestamp: &str) -> String {
     for &byte in key {
         state = (state ^ (u32::from(byte) * 16)).rotate_left(9);
     }
-    format!("{state:08x}")
+    Ok(format!("{state:08x}"))
 }
 
 fn endpoint(path: &str) -> Result<Url> {
@@ -184,7 +191,7 @@ fn request_api(url: &Url, credentials: Option<Value>, bearer: Option<&str>) -> R
     let timestamp = session::clock_seconds()?;
     let mut headers = client_headers();
     headers["t"] = json!(timestamp);
-    headers["s"] = json!(signature(url, &timestamp));
+    headers["s"] = json!(signature(url, &timestamp, credentials.as_ref())?);
     if let Some(token) = bearer {
         headers["Authorization"] = json!(format!("Bearer {token}"));
     }

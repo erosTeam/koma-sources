@@ -185,10 +185,17 @@ fn clock() -> R<String> {
     Ok((n / 1000).to_string())
 }
 fn http(url: &str, headers: Value) -> R<Vec<u8>> {
+    http_with_availability(url, headers, false)
+}
+
+fn http_with_availability(url: &str, headers: Value, check_availability: bool) -> R<Vec<u8>> {
     if host::check_cancel() {
         return Err("cancelled".into());
     }
     let mut envelope = json!({"url":url,"method":"GET","headers":headers});
+    if check_availability {
+        envelope["responseMetadata"] = json!({"headers":true});
+    }
     // /album can take over 30 s before the first byte, including when
     // verifying a chapter for get_pages. Keep discovery and other APIs fast.
     if url.split_once('?').is_some_and(|(path, _)| path.ends_with("/album")) {
@@ -197,7 +204,20 @@ fn http(url: &str, headers: Value) -> R<Vec<u8>> {
     let request = serde_json::to_vec(&envelope)
         .map_err(|_| E::from("capacity_exceeded"))?;
     let n = host::http_request(&request, http_out()).map_err(|_| E::from("network_error"))?;
-    let n = protocol::body(&http_out()[..n], body_buf()).map_err(E::from)?;
+    let response = &http_out()[..n];
+    if check_availability
+        && protocol::direct(response, b"status") == Ok(Some(b"503"))
+        && protocol::direct(response, b"accessSignal") == Ok(None)
+        && protocol::direct(response, b"headers").is_ok_and(|headers| {
+            headers.is_some_and(|headers| {
+                protocol::direct(headers, b"retry-after") == Ok(None)
+                    && protocol::direct(headers, b"cf-mitigated") == Ok(None)
+            })
+        })
+    {
+        return Err("try_another_node".into());
+    }
+    let n = protocol::body(response, body_buf()).map_err(E::from)?;
     Ok(body_buf()[..n].to_vec())
 }
 fn valid_host(h: &str) -> bool {
@@ -214,6 +234,7 @@ struct Context {
     tag: String,
     mirror: String,
     block: Vec<String>,
+    response_headers: bool,
 }
 impl Context {
     fn new(r: &[u8], input: &Value) -> R<Self> {
@@ -225,6 +246,7 @@ impl Context {
             return Err("host_feature_required".into());
         }
         let s = &input["settings"];
+        let response_headers = protocol::feature(r, b"source_http_headers_v1");
         let idx = s["preferred_mirror"]
             .as_str()
             .unwrap_or("0")
@@ -258,6 +280,7 @@ impl Context {
                     tag: strv(&v, "versionTag")?.to_string(),
                     mirror,
                     block,
+                    response_headers,
                 })
             }
             "owner" => {
@@ -283,6 +306,7 @@ impl Context {
                         tag: strv(&done, "versionTag")?.to_string(),
                         mirror,
                         block,
+                        response_headers,
                     })
                 })();
                 if result.is_err() {
@@ -296,8 +320,20 @@ impl Context {
         }
     }
     fn api(&self, path: &str, pairs: &[(&str, String)]) -> R<Value> {
+        let result = self.api_at(&self.host, path, pairs, self.response_headers && path == "categories/filter");
+        if matches!(&result, Err(error) if error.code == "try_another_node") {
+            return self.api_at(self.backup_host(), path, pairs, false);
+        }
+        result
+    }
+
+    fn backup_host(&self) -> &str {
+        FALLBACK.iter().copied().find(|host| !host.eq_ignore_ascii_case(&self.host)).unwrap_or(&self.host)
+    }
+
+    fn api_at(&self, host: &str, path: &str, pairs: &[(&str, String)], check_availability: bool) -> R<Value> {
         let stamp = clock()?;
-        let mut url = format!("https://{}/{}?", self.host, path);
+        let mut url = format!("https://{}/{}?", host, path);
         for (k, v) in pairs {
             url.push_str(&encoded(k));
             url.push('=');
@@ -306,13 +342,14 @@ impl Context {
         }
         url.push_str("lang=CN");
         let token = hex_md5(format!("{}{}", stamp, TOKEN_SECRET).as_bytes());
-        let bytes = match http(
+        let bytes = match http_with_availability(
             &url,
             json!({"User-Agent":UA,"Referer":format!("https://{}/",self.mirror),"Origin":format!("https://{}",self.mirror),"Accept":"*/*","Sec-Fetch-Site":"cross-site","Sec-Fetch-Mode":"cors","Sec-Fetch-Dest":"empty","Token":token,"Tokenparam":format!("{},{}",stamp,APP_VERSION)}),
+            check_availability,
         ) {
             Ok(b) => b,
             Err(e) => {
-                if e.code == "network_error" {
+                if e.code == "network_error" && host == self.host {
                     let _ = rpc(
                         json!({"type":"private_session","version":1,"op":"invalidate","versionTag":self.tag}),
                     );
@@ -773,10 +810,11 @@ fn pages(c: &Context, input: &Value, decode_supported: bool) -> R<Value> {
     if !chapter_ids(&album)?.iter().any(|x| x.0 == cid) {
         return Err("invalid_request".into());
     }
-    let data = c.api(
-        "comic_read",
-        &[("id", cid.clone()), ("express", String::new())],
-    )?;
+    let params = [("id", cid.clone()), ("express", String::new())];
+    let mut data = c.api("comic_read", &params)?;
+    if data["images"].as_array().is_some_and(Vec::is_empty) {
+        data = c.api_at(c.backup_host(), "comic_read", &params, false)?;
+    }
     if data.as_array().is_some_and(|a| a.is_empty()) {
         return Err("chapter_unavailable".into());
     }

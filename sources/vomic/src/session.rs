@@ -103,6 +103,9 @@ fn replace(lease: &str, email: &str, password: &str) -> Result<Session> {
             Some(json!({"identity":email,"password":password})),
             None,
         )?;
+        if response["code"].as_u64() != Some(200) {
+            return Err("auth_required");
+        }
         let token = field(&response, "token").map_err(|_| "auth_required")?;
         if token.chars().any(char::is_control) {
             return Err("parse_error");

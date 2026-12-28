@@ -667,11 +667,30 @@ fn run_search(req: &[u8]) -> u32 {
     write_manga_list_from_iter("search", req, || iter.next_object(), false)
 }
 
-fn write_authors(payload: &mut [u8], c: &mut usize, obj: &[u8]) -> bool {
+fn credit_role(raw: &[u8], original_story_present: bool) -> bool {
+    let mut decoded = [0; 128];
+    let role = koma_source_sdk::plain_text::decode_json_content(raw, &mut decoded).unwrap_or(raw);
+    ["漫畫".as_bytes(), "作畫".as_bytes(), "繪".as_bytes()].contains(&role)
+        || (role.is_empty() && original_story_present)
+}
+
+fn write_authors(payload: &mut [u8], c: &mut usize, obj: &[u8], artists: bool) -> bool {
     let mut iter = match JsonArrayIter::new(obj, b"Authors") {
         Some(v) => v,
         None => return true,
     };
+    let mut original_story_present = false;
+    if let Some(mut roles) = JsonArrayIter::new(obj, b"Authors") {
+        while let Some(person) = roles.next_object() {
+            let mut decoded = [0; 128];
+            let role = extract_json_string(person, b"Title").unwrap_or(b"");
+            let role = koma_source_sdk::plain_text::decode_json_content(role, &mut decoded).unwrap_or(role);
+            if role == "原作".as_bytes() || role == "原案".as_bytes() {
+                original_story_present = true;
+                break;
+            }
+        }
+    }
     let mut count = 0usize;
     while let Some(author) = iter.next_object() {
         let name = extract_json_string(author, b"Name").unwrap_or(b"");
@@ -679,6 +698,9 @@ fn write_authors(payload: &mut [u8], c: &mut usize, obj: &[u8]) -> bool {
             continue;
         }
         let title = extract_json_string(author, b"Title").unwrap_or(b"");
+        if credit_role(title, original_story_present) != artists {
+            continue;
+        }
         if count > 0 && !write_bytes(payload, c, b",") {
             return false;
         }
@@ -702,9 +724,14 @@ fn write_authors(payload: &mut [u8], c: &mut usize, obj: &[u8]) -> bool {
 }
 
 fn run_get_manga(req: &[u8]) -> u32 {
-    let manga_id = match extract_json_string(req, b"mangaId") {
-        Some(v) => v,
-        None => return write_error("get_manga", "invalid_request", "missing mangaId"),
+    use koma_source_sdk::source_protocol as protocol;
+    let mut decoded_id = [0; 256];
+    let manga_id = match protocol::complete(req)
+        .and_then(|_| protocol::direct(req, b"args"))
+        .and_then(|args| protocol::text(args.unwrap_or(req), b"mangaId", &mut decoded_id))
+    {
+        Ok(Some(v)) => v,
+        _ => return write_error("get_manga", "invalid_request", "missing or invalid mangaId"),
     };
     let (book_group_id, is_serial) = match split_manga_id(manga_id) {
         Some(v) => v,
@@ -740,8 +767,10 @@ fn run_get_manga(req: &[u8]) -> u32 {
         && write_bytes(payload, &mut c, br#"","cover":{"kind":"url","url":""#)
         && append_json_unescaped_then_escaped(payload, &mut c, cover)
         && write_bytes(payload, &mut c, br#""},"authors":["#)
-        && write_authors(payload, &mut c, obj)
-        && write_bytes(payload, &mut c, br#"],"artists":[],"status":""#)
+        && write_authors(payload, &mut c, obj, false)
+        && write_bytes(payload, &mut c, br#"],"artists":["#)
+        && write_authors(payload, &mut c, obj, true)
+        && write_bytes(payload, &mut c, br#"],"status":""#)
         && write_bytes(payload, &mut c, status_from_serial(is_serial))
         && write_bytes(payload, &mut c, br#"","contentRating":"safe","language":"zh","tags":[],"links":[{"kind":"source","url":""#)
         && write_bytes(payload, &mut c, BASE_URL)

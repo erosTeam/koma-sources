@@ -822,6 +822,44 @@ fn explicit_chapter_number(title: &[u8]) -> Option<usize> {
     Some(value)
 }
 
+fn chapter_display_name<'a>(row: &'a [u8], decoded: &'a mut [u8]) -> &'a [u8] {
+    use koma_source_sdk::plain_text::decode_json_content;
+
+    let fallback = extract_json_string(row, b"chapter_title").unwrap_or(b"");
+    let chosen = extract_json_string(row, b"chapter_name").filter(|name| {
+        let mut buf = [0; 4096];
+        decode_json_content(name, &mut buf).is_ok_and(|text| {
+            core::str::from_utf8(text).is_ok_and(|text| !text.trim().is_empty())
+        })
+    }).unwrap_or(fallback);
+    if let Ok(text) = decode_json_content(chosen, decoded) {
+        if let Ok(text) = core::str::from_utf8(text) {
+            return text.trim().as_bytes();
+        }
+    }
+    fallback
+}
+
+fn simple_chapter_name(title: &[u8]) -> Option<(&[u8], &[u8])> {
+    let title = title.strip_prefix("连载版".as_bytes())
+        .or_else(|| title.strip_prefix("连载".as_bytes()))
+        .unwrap_or(title);
+    let (digits, kind) = if let Some(digits) = title.strip_suffix("卷".as_bytes()) {
+        (digits, "卷".as_bytes())
+    } else {
+        (title.strip_suffix("话".as_bytes()).unwrap_or(title), "话".as_bytes())
+    };
+    let mut parts = digits.split(|&byte| byte == b'.');
+    let all_digits = |part: &[u8]| !part.is_empty() && part.iter().all(u8::is_ascii_digit);
+    if !parts.next().is_some_and(all_digits)
+        || parts.next().is_some_and(|part| !all_digits(part))
+        || parts.next().is_some()
+    {
+        return None;
+    }
+    Some((digits, kind))
+}
+
 type ChapterError = (&'static str, &'static str);
 
 fn write_chapter_error((code, message): ChapterError) -> u32 {
@@ -835,9 +873,14 @@ fn provider_chapter_order(row: &[u8]) -> Option<u32> {
 }
 
 fn run_get_chapters(req: &[u8]) -> ChapterResult<'static, ChapterError> {
-    let manga_id = match extract_json_string(req, b"mangaId") {
-        Some(v) => v,
-        None => return Err(("invalid_request", "missing mangaId")),
+    use koma_source_sdk::source_protocol as protocol;
+    let mut decoded_id = [0; 64];
+    let manga_id = match protocol::complete(req)
+        .and_then(|_| protocol::direct(req, b"args"))
+        .and_then(|args| protocol::text(args.unwrap_or(req), b"mangaId", &mut decoded_id))
+    {
+        Ok(Some(id)) if !id.is_empty() && id.iter().all(u8::is_ascii_digit) => id,
+        _ => return Err(("invalid_request", "missing or invalid mangaId")),
     };
 
     // Try app API first: /comic/detail/{id}?_v=2.2.5 with Platform: pc
@@ -957,9 +1000,26 @@ fn run_get_chapters(req: &[u8]) -> ChapterResult<'static, ChapterError> {
             {
                 return Err(("internal_error", "overflow"));
             }
-            let title = extract_json_string(row, b"chapter_title").unwrap_or(b"");
+            let mut title_buffer = [0; 4096];
+            let mut formatted = [0; 4102];
+            let title = chapter_display_name(row, &mut title_buffer);
+            let title = if let Some((digits, kind)) = simple_chapter_name(title) {
+                let mut len = 0;
+                if !write_bytes(&mut formatted, &mut len, "第".as_bytes())
+                    || !write_bytes(&mut formatted, &mut len, digits)
+                    || !write_bytes(&mut formatted, &mut len, kind)
+                {
+                    return Err(("result_too_large", "chapter title overflow"));
+                }
+                &formatted[..len]
+            } else {
+                title
+            };
             let mut chapter = Chapter::new(&chapter_id[..id_len], manga_id, title);
-            chapter.chapter_number = explicit_chapter_number(title).map(ChapterNumber::Integer);
+            // Display names can differ from the legacy field used by the host
+            // to sort this library. Keep its number inference independent.
+            let legacy_title = extract_json_string(row, b"chapter_title").unwrap_or(b"");
+            chapter.chapter_number = explicit_chapter_number(legacy_title).map(ChapterNumber::Integer);
             chapter.scanlator = Some(label);
             if let Some(timestamp) = extract_json_number(row, b"updatetime") {
                 let seconds = core::str::from_utf8(timestamp).ok()

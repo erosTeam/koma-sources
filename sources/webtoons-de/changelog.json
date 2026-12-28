@@ -1,6 +1,9 @@
 {
   "sourceId": "com.webtoons.de.koma",
   "releases": {
+    "0.1.8": [
+      "Autor, Zeichnungen und Serienstatus werden in den Details korrekt angezeigt."
+    ],
     "0.1.7": [
       "适配新版阅读器的作者后记排版。"
     ],

@@ -1,4 +1,6 @@
 #![no_std]
+#[path = "../../webtoons_detail.rs"]
+mod webtoons_detail;
 #[path = "../../author_notes_bytes.rs"]
 mod author_notes;
 extern crate alloc;
@@ -1289,29 +1291,18 @@ fn detail(r: &[u8]) -> Result<usize, &'static str> {
         return Err("empty manga title");
     };
     let info = root.select(b".detail_header .info")?;
+    let creators = webtoons_detail::Creators::read(root.0, "Zeichnungen von".as_bytes());
+    let status = webtoons_detail::status(root.0);
     let mut auth = [0; 8192];
     let mut normalized = [0; 8192];
-    let authors = match info
+    let authors = info
         .select(b".author:nth-of-type(1)")
         .or_else(|_| info.select(b".author_area"))
-    {
-        Ok(node) => {
-            let text = node.text(&mut auth)?;
-            let mut suffix = [0; 1024];
-            let text = match node.select(b"button") {
-                Ok(btn) => {
-                    let suffix = btn.text(&mut suffix)?;
-                    trim_ascii(
-                        text.strip_suffix(suffix)
-                            .ok_or("author button structure mismatch")?,
-                    )
-                }
-                Err(_) => text,
-            };
-            normalize(text, &mut normalized)?
-        }
-        Err(_) => b"",
-    };
+        .ok()
+        .and_then(|node| normalize(
+            webtoons_detail::text_without_button(node.0, &mut auth), &mut normalized,
+        ).ok())
+        .unwrap_or(b"");
     let mut desc = [0; 16384];
     let description = match root.select(b"#_asideDetail p.summary") {
         Ok(node) => node.text(&mut desc)?,
@@ -1331,11 +1322,13 @@ fn detail(r: &[u8]) -> Result<usize, &'static str> {
     q(b, &mut n, title)?;
     bytes(b, &mut n, b",\"description\":")?;
     q(b, &mut n, description)?;
-    bytes(b, &mut n, b",\"authors\":[")?;
-    if !authors.is_empty() {
-        q(b, &mut n, authors)?
-    };
-    bytes(b,&mut n,b"],\"artists\":[],\"language\":\"de\",\"status\":\"unknown\",\"contentRating\":\"unknown\",\"tags\":[")?;
+    bytes(b, &mut n, b",")?;
+    if !creators.write(b, &mut n, authors) {
+        return Err("payload overflow");
+    }
+    bytes(b, &mut n, br#","language":"de","status":"#)?;
+    q(b, &mut n, status)?;
+    bytes(b, &mut n, br#","contentRating":"unknown","tags":["#)?;
     for i in 0..genres.n {
         if i > 0 {
             bytes(b, &mut n, b",")?

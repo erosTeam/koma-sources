@@ -28,3 +28,7 @@ Mihon source ID `3330861233813615504`，实际计算键 `webtoons.com/th/1`，�
 本次版本 0.1.1 的简介参考[站点资料](https://www.webtoons.com/th/canvas)。宿主按栏目 ID 恢复浏览位置，普通栏目请求不携带筛选；搜索筛选仅用于有关键词的入口。
 
 `get_pages` 的文字页沿用原有内容和显示条件。宿主同时声明 `text_page_image_v1` 和 `source_text_layout_v1` 时由 [共用输出](../author_notes.rs) 指定 `layout_v1`，仅有前者时保留 `webtoon-author-notes`。
+
+## S502 兼容修复
+
+对照 Keiyoushi #22409 的 `fetchMangaDetails`。Koma 按泰语站点角色拆分作者和画师，连载状态读取原站图标，旧署名保留回退。

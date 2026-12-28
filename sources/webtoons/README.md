@@ -41,3 +41,7 @@ Trending 和 Popular Ranking 分别读取相应的官网榜单。作品摘要使
 封面地址保留 CDN 域名、既有百分号转义、Unicode 和查询串，仅将路径中的空格转为 %20。列表和详情封面共用该处理，历史保存的封面地址在封面请求时也会处理；作品路径和阅读图片沿用原行为。
 
 `get_pages` 的文字页沿用原有内容和显示条件。宿主同时声明 `text_page_image_v1` 和 `source_text_layout_v1` 时由 [共用输出](../author_notes.rs) 指定 `layout_v1`，仅有前者时保留 `webtoon-author-notes`。
+
+## S502 兼容修复
+
+对照 Keiyoushi #22409 的 `fetchMangaDetails`。Koma 详情按官网相邻角色节点区分作者和画师，缺侧保留已有署名。连载状态优先读官网图标，英文旧模板保留精确状态词回退。

@@ -1,4 +1,6 @@
 #![no_std]
+#[path = "../../webtoons_detail.rs"]
+mod webtoons_detail;
 #[path = "../../author_notes_bytes.rs"]
 mod author_notes;
 
@@ -37,7 +39,7 @@ static mut SELECT_BUFFER: [u8; 4096] = [0; 4096];
 const SOURCE_INFO: SourceInfo = SourceInfo {
     id: "com.webtoons.koma",
     name: "WEBTOON (English)",
-    version: "0.1.19",
+    version: "0.1.20",
     api_version: "0.2",
     language: "en",
     author: "erosTeam",
@@ -850,19 +852,21 @@ fn run_get_manga(req: &[u8]) -> u32 {
             let _ = host::html_close(img);
         }
     }
-    let mut status = [0u8; 128];
-    let status_len = element_text(doc, b"#_asideDetail p.day_info", &mut status).unwrap_or(0);
-    let status_text = &status[..status_len];
-    let status_value = if find_subslice(status_text, b"COMPLETED").is_some()
-        || find_subslice(status_text, b"END").is_some()
-    {
-        b"completed".as_slice()
-    } else if find_subslice(status_text, b"UP").is_some()
-        || find_subslice(status_text, b"EVERY").is_some()
-    {
-        b"ongoing".as_slice()
-    } else {
-        b"unknown".as_slice()
+    let creators = webtoons_detail::Creators::read(doc, "Art by".as_bytes());
+    let status_value: &[u8] = match webtoons_detail::status(doc) {
+        b"unknown" => {
+            let mut legacy_status = [0; 128];
+            let len = element_text(doc, b"#_asideDetail p.day_info", &mut legacy_status).unwrap_or(0);
+            let words = legacy_status[..len].split(u8::is_ascii_whitespace);
+            if words.clone().any(|word| matches!(word, b"COMPLETED" | b"END")) {
+                b"completed"
+            } else if words.into_iter().any(|word| matches!(word, b"UP" | b"EVERY")) {
+                b"ongoing"
+            } else {
+                b"unknown"
+            }
+        }
+        value => value,
     };
     let _ = host::html_close(doc);
     let mut absolute_cover = [0u8; 2048];
@@ -881,14 +885,14 @@ fn run_get_manga(req: &[u8]) -> u32 {
     let cover_ok = if absolute_cover_len > 0 {
         write_bytes(out, &mut c, br#"","cover":{"kind":"url","url":""#)
             && append_json_escaped(out, &mut c, &absolute_cover[..absolute_cover_len])
-            && write_bytes(out, &mut c, br#""},"authors":[""#)
+            && write_bytes(out, &mut c, br#""},"#)
     } else {
-        write_bytes(out, &mut c, br#"","cover":{"kind":"none"},"authors":[""#)
+        write_bytes(out, &mut c, br#"","cover":{"kind":"none"},"#)
     };
     let ok = prefix_ok
         && cover_ok
-        && append_json_escaped(out, &mut c, author_text)
-        && write_bytes(out, &mut c, br#""],"status":""#)
+        && creators.write(out, &mut c, author_text)
+        && write_bytes(out, &mut c, br#","status":""#)
         && append_json_escaped(out, &mut c, status_value)
         && write_bytes(
             out,

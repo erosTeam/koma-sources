@@ -4932,7 +4932,7 @@ dependencies = [
 
 [[package]]
 name = "koma_webtoons_de_source"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "dlmalloc",
  "koma_source_sdk",
@@ -4941,7 +4941,7 @@ dependencies = [
 
 [[package]]
 name = "koma_webtoons_es_source"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "dlmalloc",
  "koma_source_sdk",
@@ -4950,7 +4950,7 @@ dependencies = [
 
 [[package]]
 name = "koma_webtoons_fr_source"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "dlmalloc",
  "koma_source_sdk",
@@ -4959,7 +4959,7 @@ dependencies = [
 
 [[package]]
 name = "koma_webtoons_id_source"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "dlmalloc",
  "koma_source_sdk",
@@ -4968,14 +4968,14 @@ dependencies = [
 
 [[package]]
 name = "koma_webtoons_source"
-version = "0.1.19"
+version = "0.1.20"
 dependencies = [
  "koma_source_sdk",
 ]
 
 [[package]]
 name = "koma_webtoons_th_source"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "dlmalloc",
  "koma_source_sdk",
@@ -4984,7 +4984,7 @@ dependencies = [
 
 [[package]]
 name = "koma_webtoons_zh_hant_source"
-version = "0.1.24"
+version = "0.1.25"
 dependencies = [
  "koma_source_sdk",
 ]

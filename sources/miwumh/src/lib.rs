@@ -27,6 +27,9 @@ use url::Url;
 mod port_support;
 use port_support::{self as port, Node, Result};
 
+mod document;
+use document::{OperationError, OperationResult};
+
 const BASE: &str = "https://miwumh.com";
 const LOGIN: &str = "https://miwumh.com/user-settings/?tab=account-settings";
 const CDN: &str = "https://t1.bakamh.de";
@@ -122,17 +125,6 @@ fn requested_work(args: &Value) -> Result<&str> {
         .as_str()
         .filter(|id| numeric(id))
         .ok_or("invalid_request")
-}
-
-fn document(url: &Url) -> Result<Node> {
-    let doc = Node::parse(&port::get(url.as_str())?)?;
-    if doc.one("body.logged-in").is_none() {
-        if doc.one("#form-login, #mkjp-auth-login-title").is_some() {
-            return Err("auth_required");
-        }
-        return Err("parse_error");
-    }
-    Ok(doc)
 }
 
 fn image_url(base: &Url, image: &Node) -> Result<Url> {
@@ -308,8 +300,8 @@ fn catalogue_list_info(card: &Node) -> Vec<Value> {
     info
 }
 
-fn catalogue(url: &Url, page: usize, request: &[u8]) -> Result<Value> {
-    let doc = document(url)?;
+fn catalogue(url: &Url, page: usize, request: &[u8]) -> OperationResult<Value> {
+    let doc = document::get(url, request)?;
     let with_summary = feature(request, LIST_INFO_FEATURE);
     let mut items = Vec::new();
     for card in doc.all(".page-item-detail.manga, article.mkjp-sr__item, .mkjp-rk__card")? {
@@ -349,7 +341,7 @@ fn catalogue(url: &Url, page: usize, request: &[u8]) -> Result<Value> {
             })
         });
         if !known_empty {
-            return Err("parse_error");
+            return Err("parse_error".into());
         }
     }
     let next = if url.path().starts_with("/rankings/") {
@@ -361,9 +353,9 @@ fn catalogue(url: &Url, page: usize, request: &[u8]) -> Result<Value> {
     Ok(port::items(items, next))
 }
 
-fn details(work: &str) -> Result<Value> {
+fn details(work: &str, request: &[u8]) -> OperationResult<Value> {
     let url = work_url(work)?;
-    let doc = document(&url)?;
+    let doc = document::get(&url, request)?;
     let title = doc.require("h1.mkjp-mh__title")?.text()?;
     let mut result = manga(work, title.trim(), &url);
     if let Some(image) = doc.one(".mkjp-mh__cover img") {
@@ -430,11 +422,11 @@ fn chapter_number(title: &str) -> Option<&str> {
     (!number.is_empty() && matches!(unit, '话' | '話' | '章')).then_some(number)
 }
 
-fn run_get_chapters(request: &[u8]) -> ChapterResult<'static, &'static str> {
+fn run_get_chapters(request: &[u8]) -> ChapterResult<'static, OperationError> {
     let input = port::input(request)?;
     let owner = requested_work(&input["args"])?;
     let url = work_url(owner)?;
-    let doc = document(&url)?;
+    let doc = document::get(&url, request)?;
     let list = doc.require("ul.version-chap")?;
     let mut entries = Vec::new();
     for row in list.all("li.mkjp-chapter")? {
@@ -446,7 +438,7 @@ fn run_get_chapters(request: &[u8]) -> ChapterResult<'static, &'static str> {
         let link = site_url(&anchor.attr("href")?)?;
         let (work, slug) = chapter_parts(link.path()).ok_or("parse_error")?;
         if work != owner {
-            return Err("parse_error");
+            return Err("parse_error".into());
         }
         let id = format!("{work}:{slug}");
         if entries.iter().any(|(other, _, _, _)| *other == id) {
@@ -462,7 +454,7 @@ fn run_get_chapters(request: &[u8]) -> ChapterResult<'static, &'static str> {
         entries.push((id, link, name, locked));
     }
     if entries.is_empty() {
-        return Err("parse_error");
+        return Err("parse_error".into());
     }
     let chapters = entries
         .iter()
@@ -480,24 +472,24 @@ fn run_get_chapters(request: &[u8]) -> ChapterResult<'static, &'static str> {
         .collect::<Vec<_>>();
     // The directory starts with the site's Latest link and ends at Start Reading.
     // Specials and chapters whose route ID disagrees with their label keep that order.
-    ChapterResponse::ordered(payload_buf(), request, ChapterOrder::NewestFirst, &chapters)
-        .map_err(port::chapter_error)
+    Ok(ChapterResponse::ordered(payload_buf(), request, ChapterOrder::NewestFirst, &chapters)
+        .map_err(port::chapter_error)?)
 }
 
-fn pages(args: &Value, request: &[u8]) -> Result<Value> {
+fn pages(args: &Value, request: &[u8]) -> OperationResult<Value> {
     let id = args["chapterId"].as_str().ok_or("invalid_request")?;
     let (owner, slug) = id.split_once(':').ok_or("invalid_request")?;
     let path = format!("/manhwa/{owner}/{slug}/");
     if chapter_parts(&path) != Some((owner, slug))
         || args["mangaId"].as_str().is_some_and(|work| work != owner)
     {
-        return Err("invalid_request");
+        return Err("invalid_request".into());
     }
     let mut url = site_url(&path)?;
-    let mut doc = document(&url)?;
+    let mut doc = document::get(&url, request)?;
     if doc.one("#single-pager").is_some() {
         url.query_pairs_mut().append_pair("style", "list");
-        doc = document(&url)?;
+        doc = document::get(&url, request)?;
     }
     if doc.one(".mkjp-ea-lock__title").is_some() {
         return Err(
@@ -508,7 +500,7 @@ fn pages(args: &Value, request: &[u8]) -> Result<Value> {
                 "auth_required"
             } else {
                 "chapter_locked"
-            },
+            }.into(),
         );
     }
     let mut pages = Vec::new();
@@ -527,12 +519,12 @@ fn pages(args: &Value, request: &[u8]) -> Result<Value> {
             "image":image_descriptor(&image)}));
     }
     if pages.is_empty() {
-        return Err("chapter_unavailable");
+        return Err("chapter_unavailable".into());
     }
     Ok(json!({"pages":pages}))
 }
 
-fn dispatch(op: &str, request: &[u8]) -> Result<Value> {
+fn dispatch(op: &str, request: &[u8]) -> OperationResult<Value> {
     let input = port::input(request)?;
     let args = &input["args"];
     let page = request_page_number(request);
@@ -559,7 +551,7 @@ fn dispatch(op: &str, request: &[u8]) -> Result<Value> {
                     .or_else(|| chapter_parts(link.path()).map(|(id, _)| id))
                     .ok_or("invalid_request")?;
                 return Ok(port::items(
-                    alloc::vec![details(id)?["manga"].clone()],
+                    alloc::vec![details(id, request)?["manga"].clone()],
                     None,
                 ));
             }
@@ -569,18 +561,25 @@ fn dispatch(op: &str, request: &[u8]) -> Result<Value> {
                 .append_pair("post_type", "wp-manga");
             catalogue(&url, page, request)
         }
-        "get_manga" => details(requested_work(args)?),
+        "get_manga" => details(requested_work(args)?, request),
         "get_pages" => pages(args, request),
-        "get_image_request" => image_request(args, request),
+        "get_image_request" => Ok(image_request(args, request)?),
         "get_authentication" => {
             Ok(json!({"authentication":{"kind":"web","loginUrl":LOGIN},"authenticated":false}))
         }
-        _ => Err("unsupported_operation"),
+        _ => Err("unsupported_operation".into()),
     }
 }
 
 fn run(op: &str, request: &[u8]) -> u32 {
-    port::write_result(op, dispatch(op, request))
+    write_result(op, dispatch(op, request))
+}
+
+fn write_result(op: &str, result: OperationResult<Value>) -> u32 {
+    match result {
+        Ok(value) => port::write_result(op, Ok(value)),
+        Err(error) => error.write(op),
+    }
 }
 
 fn run_search(r: &[u8]) -> u32 {
@@ -632,7 +631,7 @@ fn checked_comment_page(base: &Url, value: &str) -> Result<Url> {
     Ok(page)
 }
 
-fn source_comments(request: &[u8]) -> Result<Value> {
+fn source_comments(request: &[u8]) -> OperationResult<Value> {
     let input = comments::request(request)?;
     let work = core::str::from_utf8(input.manga_id).map_err(|_| "invalid_request")?;
     let mut base = work_url(work)?;
@@ -641,7 +640,7 @@ fn source_comments(request: &[u8]) -> Result<Value> {
         let (owner, slug) = id.split_once(':').ok_or("invalid_request")?;
         let path = format!("/manhwa/{owner}/{slug}/");
         if owner != work || chapter_parts(&path) != Some((owner, slug)) {
-            return Err("invalid_request");
+            return Err("invalid_request".into());
         }
         base = site_url(&path)?;
     }
@@ -650,13 +649,13 @@ fn source_comments(request: &[u8]) -> Result<Value> {
         let cursor = core::str::from_utf8(raw).map_err(|_| "invalid_request")?;
         let (direction, address) = cursor.split_once('|').ok_or("invalid_request")?;
         if !matches!(direction, "older" | "newer") {
-            return Err("invalid_request");
+            return Err("invalid_request".into());
         }
         (Some(direction), checked_comment_page(&base, address)?)
     } else {
         (None, base.clone())
     };
-    let doc = document(&page)?;
+    let doc = document::get(&page, request)?;
     let Some(discussion) = doc.one("#madara-comments") else {
         return Ok(json!({"items":[]}));
     };
@@ -701,7 +700,7 @@ fn source_comments(request: &[u8]) -> Result<Value> {
 }
 
 fn run_get_comments(request: &[u8]) -> u32 {
-    port::write_result(comments::OPERATION, source_comments(request))
+    write_result(comments::OPERATION, source_comments(request))
 }
 
 fn run_authenticate(r: &[u8]) -> u32 {
@@ -710,8 +709,8 @@ fn run_authenticate(r: &[u8]) -> u32 {
 fn run_logout(r: &[u8]) -> u32 {
     run("logout", r)
 }
-fn chapter_failure(code: &str) -> u32 {
-    port::write_failure("get_chapters", code)
+fn chapter_failure(error: OperationError) -> u32 {
+    error.write("get_chapters")
 }
 
 koma_source_sdk::koma_source_exports!("miwumh", typed_chapters, chapter_failure);

@@ -11,8 +11,17 @@
     "loginUrl": "https://miwumh.com/user-settings/?tab=account-settings"
   },
   "websitePolicy": {
-    "webFetchBridge": true
+    "webFetchBridge": true,
+    "renderedDocumentFallback": {
+      "readySelector": "body.logged-in :is(.page-item-detail.manga .post-title a, .mkjp-sr__title a, .mkjp-rk__name a, .mkjp-rk, .no-results, .not-found, h1.mkjp-mh__title, ul.version-chap, #single-pager, .mkjp-ea-lock__title, .reading-content .wp-manga-chapter-img)"
+    }
   },
+  "optionalHostFeatures": [
+    "source_http_challenge_cause_v1",
+    "source_web_document_handoff_v1",
+    "source_web_fetch_bridge_v1",
+    "source_web_http_v1"
+  ],
   "requestLimits": [
     {
       "group": "miwumh-images",
@@ -44,7 +53,7 @@
       }
     }
   },
-  "version": "0.1.14",
+  "version": "0.1.16",
   "localizedDescriptions": {
     "zh-Hans": "专注韩国耽美与百合条漫中文译本的站点（部分附番外及作者后记）；须登录原站账号浏览，付费章节按账号权限开放且含成人向内容。",
     "zh-Hant": "專注韓國耽美與百合條漫中文譯本的站點（部分附番外及作者後記）；須登入原站帳號瀏覽，付費章節按帳號權限開放且含成人向內容。",

@@ -12,6 +12,12 @@
   },
   "websitePolicy": {
     "webFetchBridge": true,
+    "httpProfiles": [
+      {
+        "origin": "https://miwumh.com",
+        "profile": "chrome131_android"
+      }
+    ],
     "renderedDocumentFallback": {
       "readySelector": "body.logged-in :is(.page-item-detail.manga .post-title a, .mkjp-sr__title a, .mkjp-rk__name a, .mkjp-rk, .no-results, .not-found, h1.mkjp-mh__title, ul.version-chap, #single-pager, .mkjp-ea-lock__title, .reading-content .wp-manga-chapter-img)"
     }

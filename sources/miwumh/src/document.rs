@@ -6,7 +6,6 @@ use url::Url;
 use super::{body_buf, http_out, port, response_buffer, Node};
 
 pub(super) const CHALLENGE_CAUSE: &[u8] = b"source_http_challenge_cause_v1";
-pub(super) const DOCUMENT_HANDOFF: &[u8] = b"source_web_document_handoff_v1";
 
 pub(super) enum OperationError {
     Code(&'static str),
@@ -56,18 +55,15 @@ fn negotiated_get(url: &Url, context: &Context<'_>) -> OperationResult<Node> {
     if context.cancelled() {
         return Err("cancelled".into());
     }
-    // Preserve the GET used by the native and legacy bridge lanes. The host can
-    // offer its visible document only to a retry of this exact request.
-    let want_id = if context.supports(DOCUMENT_HANDOFF) {
-        json!("document")
-    } else {
-        json!(true)
-    };
+    // MIWU reports supported challenges with HTTP error statuses. Use their
+    // GET IDs so the host can stage the exact document once the fallback
+    // selector matches. The "document" ID mode only verifies readiness and
+    // retries the network request, even when a handoff selector is declared.
     let envelope = json!({
         "version":1, "method":"GET", "url":url.as_str(),
         "headers":{"Accept":"text/html,application/json"},
         "responseKind":"bodyText", "timeoutMs":15000,
-        "wantChallengeRequestId":want_id,
+        "wantChallengeRequestId":true,
     });
     let bytes = serde_json::to_vec(&envelope).map_err(|_| "internal_error")?;
     let output = http_out();

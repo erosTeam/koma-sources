@@ -12,6 +12,12 @@
 
 列表、搜索与详情使用同一套公开封面请求头。旧宿主传入作品 ID 时，同样可走图片接口获取封面，各 CDN 路径不参与判断封面还是正文。
 
+## 详情与章节
+
+Koma 从搜索或列表传入 `guazi:manga:<id>`，源在 `get_manga` 请求 `/comic.php?id=<id>`，返回 `data.manga`。原站把标题从 `div` 改为 `h1`，沿用 `.mobile-comic-title`。按该类读取两种页面，标题确实缺失时仍返回解析错误。[Keiyoushi 对照版本](https://github.com/keiyoushi/extensions-source/blob/19bb42f91ac0fff4836cbc3b183a7eb8b944ec5c/src/zh/guazimanhua/src/eu/kanade/tachiyomi/extension/zh/guazimanhua/Guazimanhua.kt)仍限定旧标签。
+
+标题解析成功后，Koma 再请求 `get_chapters`。源继续从同一详情网页读取完整目录，以原站顺序和已有章节 ID 输出。
+
 ## 正文图片
 
 原站阅读页以 `data-reader-images` 标记正文容器，正文页使用带 `data-page` 的 `img.reading-image`。源优先读取该容器，沿 DOM 顺序输出原图和已有页 ID，只在网页没有新容器时使用旧版 `section.reader-images img`。沿用原图域检查和请求头，正文以外的推荐及广告图不纳入页表。主要依据是 2026-12-05 实测章节页面与站内阅读脚本，Keiyoushi 当前实现仍使用旧容器。

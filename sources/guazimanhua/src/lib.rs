@@ -491,7 +491,8 @@ fn run_get_manga(req: &[u8]) -> u32 {
     let mut desc = [0u8; 16384];
     let mut author = [0u8; 4096];
     let mut meta = [0u8; 512];
-    let t = match child_text(d.0, b"div.mobile-comic-title", &mut title) {
+    // The site now puts this class on an h1. Older detail HTML uses a div.
+    let t = match child_text(d.0, b".mobile-comic-title", &mut title) {
         Some(x) if !x.is_empty() => x,
         _ => return write_error("get_manga", "parse_error", "missing title"),
     };

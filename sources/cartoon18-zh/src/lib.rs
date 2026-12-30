@@ -449,6 +449,9 @@ fn fetch(url: &[u8]) -> R<Owned> {
     }
     let env = &http_out()[..z];
     valid_json(env)?;
+    if member(env, b"ok")? != Some(b"true".as_slice()) {
+        return Err("transport error");
+    }
     let status = num(member(env, b"status")?
         .or(member(env, b"statusCode")?)
         .ok_or("HTTP status missing")?)?;
@@ -588,8 +591,18 @@ fn detail_doc(w: &[u8], prefix: &[u8]) -> R<Owned> {
     canonical(d.0, path)?;
     Ok(d)
 }
+fn detail_nodes(doc: HtmlDescriptor, selector: &[u8]) -> R<All> {
+    // Detail pages now put the same title and adjacent rows in the main
+    // app-content container. Retain the legacy container for older documents.
+    let mut buffer = [0; 256];
+    let selector = make(
+        &[b"div.app-content > div.container-fluid > ", selector, b", div.content ", selector],
+        &mut buffer,
+    )?;
+    All::new(doc, selector)
+}
 fn cover<'a>(d: HtmlDescriptor, b: &'a mut [u8]) -> R<&'a [u8]> {
-    let xs = All::new(d, b"div.content h1.title + div + div.row a img")?;
+    let xs = detail_nodes(d, b"h1.title + div + div.row a img")?;
     if xs.len != 1 {
         return Err("detail cover template");
     };
@@ -600,7 +613,7 @@ fn cover<'a>(d: HtmlDescriptor, b: &'a mut [u8]) -> R<&'a [u8]> {
 // Current published h1 ownText consists of a text prefix plus one trailing Vue button.
 // Subtract only that exact trailing child's DOM text; never return Vue placeholder text.
 fn title<'a>(d: HtmlDescriptor, b: &'a mut [u8]) -> R<&'a [u8]> {
-    let hs = All::new(d, b"div.content h1.title")?;
+    let hs = detail_nodes(d, b"h1.title")?;
     if hs.len != 1 {
         return Err("title template");
     };
@@ -621,7 +634,7 @@ fn title<'a>(d: HtmlDescriptor, b: &'a mut [u8]) -> R<&'a [u8]> {
     nonempty(full.strip_suffix(vue).ok_or("title own text template")?)
 }
 fn metadata_text<'a>(d: HtmlDescriptor, s: &[u8], b: &'a mut [u8]) -> R<&'a [u8]> {
-    let x = All::new(d, s)?;
+    let x = detail_nodes(d, s)?;
     if x.len == 0 {
         return Ok(b"");
     };
@@ -631,7 +644,7 @@ fn metadata_text<'a>(d: HtmlDescriptor, s: &[u8], b: &'a mut [u8]) -> R<&'a [u8]
     txt(x.at(1), b)
 }
 fn catalogue(d: HtmlDescriptor, prefix: &[u8]) -> R<All> {
-    let a = All::new(d, b"div.content h1.title + div a")?;
+    let a = detail_nodes(d, b"h1.title + div a")?;
     if a.len == 0 {
         return Err("empty/gated catalogue");
     };
@@ -714,13 +727,13 @@ fn detail(r: &[u8], chapters: bool) -> R<usize> {
         let mut ab = [0; 4096];
         let au = metadata_text(
             d.0,
-            b"div.content h1.title ~ div.row div.my-2 i.fa-user ~ span",
+            b"h1.title ~ div.row div.my-2 i.fa-user ~ span",
             &mut ab,
         )?;
         let mut db = [0; 32768];
         let desc = metadata_text(
             d.0,
-            b"div.content h1.title ~ div.row div.my-2 i.fa-list ~ span",
+            b"h1.title ~ div.row div.my-2 i.fa-list ~ span",
             &mut db,
         )?;
         bytes(out, &mut n, b"{\"manga\":{\"id\":\"c18:zh:")?;
@@ -736,9 +749,9 @@ fn detail(r: &[u8], chapters: bool) -> R<usize> {
         bytes(out, &mut n, b"],\"description\":")?;
         q(out, &mut n, desc)?;
         bytes(out, &mut n, b",\"contentRating\":\"unknown\",\"tags\":[")?;
-        let tags = All::new(
+        let tags = detail_nodes(
             d.0,
-            b"div.content h1.title ~ div.row div.my-2 i.fa-tag ~ span a",
+            b"h1.title ~ div.row div.my-2 i.fa-tag ~ span a",
         )?;
         let mut written_tags = 0;
         for i in 0..tags.len {
@@ -1215,17 +1228,109 @@ fn filter_feature(r: &[u8], feature: &[u8]) -> bool {
 fn filters_supported(r: &[u8]) -> bool {
     filter_feature(r, b"source_filter_scope_header_v1") && filter_feature(r, b"source_filter_fetching_v1") && filter_feature(r, b"source_filter_search_without_query_v1")
 }
-fn filter_schema(r: &[u8]) -> R<usize> {
-    // Category keywords only replace an empty query; sorting also works with a keyword.
-    let schema = if !filters_supported(r) {
-        br#"{"useSearchForFilters":false,"filters":[]}"#.as_slice()
-    } else if language_prefix(r).is_empty() {
-        r#"{"useSearchForFilters":false,"filters":[{"id":"sort","name":"排序","type":"select","scope":"search","options":[{"value":"created","label":"最新"},{"value":"hits","label":"熱門"},{"value":"score","label":"推薦"},{"value":"likes","label":"最受喜愛"}]}]}"#.as_bytes()
-    } else {
-        r#"{"useSearchForFilters":false,"filters":[{"id":"sort","name":"排序","type":"select","scope":"search","options":[{"value":"created","label":"最新"},{"value":"hits","label":"热门"},{"value":"score","label":"推荐"},{"value":"likes","label":"最受喜爱"}]}]}"#.as_bytes()
+const MAX_CATEGORY_KEYWORD_BYTES: usize = 128;
+const MAX_CATEGORY_OPTIONS: usize = 128;
+
+fn decode_category_value(href: &[u8], prefix: &[u8], out: &mut [u8]) -> Option<usize> {
+    // Match the same-site language route and isolate its last path segment
+    // before decoding. A path '+' is literal, and '%25' is decoded only once.
+    let path = href.split(|c| matches!(*c, b'?' | b'#')).next()?;
+    let segment = path.strip_prefix(WEB).unwrap_or(path).strip_prefix(prefix)?.strip_prefix(b"/q/")?;
+    if segment.is_empty() || segment.iter().any(|c| matches!(*c, b'/' | b'\\')) {
+        return None;
+    }
+    let hex = |c| match c {
+        b'0'..=b'9' => Some(c - b'0'),
+        b'a'..=b'f' => Some(c - b'a' + 10),
+        b'A'..=b'F' => Some(c - b'A' + 10),
+        _ => None,
     };
+    let mut remaining = segment;
     let mut n = 0;
-    bytes(payload_buf(), &mut n, schema)?;
+    while let Some((&ch, rest)) = remaining.split_first() {
+        let decoded = if ch == b'%' {
+            let &[high, low, ref tail @ ..] = rest else { return None };
+            remaining = tail;
+            (hex(high)? << 4) | hex(low)?
+        } else {
+            remaining = rest;
+            ch
+        };
+        if decoded.is_ascii_control() {
+            return None;
+        }
+        *out.get_mut(n)? = decoded;
+        n += 1;
+    }
+    let value = &out[..n];
+    core::str::from_utf8(value).ok()?;
+    if trim_ascii(value) != value || matches!(value, b"." | b"..") {
+        return None;
+    }
+    Some(n)
+}
+
+fn write_category_options(out: &mut [u8], n: &mut usize, prefix: &[u8]) -> R<()> {
+    let mut url = [0; 256];
+    let doc = fetch(make(&[WEB, prefix, b"/category"], &mut url)?)?;
+    // The live category pages put their buttons under .app-content in both
+    // languages. Hot topics can repeat links from the later sections.
+    let nodes = All::new(doc.0, b".app-content a.btn[href]")?;
+    let mut seen = [[0; MAX_CATEGORY_KEYWORD_BYTES]; MAX_CATEGORY_OPTIONS];
+    let mut count = 0;
+    bytes(out, n, b",\"options\":[")?;
+    for i in 0..nodes.len {
+        let node = nodes.at(i);
+        let mut href = [0; 1024];
+        let mut keyword = [0; MAX_CATEGORY_KEYWORD_BYTES];
+        let Some(len) = decode_category_value(attr(node, b"href", &mut href)?, prefix, &mut keyword) else {
+            continue;
+        };
+        if seen[..count].contains(&keyword) {
+            continue;
+        }
+        let mut label = [0; 256];
+        let label = txt(node, &mut label)?;
+        if label.is_empty() {
+            continue;
+        }
+        *seen.get_mut(count).ok_or("category capacity exceeded")? = keyword;
+        if count != 0 {
+            bytes(out, n, b",")?;
+        }
+        bytes(out, n, b"{\"value\":")?;
+        q(out, n, &keyword[..len])?;
+        bytes(out, n, b",\"label\":")?;
+        q(out, n, label)?;
+        bytes(out, n, b"}")?;
+        count += 1;
+    }
+    if count == 0 {
+        return Err("category options missing");
+    }
+    bytes(out, n, b"]")
+}
+
+fn filter_schema(r: &[u8]) -> R<usize> {
+    let out = payload_buf();
+    let mut n = 0;
+    if !filters_supported(r) {
+        bytes(out, &mut n, br#"{"useSearchForFilters":false,"filters":[]}"#)?;
+        return Ok(n);
+    }
+    let prefix = language_prefix(r);
+    // Keep the keyword field visible to the host before the options load.
+    // Empty-query filters use search; the popular and latest listings keep their own sorts.
+    let schema = if prefix.is_empty() {
+        r#"{"supportsFilterFetching":true,"useSearchForFilters":true,"filters":[{"id":"sort","name":"排序","type":"select","scope":"search","options":[{"value":"created","label":"最新"},{"value":"hits","label":"熱門"},{"value":"score","label":"推薦"},{"value":"likes","label":"最受喜愛"}]},{"id":"keyword","name":"關鍵詞","type":"select","scope":"search""#
+    } else {
+        r#"{"supportsFilterFetching":true,"useSearchForFilters":true,"filters":[{"id":"sort","name":"排序","type":"select","scope":"search","options":[{"value":"created","label":"最新"},{"value":"hits","label":"热门"},{"value":"score","label":"推荐"},{"value":"likes","label":"最受喜爱"}]},{"id":"keyword","name":"关键词","type":"select","scope":"search""#
+    };
+    bytes(out, &mut n, schema.as_bytes())?;
+    if member(args(r)?, b"fetchFilterData")? == Some(b"true".as_slice()) {
+        write_category_options(out, &mut n, prefix)?;
+    }
+    bytes(out, &mut n, b"}]}")?;
     Ok(n)
 }
 fn run_get_filters(r: &[u8]) -> u32 {

@@ -1,6 +1,6 @@
 {
-  "version": "0.1.11",
-  "supportsFilters": false,
+  "version": "0.1.12",
+  "supportsFilters": true,
   "localizedDescriptions": {
     "zh-Hans": "中韩日成人向漫画混合图库，汇集韩国全彩成人条漫连载与日本成人向同人志，部分条目保留原版语言。",
     "zh-Hant": "中韓日成人向漫畫混合圖庫，匯集韓國全彩成人條漫連載與日本成人向同人誌，部分條目保留原版語言。",

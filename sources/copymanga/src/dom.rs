@@ -32,4 +32,13 @@ impl Node {
             .map(Some)
             .map_err(|_| "parse_error".into())
     }
+    pub fn text(&self) -> R<String> {
+        let mut b = alloc::vec![0;65536];
+        let n = host::html_text(self.0, &mut b).map_err(|_| E::from("parse_error"))?;
+        if n > b.len() {
+            return Err("result_too_large".into());
+        }
+        b.truncate(n);
+        String::from_utf8(b).map_err(|_| "parse_error".into())
+    }
 }

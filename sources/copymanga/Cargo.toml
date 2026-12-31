@@ -1,6 +1,6 @@
 [package]
 name="koma_copymanga_source"
-version="0.1.18"
+version="0.1.19"
 edition="2021"
 [lib]
 crate-type=["cdylib"]
@@ -12,3 +12,5 @@ url={version="=2.5.8",default-features=false}
 percent-encoding={version="=2.3.2",default-features=false,features=["alloc"]}
 regex={version="=1.13.1",default-features=false,features=["unicode-case","unicode-perl"]}
 serde={version="=1.0.228",default-features=false,features=["alloc"]}
+aes={version="=0.8.4",default-features=false}
+cbc={version="=0.1.2",default-features=false,features=["block-padding"]}

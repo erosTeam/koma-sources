@@ -21,6 +21,8 @@ mod literal;
 mod operations;
 mod comments;
 mod simplify;
+mod crypto;
+mod web;
 koma_source_sdk::koma_source_comments_export!(comments::run);
 use dom::Node;
 #[global_allocator]
@@ -110,10 +112,11 @@ fn path_id(raw: &str) -> R<String> {
     }
     Ok(raw.to_string())
 }
-const DOMAINS: [(&str, &str); 3] = [
+const DOMAINS: [(&str, &str); 4] = [
     ("https://api.mangacopy.com", "https://www.mangacopy.com"),
     ("https://api.copy3000.com", "https://www.copy3000.com"),
     ("https://api.copy4000.com", "https://www.copy4000.com"),
+    ("https://api.copy5000.com", "https://www.copy5000.com"),
 ];
 const DEFAULT_UA: &str =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:109.0) Gecko/20100101 Firefox/114.0";
@@ -210,17 +213,29 @@ impl Context {
             .unwrap_or_else(|| s.to_string())
     }
     fn http(&self, url: &str, is_api: bool) -> R<(u16, Vec<u8>)> {
+        let mut headers = json!({"User-Agent":self.ua,"Referer":format!("{}/",self.web),"Accept":if is_api{"application/json"}else{"text/html"},"Cache-Control":"no-cache"});
+        if is_api {
+            // Keiyoushi kaobeimanhua uses version 2026.10.16 with platform 1.
+            // Live check: comic2 still answers 210 on all API mirrors for both
+            // 2025.11.21 and 2026.10.16, so callers must keep 210 fallback.
+            headers["Version"] = json!("2026.10.16");
+            headers["Webp"] = json!("1");
+            headers["platform"] = json!("1");
+        }
+        self.http_custom(url, is_api, headers)
+    }
+    fn web_catalog_request(&self, url: &str, dnt: &str) -> R<(u16, Vec<u8>)> {
+        // Plain web JSON endpoint (not /api/v3): no API-only Version/Webp/platform
+        // headers, and no API transport restriction.
+        let headers = json!({"User-Agent":self.ua,"Accept":"application/json","dnts":dnt});
+        self.http_custom(url, false, headers)
+    }
+    fn http_custom(&self, url: &str, is_api: bool, headers: Value) -> R<(u16, Vec<u8>)> {
         if is_api && !self.api_transport {
             return Err("unsupported".into());
         }
         if host::check_cancel() {
             return Err("cancelled".into());
-        }
-        let mut headers = json!({"User-Agent":self.ua,"Referer":format!("{}/",self.web),"Accept":if is_api{"application/json"}else{"text/html"},"Cache-Control":"no-cache"});
-        if is_api {
-            headers["Version"] = json!("2025.11.21");
-            headers["Webp"] = json!("1");
-            headers["platform"] = json!("1");
         }
         let b=serde_json::to_vec(&json!({"version":1,"url":url,"method":"GET","headers":headers,"responseKind":"bodyText"})).map_err(|_|E::from("request_too_large"))?;
         let n = host::http_request(&b, http_out()).map_err(|_| E::from("network_error"))?;
@@ -236,6 +251,9 @@ impl Context {
         Ok((status, body_buf()[..n].to_vec()))
     }
     fn api(&self, path: &str, pairs: &[(&str, String)]) -> R<ApiData> {
+        self.api_on(self.api, path, pairs)
+    }
+    fn api_on(&self, api_base: &str, path: &str, pairs: &[(&str, String)]) -> R<ApiData> {
         let query = pairs
             .iter()
             .map(|(k, v)| format!("{}={}", encoded(k), encoded(v)))
@@ -243,7 +261,7 @@ impl Context {
             .join("&");
         let url = format!(
             "{}/api/v3/{}{}",
-            self.api,
+            api_base,
             path,
             if query.is_empty() {
                 String::new()
@@ -444,8 +462,50 @@ fn run_search(r: &[u8]) -> u32 {
 fn run_get_manga(r: &[u8]) -> u32 {
     run("get_manga", r)
 }
-fn run_get_chapters(r: &[u8]) -> u32 {
-    run("get_chapters", r)
+fn chapter_failure(e: E) -> u32 {
+    write_error("get_chapters", e.code, &e.message)
+}
+fn sdk_ch_err(e: koma_source_sdk::source::SourceError) -> E {
+    E {
+        code: e.code(),
+        message: e.message().to_string(),
+    }
+}
+fn run_get_chapters(req: &[u8]) -> koma_source_sdk::chapters::ChapterResult<'static, E> {
+    use koma_source_sdk::chapters::{Chapter, ChapterPage, ChapterPlacement, GroupedChapters};
+    protocol::request(req).map_err(E::from)?;
+    let v: Value = serde_json::from_slice(req).map_err(|_| E::from("invalid_request"))?;
+    let rows = operations::get_chapters_rows(req, &v)?;
+    let mut catalog =
+        GroupedChapters::new(payload_buf(), req).map_err(sdk_ch_err)?;
+    for (i, row) in rows.iter().enumerate() {
+        let id = field(row, "id")?;
+        let manga_id = field(row, "mangaId")?;
+        let title = field(row, "title")?;
+        let group = field(row, "_group")?;
+        let pos = row["_pos"]
+            .as_u64()
+            .ok_or_else(|| E::from("parse_error"))?;
+        let mut ch = Chapter::new(id.as_bytes(), manga_id.as_bytes(), title.as_bytes());
+        if let Some(u) = row["url"].as_str() {
+            ch.url = Some(u.as_bytes());
+        }
+        ch.index = Some(i);
+        ch.language = Some(b"zh");
+        if let Some(ms) = row["dateUpload"].as_u64().filter(|ms| *ms > 0) {
+            ch.updated_at_millis = Some(ms);
+        }
+        catalog
+            .push(
+                ch,
+                ChapterPlacement::InGroup {
+                    group: group.as_bytes(),
+                    position: pos,
+                },
+            )
+            .map_err(sdk_ch_err)?;
+    }
+    catalog.finish(ChapterPage::Complete).map_err(sdk_ch_err)
 }
 fn run_get_pages(r: &[u8]) -> u32 {
     run("get_pages", r)
@@ -468,4 +528,4 @@ fn run_get_home(r: &[u8]) -> u32 {
 fn run_get_image_request(r: &[u8]) -> u32 {
     run("get_image_request", r)
 }
-koma_source_sdk::koma_source_exports!("copymanga_source");
+koma_source_sdk::koma_source_exports!("copymanga_source", typed_chapters, chapter_failure);

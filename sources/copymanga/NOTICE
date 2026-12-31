@@ -3,6 +3,13 @@ Copyright 2026 Koma contributors
 
 Independent protocol implementation based on coffee522/extensions-copymanga
 Apache-2.0 commit 655896cce1dd8a235c10d4c9d4b370d7f265c651.
+Web chapter catalog, page and details fallback adapted from
+coffee522/extensions-copymanga Apache-2.0 commit
+650efd454b037da9193f9395d5e431bb5007c443 (CopyManga.kt,
+CopyMangaWebChapters.kt, CopyMangaWebPayload.kt, CopyMangaHtml.kt).
+API version/platform parameters and desktop web page key/payload AES-CBC
+reference: keiyoushi/extensions-source (Apache-2.0)
+src/zh/kaobeimanhua Kaobeimanhua.kt (API version 2026.10.16).
 Simplified conversion resources: com.luhuiguo:chinese-utils:1.0,
 Copyright Lu, Huiguo, Apache License 2.0, official Maven POM license declaration.
 Original simp.txt and simplified.txt are preserved unmodified.

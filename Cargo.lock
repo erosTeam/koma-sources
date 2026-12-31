@@ -2058,8 +2058,10 @@ dependencies = [
 
 [[package]]
 name = "koma_copymanga_source"
-version = "0.1.18"
+version = "0.1.19"
 dependencies = [
+ "aes",
+ "cbc",
  "dlmalloc",
  "koma_source_sdk",
  "percent-encoding",

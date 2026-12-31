@@ -6,6 +6,7 @@
 
 | 编号 | 问题 | 验证结果与限制 |
 | --- | --- | --- |
+| S506 | 拷贝漫画 · API 210、5 页预览截断与网页回退同步 | 0.1.19 合并 coffee522 与 Keiyoushi 网页解密回退并新增 `copy5000` 镜像。本地构建、分发、31 项离线 WASM 回放与真机详情（407 章）、阅读（《海贼王》3 卷 195 页、《鬼滅之刃》第 3 话 23 页）、章节下载、`copy5000` 切域复测通过；正式发版回读待补记。 |
 | S504 | 迷雾漫画 · 源浏览与作品详情加载失败 | 0.1.16 已正式发布。0.1.17 加入验证自动接续与 `httpProfiles` 详情传输兼容修复，真机《衡山派傳奇》《宝石魔女》详情、章节、阅读首屏与浏览搜索均通过。0.1.17 已随后续提交 `30f37dd6` 正式发布并回读。 |
 | S503 | 瓜子漫画 · 作品详情加载失败 | 2026-12-29 [0.1.23 已正式发布](https://github.com/erosTeam/koma-sources/actions/runs/52450805041)。真机从书源搜索进入《转生哥布林有问题吗？》，正式 0.1.22 请求收到 HTTP 200，因原站标题标签由 `div` 改为 `h1`，旧 `get_manga` 报缺标题。0.1.23 按原站保留的标题类名读取，兼容旧标签。真机同入口确认标题、封面、简介和两卷倒序显示，返回搜索结果正常，已移除临时书源与传输包。固定响应回放覆盖新旧标签及缺标题。最终包实网对照三部作品及新旧宿主能力，两版分别返回相同的 2、121、70 章目录及相同页表和图片请求。瓜子目录不预报正页数，页表通过页 ID 标识所属章节。按该契约实网抽验第二卷 170 页，首图返回数据。真机未进入阅读器。 |
 | S500 | NHentai.to 中文 · 混合缩略图格式 | [0.1.16 已正式发布](https://github.com/erosTeam/koma-sources/actions/runs/51649750412)，已从公开订阅下载并核对包内身份、版本、SHA-256 与图标。旧包在 11 张 WebP 后遇到 GIF 缩略图，整章页表解析失败。新包对照同一份原站数据返回 12 页，逐页图片请求描述通过，错页、错媒体、未知后缀及格式不符仍拒绝。真机从书架详情进入阅读器确认首屏出图，末页原图单独核对 GIF 文件头与尺寸，尚未核验真机末页动画。 |
@@ -164,6 +165,12 @@
 | 插件与日志 | 包子横幅 v10 验证两张原图的首尾横幅和页尾白线。花火漫画的两条更新日志已上线。 |
 
 ## 时间线
+
+### S506 拷贝漫画 · API 210、5 页预览截断与网页回退同步
+
+- 2026-12-31 · 上游对照：coffee522 `650efd454b037da9193f9395d5e431bb5007c443`（v1.6.13）的 `CopyMangaWebChapters`/`CopyMangaWebPayload`/`CopyMangaHtml` 与 Keiyoushi `src/zh/kaobeimanhua`（`Kaobeimanhua.kt`），归属补入 `NOTICE`/`README`。本机实网探测：四个 API 域的 `comic2`、分组目录和本次抽测的 `chapter2` 持续返回 HTTP 210（`Version` 为 `2025.11.21` 或 `2026.10.16` 均复现；响应 message 说明站方临时限制并提示冷却）；任务开始前站方 `chapter2` 对长章仅返回 5 张预览图。列表 `comics` 与搜索 `search/comic` 仍返回 200。
+- 0.1.19 合并实现：保留 `domain` 旧三个取值并新增 `copy5000`（`api.copy5000.com`/`www.copy5000.com`），同步 `homepageChoices`、`httpProfiles`（`fresh_http11` + `/api/v3/`）与 `web-session-origins.json`。API `Version` 头升至 `2026.10.16`。详情、目录、页表首选 API，210/521/失败回退网页（目录经 `ccz`/`#dnt` `dnts` 的 `/comicdetail/{slug}/chapters`，页表在失败、`words`/`contents` 不符或页数 ≤5 时经桌面阅读页 `cct`/`contentKey` AES-128-CBC 解密）；网页候选限当前选中 web 域与 `www.copy20.com` 最多 2 个。目录迁移 `GroupedChapters` typed 导出，保留原章节/页/作品 ID、分组与倒序；网页空目录（限制期返回 `count: 0`）识别为稍后重试而非 0 章目录。新增 `aes`/`cbc` 锁定依赖，无必需宿主能力新增。
+- 本地检查：`cargo check --locked --release --target wasm32-unknown-unknown`、`./build.sh --source copymanga`、`./build.sh --check-registry`、`node scripts/test_source_dist.mjs`、`check_copy_style.py` 通过。最终包 `source.wasm` 875,188B，SHA-256 `f230d9948963a37595073146e910e74393f2350035f85a1a491d035ac2b4f960`。通用 `run_source_cli_matrix_smoke.mjs` 不带 `hostFeatures` 字段，在本源既定 API 能力契约下 `search` 返回 `unsupported`（错误码已实测核对，与旧版一致）；带 `source_http_profiles_v1` 的真实 `koma-source-dev` 协商调用链（URL 搜索直达 `copymanga:haizeiwang`、`get_manga`、`get_chapters` 407 项、`get_pages` 3 卷 195 页、`get_image_request` 全部 `ok: true`）与离线 mock 宿主 31 项回放覆盖 API 直返、210/521 回退、5 页截断恢复 195/23 页、长度不符回退、短章保留、`copy5000` 与切域 `mangaUrl` 图片请求、空 `hostFeatures`、分组顺序/倒序/计数与 UUID 去重校验、`chapter_reading_order_v1` 有无两路及 HTML 句柄全部关闭。冷却后本机 API `comic2`/`chapter2` 亦恢复返回 HTTP 200 与 195 页完整页表，说明 210 为原站临时限制窗口，不能单靠 `Version` 升级消除。最终重跑构建与静态检查合计 5.87 秒通过（与导入真机候选同一 `source.wasm`）。正式发版前真机验收：书源管理显示 `v0.1.19 · 中文 · 18+ · 已启用`；源内搜索 URL 直达《海贼王》，详情完整（`尾田栄一郎`、连载中、标签、简介、`407 章`），正序/倒序切换正常，3 卷阅读器显示 `1 / 195`，连续翻至 `10 / 195` 实图渲染；URL 搜索《鬼滅之刃》显示 `206 章`，正序进入第 3 话显示 `1 / 23` 并翻至 `10 / 23` 实图渲染；下载第 4 话至「暂无待处理任务」，「已下载」显示 `拷贝漫画 · 1 个章节`（封面正常）；源设置域名切到 `api.copy5000.com` 保存并读回后，详情 407 章与 3 卷阅读（`19 / 195`）及图片渲染均正常。测试后已删除测试下载、清除两条测试阅读痕迹、删除导入 `.koma`、域名恢复 `api.mangacopy.com` 并读回，输入法与息屏设置复原，租约已释放。正式发版回读待补记。
 
 ### S505 色漫网 · 分类关键词筛选
 

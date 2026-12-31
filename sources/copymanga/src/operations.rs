@@ -310,12 +310,9 @@ fn list(cx: &Context, v: &Value, search: bool, request: &[u8]) -> R<Value> {
     };
     if Url::parse(query).is_ok_and(|u| matches!(u.scheme(), "http" | "https")) {
         let slug = by_url(query)?;
-        let result = cx.api(&format!("comic2/{}", slug), &[])?;
-        if encoded(field(&result["comic"], "path_word")?) != slug {
-            return Err("parse_error".into());
-        }
+        let detail = manga_detail_comic(cx, &slug)?;
         return Ok(
-            json!({"items":[comic(cx,&result["comic"])?],"page":{"hasMore":false,"nextCursor":null}}),
+            json!({"items":[comic(cx,&detail)?],"page":{"hasMore":false,"nextCursor":null}}),
         );
     }
     let (path, pairs, html) = if search && !query.trim().is_empty() {
@@ -357,7 +354,7 @@ fn list(cx: &Context, v: &Value, search: bool, request: &[u8]) -> R<Value> {
     let result = if html {
         html_page(cx, &pairs)?
     } else {
-        cx.api(&path, &pairs)?
+        list_api(cx, &path, &pairs)?
     };
     let mut items = Vec::new();
     for item in array(&result, "list")? {
@@ -383,8 +380,81 @@ fn list(cx: &Context, v: &Value, search: bool, request: &[u8]) -> R<Value> {
         json!({"items":items,"page":{"hasMore":more,"nextCursor":if more{Some((p+1).to_string())}else{None}}}),
     )
 }
-fn chapters(cx: &Context, v: &Value) -> R<Value> {
+// Bounded mirror retry for list/search 210/521/transport failures, plus the
+// existing HTML browse parser for ordinary comic lists if all API mirrors fail.
+fn list_api(cx: &Context, path: &str, pairs: &[(&str, String)]) -> R<ApiData> {
+    match cx.api(path, pairs) {
+        Ok(r) => Ok(r),
+        Err(first) => {
+            if !cx.api_transport {
+                return Err(first);
+            }
+            for (api_base, _) in DOMAINS.iter().filter(|(a, _)| *a != cx.api) {
+                if host::check_cancel() {
+                    return Err("cancelled".into());
+                }
+                if let Ok(r) = cx.api_on(api_base, path, pairs) {
+                    return Ok(r);
+                }
+            }
+            if path == "comics" {
+                if let Ok(r) = html_page(cx, pairs) {
+                    return Ok(r);
+                }
+            }
+            Err(first)
+        }
+    }
+}
+
+fn manga_detail_comic(cx: &Context, slug: &str) -> R<Value> {
+    if cx.api_transport {
+        if let Ok(data) = cx.api(&format!("comic2/{}", slug), &[]) {
+            if encoded(field(&data["comic"], "path_word")?) == slug {
+                return Ok(data["comic"].clone());
+            }
+        }
+    }
+    let detail = web::web_detail_comic(cx, slug)?;
+    if encoded(field(&detail, "path_word")?) != slug {
+        return Err("parse_error".into());
+    }
+    Ok(detail)
+}
+
+pub fn get_chapters_rows(request: &[u8], v: &Value) -> R<Vec<Value>> {
+    let cx = Context::new(
+        v,
+        false,
+        protocol::feature(request, b"source_http_copymanga_api_v1")
+            || protocol::feature(request, b"source_http_profiles_v1"),
+        protocol::feature(request, b"source_public_cover_client_headers_v1"),
+    )?;
+    chapters(&cx, v)
+}
+
+fn chapters(cx: &Context, v: &Value) -> R<Vec<Value>> {
     let slug = manga_id(v)?;
+    let mut empty_api: Option<Vec<Value>> = None;
+    if cx.api_transport {
+        match api_chapters(&cx, &slug) {
+            Ok(rows) if !rows.is_empty() => return Ok(rows),
+            Ok(rows) => empty_api = Some(rows),
+            Err(_) => {}
+        }
+    }
+    match web::web_chapters(&cx, &slug) {
+        Ok(rows) => Ok(rows),
+        Err(web_err) => {
+            if let Some(rows) = empty_api {
+                return Ok(rows);
+            }
+            Err(web_err)
+        }
+    }
+}
+
+fn api_chapters(cx: &Context, slug: &str) -> R<Vec<Value>> {
     let result = cx.api(&format!("comic2/{}", slug), &[])?;
     let root = field(&result["comic"], "path_word")?;
     if encoded(root) != slug {
@@ -434,6 +504,8 @@ fn chapters(cx: &Context, v: &Value) -> R<Value> {
                 if let Some(t) = date(field(c, "datetime_created")?) {
                     row["dateUpload"] = json!(t)
                 }
+                row["_group"] = json!(group);
+                row["_pos"] = json!(entries.len());
                 entries.push(row)
             }
             offset += list.len();
@@ -445,13 +517,36 @@ fn chapters(cx: &Context, v: &Value) -> R<Value> {
         entries.reverse();
         out.extend(entries);
     }
-    for (i, c) in out.iter_mut().enumerate() {
-        c["index"] = json!(i)
-    }
-    Ok(json!({"chapters":out,"page":{"hasMore":false,"nextCursor":null}}))
+    Ok(out)
 }
 fn pages(cx: &Context, v: &Value) -> R<Value> {
     let (slug, cid) = chapter_id(v)?;
+    let mut short_api: Option<Vec<Value>> = None;
+    if cx.api_transport {
+        match api_pages(&cx, &slug, &cid) {
+            Ok(rows) if rows.len() > 5 => return Ok(json!({"pages":rows})),
+            Ok(rows) if !rows.is_empty() => short_api = Some(rows),
+            _ => {}
+        }
+    }
+    match web::web_pages(&cx, &slug, &cid) {
+        Ok(urls) => {
+            let mut out = Vec::with_capacity(urls.len());
+            for (index, url) in urls.iter().enumerate() {
+                out.push(json!({"id":format!("copymanga-page:{}:{}:{}",slug,cid,index),"index":index,"image":{"kind":"url","url":url}}));
+            }
+            Ok(json!({"pages":out}))
+        }
+        Err(e) => {
+            if let Some(rows) = short_api {
+                return Ok(json!({"pages":rows}));
+            }
+            Err(e)
+        }
+    }
+}
+
+fn api_pages(cx: &Context, slug: &str, cid: &str) -> R<Vec<Value>> {
     let r = cx.api(
         &format!("comic/{}/chapter2/{}", slug, cid),
         &[("platform", "1".to_string())],
@@ -496,7 +591,7 @@ fn pages(cx: &Context, v: &Value) -> R<Value> {
     if out.is_empty() {
         return Err("chapter_unavailable".into());
     }
-    Ok(json!({"pages":out}))
+    Ok(out)
 }
 fn image_request(cx: &Context, v: &Value) -> R<Value> {
     let args = &v["args"];
@@ -640,13 +735,9 @@ pub fn dispatch(op: &str, r: &[u8], v: &Value) -> R<Value> {
         "get_manga_list" => list(&cx, v, false, r),
         "get_manga" => {
             let slug = manga_id(v)?;
-            let data = cx.api(&format!("comic2/{}", slug), &[])?;
-            if encoded(field(&data["comic"], "path_word")?) != slug {
-                return Err("parse_error".into());
-            }
-            Ok(json!({"manga":comic(&cx,&data["comic"])?}))
+            let data = manga_detail_comic(&cx, &slug)?;
+            Ok(json!({"manga":comic(&cx,&data)?}))
         }
-        "get_chapters" => chapters(&cx, v),
         "get_pages" => pages(&cx, v),
         "get_image_request" => image_request(&cx, v),
         _ => Err("not_implemented".into()),

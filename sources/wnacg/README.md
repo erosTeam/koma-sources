@@ -1,5 +1,15 @@
 # 紳士漫畫 (WNACG)
 
+## 章节图片归属与封面请求
+
+Keiyoushi WNACG 的 `pageListParse` 按原站顺序提取 gallery 图片 URL，列表与详情直接读取原站缩略图。对照固定版本与 `fe4ae58a1b0ae5b145a82a02b09dc28b138b6adb`，两版都不强制 CDN 前缀或图片分区归属条件。
+
+Koma 的页表请求和阅读器图片请求分别走 `get_pages` 与 `get_image_request`。可识别的 CDN 分区按数字含义核对章节归属，支持站点补零并拒绝不同章节。封面使用原站实见的 `/data/t/` 与 `/data/thumb/`，沿用缩略图主机白名单、桌面 UA 与 Referer。浏览和详情由支持公开封面 UA 的宿主直接使用完整请求，书架或旧缓存也可用作品 ID 经 `get_image_request` 解析，保留历史镜像上的作品地址校验。
+
+Koma 的 `SourceRequestPolicy` 按主机名精确匹配，每组最多 16 项。现有镜像组已满，自动发现的首项 `www.wnfolio.shop` 与裸域共用新增的每分钟 50 次窗口。该首项的登录地址已核实返回站点登录表单，按 `SourceAuthenticationService` 的精确 origin 校验声明 `https://www.wnfolio.shop` 网页会话。默认镜像选项与历史作品地址仍由既有镜像身份规则解析。
+
+打包后运行 `node --test sources/wnacg/tests/image-request.test.mjs` 核对最终 WASM 的图片请求逻辑。可用 `WNACG_TEST_PACKAGE` 指定待测包。
+
 ## 作品評論樓內回覆
 
 站點的 `statics/comment/comment.js` 展開 `.plReToggle` 時直接切換該父帖中的 `.plReHot` 與 `.plReFull`。作品 `408483` 首頁的父帖 `51165` 預覽兩條，完整區依序提供 `51285`、`52547`、`52574`。同作品第二頁的 `49903` 只有單條預覽，該預覽即完整回覆。源優先讀完整區，按站內 ID 去重，保留原站 `.plReTo` 所示的回覆對象。

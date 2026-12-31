@@ -44,7 +44,8 @@ fn user_agent() -> String {
         .filter(|major| !major.is_empty()).unwrap_or("156");
     format!("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{version}.0.0.0 Safari/537.36")
 }
-const THUMBNAIL_PATH: &str = r"(?i)^/data/t/\d+/\d{2}/[a-z0-9_-]+\.(?:jpe?g|png|webp|gif)$";
+// Album thumbnails use /data/t/ and some collection covers use /data/thumb/.
+const THUMBNAIL_PATH: &str = r"(?i)^/data/(?:t|thumb)/\d+/\d{2}/[a-z0-9_-]+\.(?:jpe?g|png|webp|gif)$";
 const LOGIN_HINT: &str = "内容不存在或需要登录，请在原网页登录后重试。";
 const SOURCE_INFO: SourceInfo = SourceInfo {
     id: "com.wnacg.koma",
@@ -667,7 +668,9 @@ fn uri_owner(url: &str, cid: &str, partition: &Regex) -> R<()> {
     // All 5807 frozen original URLs expose this CID partition. Only reject a
     // provable different CID in this path form; opaque other CDN layouts stay valid.
     if let Some(c) = partition.captures(u.path()) {
-        if format!("{}{}", &c[1], &c[2]) != cid {
+        // CDN partitioning can pad the same numeric CID, e.g. 0380/40 for 38040.
+        let owner = format!("{}{}", &c[1], &c[2]);
+        if owner.trim_start_matches('0') != cid.trim_start_matches('0') {
             return Err("invalid_request".into());
         }
     }

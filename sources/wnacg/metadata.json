@@ -48,6 +48,13 @@
         "wnacg.com"
       ],
       "oncePerRequest": true
+    },
+    {
+      "group": "wnfolio",
+      "permits": 50,
+      "periodMs": 60000,
+      "hosts": ["www.wnfolio.shop", "wnfolio.shop"],
+      "oncePerRequest": true
     }
   ],
   "websitePolicy": {
@@ -165,5 +172,5 @@
       }
     }
   },
-  "version": "0.1.19"
+  "version": "0.1.20"
 }

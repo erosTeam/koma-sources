@@ -286,23 +286,37 @@ pub(super) fn get(r: &[u8], v: &Value) -> R<Value> {
     let html_str = core::str::from_utf8(&raw_html).map_err(|_| E::from("parse_error"))?;
     let stripped = strip_comment_buttons(html_str);
     let doc = parse_html_with_br(&stripped)?;
-    let nodes = if page == 1 {
-        if doc.one("#plList").is_none() {
-            return Err(E {
-                code: "parse_error",
-                message: LOGIN_HINT.to_string(),
-            });
-        }
-        doc.all("#plList div.plItem")?
+    let nodes = if let Some(list) = doc.one("#plList") {
+        list.all("div.plItem")?
     } else {
-        let list = doc.all("div.plItem")?;
-        if list.is_empty() && doc.one("title").is_some() {
+        // Continuation requests normally return a fragment, including plEmpty
+        // when the requested page is past the end.
+        let nodes = if page > 1 {
+            doc.all("div.plItem")?
+        } else {
+            Vec::new()
+        };
+        let title = doc.one("title");
+        if page == 1 || (nodes.is_empty() && title.is_some()) {
+            // Closed comments are a stable work state, not a transient fetch
+            // failure. Only this system notice is an empty root list.
+            let notice = match title {
+                Some(title) if parent.is_none()
+                    && title.text().is_ok_and(|text| text.starts_with("系統提示 - ")) =>
+                {
+                    doc.one("#center_box .title.title_c")
+                }
+                _ => None,
+            };
+            if notice.is_some_and(|n| n.text().is_ok_and(|text| text == "該作品評論區已關閉")) {
+                return Ok(json!({"items":[]}));
+            }
             return Err(E {
                 code: "parse_error",
                 message: LOGIN_HINT.to_string(),
             });
         }
-        list
+        nodes
     };
     let raw_count = nodes.len();
     let mut seen = BTreeSet::new();

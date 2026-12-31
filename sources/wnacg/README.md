@@ -16,6 +16,14 @@ Koma 的 `SourceRequestPolicy` 按主机名精确匹配，每组最多 16 项。
 
 Koma 的 `SourceCommentsService` 展開時沿 `get_comments` 傳入 `parentCommentId`。協商 `source_comment_replies_v1` 後，頂層 ID 帶作品、站點頁碼和父帖 ID，供源按原鏡像重讀該頁，僅回傳該父帖的嵌入回覆。回覆由網頁一次下發。熱門排序變動使父帖離開原頁時，重新開啟評論列表即可取得目前位置。舊宿主沿用原頂層 ID 和數字游標。
 
+固定版本的 Keiyoushi `WNACG.kt` 沒有評論入口。Koma 的 `SourceCommentsService` 將續頁游標傳入 `args.cursor`，由本源 `comments.rs` 讀取原站的 `act=frag`。首頁可能是含 `#plList` 的評論頁，或是沒有列表的系統提示。僅當系統提示標題及 `#center_box .title.title_c` 的文字確認「該作品評論區已關閉」時，頂層請求才按空列表處理。關閉是作品狀態，重試無法載入評論。續頁的 `plEmpty` 片段也表示停止分頁。作品不存在、登入及其他不符合評論頁結構的完整頁面沿用既有錯誤，樓內回覆仍須找到父帖。
+
+打包後可用 `node --test sources/wnacg/tests/comments.test.mjs` 回放評論分支及樓內回覆。
+
+## 書源顯示名稱
+
+`metadata.json` 的 `source.name` 文案由打包器投影到清單與索引的 `localizedNames` 和 `presentation.texts.name`。Koma 的 `resolveSourceLocalizedName` 依介面語言解析，書源列表與書源管理搜尋沿用同一顯示名稱。本源基準名稱與預設繁中皆為「紳士漫畫」，簡中為「绅士漫画」，英、日、韓文使用站點名 WNACG。
+
 ## 0.1.11 上游备用域名同步
 
 固定 Keiyoushi `582615a352e38380378cb3f3c3001b0fa7897fe9` 的 WNACG v9，行为更新来自 `2137e8222cfc5163e5296a9e78ae7f480fecf78d`。`session::release_mirrors` 读取官网 `https://wnacglink.com/` 的 `window.__INITIAL_CONFIG__.sites[].url`，保留原顺序，追加官网遗漏的 wn01.cfd 与 wnacg.com；不执行 JavaScript。`Context::network` 仍每宿主进程发现一次，解析/网络失败保留上次有效镜像，取消不提交。保留上游六个后备域，并把官网当前已确认的 pagewn.shop、wncomic.shop 放在其前，避免发现失败时与包默认入口不一致；这些随包域名也用于历史图片网址的身份兼容。URL令牌选择及默认首项迁移沿原逻辑。

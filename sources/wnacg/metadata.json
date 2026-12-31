@@ -137,6 +137,13 @@
     "version": 1,
     "defaultLocale": "zh-Hant",
     "messages": {
+      "source.name": {
+        "zh-Hans": "绅士漫画",
+        "zh-Hant": "紳士漫畫",
+        "en": "WNACG",
+        "ja": "WNACG",
+        "ko": "WNACG"
+      },
       "source.description": {
         "zh-Hans": "中文老牌成人同人漫画社区，按同人志、单行本、CG 画集与 Cosplay 写真分馆编目，支持多镜像切换、账号登录与原站评论。",
         "zh-Hant": "中文老牌成人同人漫畫社群，按同人誌、單行本、CG 畫集與 Cosplay 寫真分館編目，支援多鏡像切換、帳號登入與原站評論。",
@@ -172,5 +179,5 @@
       }
     }
   },
-  "version": "0.1.20"
+  "version": "0.1.21"
 }

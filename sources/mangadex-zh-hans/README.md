@@ -14,7 +14,7 @@
 
 `includeUnavailable_zh` 默认 `false`，只在宿主声明 `source_chapter_exclusions_v1` 时显示和消费。显式 `true` 显示有正页计数且无外部 URL 的不可用章节，带 `UNAVAILABLE` 翻译组标记和原章节 UUID。禁用时源返回已校验的排除章节 ID，保留的 library 行保持隐藏，而保存的章节、下载和阅读进度保持完好。源流即使禁用也请求不可用元数据，可能需要额外页。与固定参考不同，外部和零页章节保持排除；这个设置不授予内容访问。
 
-UUID 黑名单：`blockedGroups_zh` 和 `blockedUploader_zh` 是逗号分隔 UUID 文本设置，只在宿主同时声明 `source_setting_uuid_list_v1` 和 `source_chapter_exclusions_v1` 时暴露。两者默认空；旧宿主保留既有请求和结果。有章节排除的宿主上，空黑名单保留可见结果；章节源流仍按下文请求不可用元数据。宿主在保存前校验字段；源也拒绝无效值而不是添加未检查的查询参数。普通章节源流应用两个排除，而精确章节恢复和页所有权检查绕过它们。版本 0.1.11 没有 Latest 或 Home 栏目；其普通漫画搜索和关注列表保留既有请求。
+`blockedGroups_zh` 和 `blockedUploader_zh` 保持为空或逗号分隔的 UUID 字符串，只在宿主同时声明 `source_setting_uuid_list_v1` 和 `source_chapter_exclusions_v1` 时显示并用于最新和普通章节目录。v1 和 v2 都使用文本字段与同一项 `uuid_list` 保存校验。这样新版保存的字符串可直接交给旧宿主的严格目录读取。精确章节恢复和页所有权检查继续绕过黑名单。
 
 状态筛选支持固定参考 Ongoing、Completed、Hiatus 和 Cancelled 多选。显式值作为 status[] 发送；无选择保留原请求、可用章节和语言约束、分级、设置和排序。旧宿主看不到新筛选。其他参考筛选保持未实现。
 

@@ -1912,7 +1912,42 @@ fn run_get_filters(r: &[u8]) -> u32 {
     payload_buf()[..legacy.len()].copy_from_slice(legacy);
     write_success_payload("get_filters", legacy.len())
 }
+fn settings_v2(req: &[u8]) -> u32 {
+    let editions = chapter_editions::supported(req);
+    let dedup_child = if editions { r#","DEDUPLICATE_CHAPTERS""# } else { "" };
+    let parts = [
+        r#"{"settingsVersion":2,"settings":[
+          {"id":"displayAndDedup","kind":"section","label":"展示与去重","children":["REMOVE_TITLE_VERSION","IGNORE_GENRE_BLOCKLIST","GROUP_BY_SOURCE""#,
+        dedup_child,
+        r#"]},
+          {"id":"REMOVE_TITLE_VERSION","label":"移除作品标题中的版本信息","kind":"boolean","default":false,"description":"移除作品标题中的版本标签，例如“官方”或“耽美”。"},
+          {"id":"IGNORE_GENRE_BLOCKLIST","label":"忽略网页中的类型屏蔽列表","kind":"boolean","default":false},
+          {"id":"GROUP_BY_SOURCE","label":"按版本分组章节","kind":"boolean","default":false,"description":"按版本名称和章节号排序。"}"#,
+        if editions {
+            r#",{"id":"DEDUPLICATE_CHAPTERS","label":"去除重复章节","kind":"boolean","default":true,"description":"使用站点去重后的目录，可能隐藏同一版本的重复上传。"},
+              {"id":"SOURCE_INCLUDE","label":"显示的章节版本","kind":"token_list","storageFormat":"delimited_string","delimiter":",","caseSensitive":false,"itemValidator":"text","default":"","description":"基础名称包含匹配的版本，带后缀的名称只选择对应版本。留空显示全部版本。"}"#
+        } else { "" },
+        // The setting is one Java pattern, including literal commas and
+        // alternation. Keep the same validation before saving that pattern.
+        if xcomic_java_regex::supported(req) {
+            r#",{"id":"REMOVE_TITLE_CUSTOM","label":"自定义标题移除规则","kind":"string","default":"","validation":{"kind":"java_regex","message":"正则表达式无效"}}"#
+        } else { "" },
+        "]}",
+    ];
+    let out = payload_buf();
+    let mut len = 0;
+    for part in parts {
+        if bytes(out, &mut len, part.as_bytes()).is_err() {
+            return write_error("get_settings", "internal_error", "payload overflow");
+        }
+    }
+    write_success_payload("get_settings", len)
+}
+
 fn run_get_settings(req: &[u8]) -> u32 {
+    if koma_source_sdk::source_protocol::feature(req, b"source_settings_v2") {
+        return settings_v2(req);
+    }
     let schema = r#"{"settings":[{"id":"REMOVE_TITLE_VERSION","name":"移除作品标题中的版本信息","kind":"toggle","default":"false","description":"移除作品标题中的版本标签，例如“官方”或“耽美”。"},{"id":"IGNORE_GENRE_BLOCKLIST","name":"忽略网页中的类型屏蔽列表","kind":"toggle","default":"false"},{"id":"GROUP_BY_SOURCE","name":"按版本分组章节","kind":"toggle","default":"false","description":"按版本名称和章节号排序。"}]}"#.as_bytes();
     let out=payload_buf();let mut n=0;
     if !chapter_editions::supported(req) && !xcomic_java_regex::supported(req){out[..schema.len()].copy_from_slice(schema);return write_success_payload("get_settings",schema.len());}
@@ -1924,7 +1959,10 @@ fn run_get_settings(req: &[u8]) -> u32 {
 }
 // Source-local ABI gate; SDK remains byte-identical. Check before helper forms a slice.
 fn checked_request(ptr: u32, len: u32) -> Option<&'static [u8]> {
+    #[cfg(not(test))]
     let cap = core::arch::wasm32::memory_size::<0>().checked_mul(65536)?;
+    #[cfg(test)]
+    let cap = 0; // Native tests cannot dereference guest pointers.
     let start = ptr as usize;
     let end = start.checked_add(len as usize)?;
     if start == 0 || len == 0 || len as usize >= MAX || end > cap {

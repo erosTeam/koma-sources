@@ -1,6 +1,54 @@
 use super::*;
 const HARDCODED: &str = "https://www.pagewn.shop,https://www.wncomic.shop,https://www.cloudwn.shop,https://www.wnmanga.shop,https://www.wnacg.buzz,https://www.wnacg.site,https://www.wn01.cfd,https://www.wnacg.com";
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alloc::vec;
+
+    #[test]
+    fn v2_mirror_schema_bounds_options_and_preserves_auto_default() {
+        let long_host = format!("{}.{}.example", "a".repeat(63), "b".repeat(63));
+        let first = format!("https://{long_host}");
+        let short_id_host = format!("{}.{}.test", "c".repeat(62), "d".repeat(50));
+        let exact_id = format!("u:https://{short_id_host}");
+        assert_eq!(exact_id.len(), 128);
+        let mut mirrors = vec![
+            first.clone(),
+            first.clone(),
+            format!("https://{short_id_host}"),
+            format!("https://x{short_id_host}"),
+            format!("https://{short_id_host}"),
+        ];
+        mirrors.extend((0..130).map(|i| format!("https://mirror{i}.example")));
+
+        for alias in ["", "   ", "🙂".repeat(65).as_str(), "🙂".repeat(64).as_str()] {
+            let mut s = empty();
+            s["mirrors"] = json!(mirrors);
+            s["autoAlias"] = json!(alias);
+            let cx = Context { base: first.clone(), s, tag: None, token: alias.to_string() };
+            let schema = settings_v2(cx.mirror_options(true));
+            let field = &schema["settings"][0];
+            let options = field["options"].as_array().unwrap();
+            let expected_default = if alias.encode_utf16().count() == 128 { alias } else { "0" };
+            assert_eq!(field["id"], "preferred_mirror");
+            assert_eq!(field["default"], expected_default);
+            assert_eq!(options[0], json!({"id":expected_default,"label":"自动"}));
+            assert_eq!(options[1]["id"], exact_id);
+            assert_eq!(options[2]["id"], "u:https://mirror0.example");
+            assert_eq!(options.len(), 128);
+            let mut ids = BTreeSet::new();
+            for option in options {
+                let id = option["id"].as_str().unwrap();
+                let label = option["label"].as_str().unwrap();
+                assert!((1..=128).contains(&id.encode_utf16().count()));
+                assert!((1..=128).contains(&label.encode_utf16().count()));
+                assert!(ids.insert(id));
+            }
+        }
+    }
+}
+
 // Parse data, never execute the site's script. An invalid/failed discovery leaves
 // the last mirror snapshot intact for this process, as BaseUrlFetchInterceptor does.
 fn release_mirrors(bytes: &[u8]) -> R<Vec<String>> {
@@ -313,10 +361,17 @@ impl Context {
             })
             .unwrap_or_default()
     }
-    pub fn mirror_options(&self) -> R<Vec<Value>> {
+    pub fn mirror_options(&self, rich: bool) -> Vec<Value> {
+        const MAX_OPTIONS: usize = 128;
+        const MAX_OPTION_UNITS: usize = 128;
+        let fits = |text: &str| !text.trim().is_empty() && text.encode_utf16().count() <= MAX_OPTION_UNITS;
         let m = mirrors(&self.s);
         let alias = self.s["autoAlias"].as_str().unwrap_or("0");
+        // A malformed or oversized saved alias can still select the first
+        // mirror via the canonical token.
+        let alias = if rich && !fits(alias) { "0" } else { alias };
         let mut options = Vec::new();
+        let mut seen_origins = BTreeSet::new();
         for (i, u) in m.iter().enumerate() {
             let value = if i == 0 {
                 alias.to_string()
@@ -331,9 +386,22 @@ impl Context {
                 .ok()
                 .and_then(|u| u.host_str().map(ToString::to_string))
                 .unwrap_or_else(|| u.clone());
-            options.push(json!({"label":label,"value":value}))
+            let label = if rich && i == 0 && !fits(&label) {
+                "自动".to_string()
+            } else {
+                label
+            };
+            // Keep discovery and routing intact. Only the v2 select has this
+            // ABI limit. For a repeated origin, retain its first option.
+            if rich && (!fits(&value) || !fits(&label) || !seen_origins.insert(u.as_str())) {
+                continue;
+            }
+            options.push(json!({"label":label,"value":value}));
+            if rich && options.len() == MAX_OPTIONS {
+                break;
+            }
         }
-        Ok(options)
+        options
     }
     pub fn save_categories(&mut self, d: &Node) -> R<()> {
         let mut extra = Vec::<(String, String)>::new();

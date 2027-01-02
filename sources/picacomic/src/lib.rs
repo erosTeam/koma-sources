@@ -6,6 +6,7 @@ koma_source_sdk::koma_source_comments_export!(comments::run);
 use alloc::{
     format,
     string::{String, ToString},
+    vec,
     vec::Vec,
 };
 use koma_source_sdk::{
@@ -747,6 +748,26 @@ fn settings() -> Value {
      {"id":"APP_CHANNEL_URL","name":"分流url","kind":"text","default":"","description":"自定义用于获取分流2的目标地址；分流1不受影响；（如果之前获取成功了需要重启才能生效，如果出现超时可以多重试几次）"}
     ]})
 }
+fn settings_v2(raw: &[u8], request: &Value) -> Value {
+    let mut channels = vec![json!({"id":"1","label":"1"}), json!({"id":"2","label":"2"})];
+    let mut custom_address_channels = vec!["2"];
+    // Channel "3" is an old persisted alias for channel 2. Expose it only
+    // while editing a saved "3" so there is no migration or new choice.
+    if protocol::feature(raw, b"source_settings_context_v1")
+        && request["args"]["settingValues"]["APP_CHANNEL"] == "3"
+    {
+        channels.push(json!({"id":"3","label":"2（旧设置）"}));
+        custom_address_channels.push("3");
+    }
+    // An empty value selects the manifest's existing bootstrap endpoint.
+    // The frozen URL field cannot have an empty default.
+    json!({"settingsVersion":2,"settings":[
+        {"id":"BLOCK_GENRES","label":"屏蔽词列表","kind":"token_list","storageFormat":"delimited_string","delimiter":",","caseSensitive":true,"itemValidator":"text","default":"","description":"热门和最新按分类屏蔽，搜索按分类和标签屏蔽。"},
+        {"id":"IMAGE_QUALITY","label":"图片质量","kind":"select","default":"original","options":[{"id":"original","label":"原图"},{"id":"low","label":"低"},{"id":"medium","label":"中"},{"id":"high","label":"高"}]},
+        {"id":"APP_CHANNEL","label":"分流","kind":"select","default":"2","options":channels},
+        {"id":"APP_CHANNEL_URL","label":"自定义分流地址","kind":"string","default":"","description":"留空使用默认地址。当前分流已连接时，重启应用后生效。","visibleWhen":{"settingId":"APP_CHANNEL","values":custom_address_channels}}
+    ]})
+}
 fn dispatch(op: &str, r: &[u8]) -> R<Value> {
     protocol::request(r).map_err(E::from)?;
     let args = protocol::direct(r, b"args").map_err(E::from)?.unwrap_or(r);
@@ -760,6 +781,7 @@ fn dispatch(op: &str, r: &[u8]) -> R<Value> {
         // Category, rank and favorites replace the search. Only order combines with a keyword.
         "get_filters" => Ok(json!({"useSearchForFilters":false,"filters":[]})),
         "get_comments" => comments::get(r, &v),
+        "get_settings" if protocol::feature(r, b"source_settings_v2") => Ok(settings_v2(r, &v)),
         "get_settings" => Ok(settings()),
         "get_authentication" => authentication::status(r),
         "authenticate" => authentication::authenticate(r, &v),
@@ -773,6 +795,25 @@ fn dispatch(op: &str, r: &[u8]) -> R<Value> {
         _ => Err("not_implemented".into()),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legacy_channel_setting_requires_negotiated_context() {
+        let without_context = br#"{"type":"request","version":1,"sourceId":"com.picacomic.koma","operation":"get_settings","settings":{},"args":{"settingValues":{"APP_CHANNEL":"3"},"hostFeatures":["source_settings_context_v1"]},"hostFeatures":["source_settings_v2"]}"#;
+        let with_context = br#"{"type":"request","version":1,"sourceId":"com.picacomic.koma","operation":"get_settings","settings":{},"args":{"settingValues":{"APP_CHANNEL":"3"}},"hostFeatures":["source_settings_v2","source_settings_context_v1"]}"#;
+        let absent = settings_v2(without_context, &serde_json::from_slice(without_context).unwrap());
+        let present = settings_v2(with_context, &serde_json::from_slice(with_context).unwrap());
+
+        assert_eq!(absent["settings"][2]["options"].as_array().unwrap().len(), 2);
+        assert_eq!(absent["settings"][3]["visibleWhen"]["values"], json!(["2"]));
+        assert_eq!(present["settings"][2]["options"][2]["id"], "3");
+        assert_eq!(present["settings"][3]["visibleWhen"]["values"], json!(["2", "3"]));
+    }
+}
+
 fn run(op: &str, r: &[u8]) -> u32 {
     match dispatch(op, r) {
         Ok(v) => match serde_json::to_vec(&v) {

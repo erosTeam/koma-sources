@@ -1,0 +1,8 @@
+{
+  "sourceId": "org.mangadex.zh-hans.koma",
+  "releases": {
+    "0.1.25": [
+      "书源设置按用途分组，并提供独立页面管理组和上传者的屏蔽 UUID。"
+    ]
+  }
+}

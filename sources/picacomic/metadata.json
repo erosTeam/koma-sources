@@ -61,7 +61,8 @@
       "manga"
     ]
   },
-  "version": "0.1.13",
+  "version": "0.1.14",
+  "optionalHostFeatures": ["source_settings_v2", "source_settings_context_v1"],
   "localizedDescriptions": {
     "zh-Hans": "高人气中文成人向 ACG 漫画社区（主站客户端社区，区分于同名网页站），需登录账号浏览，收录同人志、单行本与多语汉化作品，支持作者/画师搜索与作品评论。",
     "zh-Hant": "高人氣中文成人向 ACG 漫畫社群（主站用戶端社群，區分於同名網頁站），須登入帳號瀏覽，收錄同人誌、單行本與多語漢化作品，支援作者／畫師搜尋與作品評論。",

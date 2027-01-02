@@ -826,7 +826,7 @@ fn latest(r: &[u8]) -> Result<usize, E> {
     for id in [b"5fed0576-8b94-4f9a-b6a7-08eecd69800d".as_slice(),b"06a9fecb-b608-4f19-b93c-7caab06b7f44",b"8d8ecf83-8d42-4f8c-add8-60963f9f28d9",b"caa63201-4a17-4b7f-95ff-ed884a2b7e60",b"319c1b10-cbd0-4f55-a46e-c4ee17e65139",b"4f1de6a2-f0c5-4ac5-bce5-02c7dbb67deb"] {
         bytes(url, &mut n, b"&excludedGroups%5B%5D=")?; bytes(url, &mut n, id)?;
     }
-    if !blacklist::append(url, &mut n, r, b"blockedGroups_zh", b"blockedUploader_zh") { return Err("invalid blacklist"); }
+    if !blacklist::append(url, &mut n, r, BLOCKED_GROUPS, BLOCKED_UPLOADERS) { return Err("invalid blacklist"); }
     bytes(url, &mut n, b"&includeFuturePublishAt=0&includeEmptyPages=0")?;
     let response = fetch(unsafe { core::slice::from_raw_parts(url.as_ptr(), n) })?;
     if field_num(response, b"offset")? != offset || field_num(response, b"limit")? != 100 { return Err("latest pagination mismatch"); }
@@ -999,6 +999,26 @@ fn nullable_number<'a>(v: Option<&[u8]>, decoded: &'a mut [u8]) -> Result<Option
 fn exclusion_host(req: &[u8]) -> bool {
     json_object_member(req,b"hostFeatures").map(|v|v.starts_with(b"[") && v.ends_with(b"]") && v[1..v.len()-1].split(|c|*c==b',').any(|s|s.trim_ascii()==br#""source_chapter_exclusions_v1""#)).unwrap_or(false)
 }
+const BLOCKED_GROUPS: &[u8] = b"blockedGroups_zh";
+const BLOCKED_UPLOADERS: &[u8] = b"blockedUploader_zh";
+
+fn rich_settings_host(req: &[u8]) -> bool {
+    koma_source_sdk::source_protocol::feature(req, b"source_settings_v2")
+}
+
+#[cfg(test)]
+#[test]
+fn rich_settings_keep_strict_catalogue_uuid_validation() {
+    let valid = br#"{"hostFeatures":["source_settings_v2","source_setting_uuid_list_v1","source_chapter_exclusions_v1"],"settings":{"blockedGroups_zh":" a25042cd-6b51-4f08-9b8b-2d18ab82d45b ","blockedUploader_zh":"5132012a-7dfa-4909-ab04-d9776ad2cc23"}}"#;
+    let invalid = br#"{"hostFeatures":["source_settings_v2","source_setting_uuid_list_v1","source_chapter_exclusions_v1"],"settings":{"blockedGroups_zh":"a25042cd-6b51-4f08-9b8b-2d18ab82d45b,wrong"}}"#;
+    let mut out = [0; 256];
+    let mut len = 0;
+    assert!(blacklist::append(&mut out, &mut len, valid, BLOCKED_GROUPS, BLOCKED_UPLOADERS));
+    assert_eq!(&out[..len], b"&excludedGroups%5B%5D=a25042cd-6b51-4f08-9b8b-2d18ab82d45b&excludedUploaders%5B%5D=5132012a-7dfa-4909-ab04-d9776ad2cc23");
+    len = 0;
+    assert!(!blacklist::append(&mut out, &mut len, invalid, BLOCKED_GROUPS, BLOCKED_UPLOADERS));
+}
+
 fn chapter_card(
     catalog: &mut GroupedChapters<'_>,
     v: &[u8],
@@ -1116,7 +1136,7 @@ fn feed(m: &[u8], target: Option<&[u8]>, req: Option<&[u8]>, mode: u8) -> Result
         wn(&mut off, &mut j, offset)?;
         let mut exclusions = [0u8; 32768];
         let mut exclusion_len = 0;
-        if let Some(r) = req.filter(|_|mode != 1 && mode != 3) { if !blacklist::append(&mut exclusions, &mut exclusion_len, r, b"blockedGroups_zh", b"blockedUploader_zh") { return Err("invalid blacklist or URL capacity"); } }
+        if let Some(r) = req.filter(|_|mode != 1 && mode != 3) { if !blacklist::append(&mut exclusions, &mut exclusion_len, r, BLOCKED_GROUPS, BLOCKED_UPLOADERS) { return Err("invalid blacklist or URL capacity"); } }
         let url=make_url(&[API,b"/manga/",m,b"/feed?includes%5B%5D=scanlation_group&includes%5B%5D=user&limit=100&offset=",&off[..j],b"&translatedLanguage%5B%5D=zh&order%5Bvolume%5D=desc&order%5Bchapter%5D=desc&includeFuturePublishAt=0&includeEmptyPages=0&includeUnavailable=",if request_unavailable {b"1"} else {b"0"},b"&contentRating%5B%5D=safe&contentRating%5B%5D=suggestive&contentRating%5B%5D=erotica&contentRating%5B%5D=pornographic",&exclusions[..exclusion_len]])?;
         let v = fetch(url)?;
         if field_num(v, b"offset")? != offset || field_num(v, b"limit")? != 100 {
@@ -1161,8 +1181,8 @@ fn feed(m: &[u8], target: Option<&[u8]>, req: Option<&[u8]>, mode: u8) -> Result
                         let kind=text(rel,b"type")?;
                         if kind==b"scanlation_group" || kind==b"user" {
                             let rid=uuid(text(rel,b"id")?)?;
-                            let key=if kind==b"scanlation_group" {b"blockedGroups_zh".as_slice()} else {b"blockedUploader_zh".as_slice()};
-                            matched |= blacklist::contains(r,key,rid);
+                            let key = if kind == b"scanlation_group" { BLOCKED_GROUPS } else { BLOCKED_UPLOADERS };
+                            matched |= blacklist::contains(r, key, rid);
                         }
                     }
                     unsafe {let i=FULL_COUNT;if i>=4096{return Err("feed capacity")} FULL_IDS[i].copy_from_slice(id);FULL_MATCH[i]=matched;FULL_PRESENT[i]=false;FULL_COUNT=i+1;}
@@ -1410,7 +1430,8 @@ fn run_get_chapters(r: &[u8]) -> ChapterResult<'static, E> {
                 None
             } else { Some(r) };
             if let Some(r)=filtered {
-                if blacklist::active(r,b"blockedGroups_zh",b"blockedUploader_zh") {
+                let blocking = blacklist::active(r, BLOCKED_GROUPS, BLOCKED_UPLOADERS);
+                if blocking {
                     unsafe {FULL_COUNT=0;}
                     feed(m,None,Some(r),1)?;
                     return feed(m,None,Some(r),2).map(|x|x.0);
@@ -1449,7 +1470,52 @@ fn run_get_filters(r: &[u8]) -> u32 {
     payload_buf()[..schema.len()].copy_from_slice(schema);
     write_success_payload("get_filters", schema.len())
 }
+fn settings_v2(req: &[u8]) -> u32 {
+    let chapters = exclusion_host(req);
+    let display_chapter = if chapters { r#","includeUnavailable_zh""# } else { "" };
+    let parts = [
+        r#"{"settingsVersion":2,"settings":[
+          {"id":"qualityNetwork","kind":"section","label":"画质与网络","children":["thumbnailQuality_zh","dataSaverV5_zh","usePort443_zh","tryUsingFirstVolumeCover_zh"]},
+          {"id":"contentFilters","kind":"section","label":"内容筛选","children":["originalLanguage_zh","contentRating_zh"]},
+          {"id":"display","kind":"section","label":"展示","children":["altTitlesInDesc_zh","finalChapterInDesc_zh","preferExtensionLangTitle_zh""#,
+        display_chapter,
+        r#"]},
+          {"id":"thumbnailQuality_zh","label":"封面质量","kind":"select","options":[{"id":"original","label":"原图"},{"id":".512.jpg","label":"中等"},{"id":".256.jpg","label":"低"}],"default":"original"},
+          {"id":"dataSaverV5_zh","label":"省流量","kind":"boolean","default":false},
+          {"id":"usePort443_zh","label":"仅使用 HTTPS 443 端口","kind":"boolean","description":"仅请求使用 443 端口的图片服务器，便于受到严格防火墙限制时加载图片","default":false},
+          {"id":"tryUsingFirstVolumeCover_zh","label":"尝试使用第一卷封面","kind":"boolean","description":"书架中的作品可能需要手动刷新才能显示更换后的封面","default":false},
+          {"id":"originalLanguage_zh","label":"筛选原作语言","kind":"multiselect","description":"在最新和浏览中仅显示以所选语言原始发布的作品","default":[],"options":[{"id":"ja","label":"日语"},{"id":"zh","label":"中文"},{"id":"ko","label":"韩语"}]},
+          {"id":"contentRating_zh","label":"默认内容分级","kind":"multiselect","description":"默认显示所选分级的内容","default":["safe","suggestive"],"options":[{"id":"safe","label":"全年龄"},{"id":"suggestive","label":"暗示性内容"},{"id":"erotica","label":"色情"},{"id":"pornographic","label":"露骨色情"}]},
+          {"id":"altTitlesInDesc_zh","label":"在简介中显示其他标题","kind":"boolean","description":"在作品简介末尾显示其他标题","default":false},
+          {"id":"finalChapterInDesc_zh","label":"在简介中显示最终章节","kind":"boolean","description":"在作品简介末尾显示最终章节号","default":false},
+          {"id":"preferExtensionLangTitle_zh","label":"使用其他标题","kind":"boolean","description":"优先使用与书源语言相同的其他标题","default":true}"#,
+        if chapters {
+            r#",{"id":"includeUnavailable_zh","label":"显示不可用章节","kind":"boolean","default":false}"#
+        } else { "" },
+        // Both forms validate the same stored strings before saving so
+        // v2 edits remain safe for the strict v1 catalogue reader.
+        if blacklist::supported(req) {
+            r#",{"id":"blocking","kind":"section","label":"屏蔽","children":["uuidBlocking"]},
+              {"id":"uuidBlocking","kind":"subpage","label":"按 UUID 屏蔽","children":["blockedGroups_zh","blockedUploader_zh"]},
+              {"id":"blockedGroups_zh","label":"按 UUID 屏蔽组","kind":"string","description":"在最新和作品目录中隐藏被屏蔽组的章节；多个组 UUID 用逗号分隔","default":"","validation":{"kind":"uuid_list","message":"输入包含无效的 UUID"}},
+              {"id":"blockedUploader_zh","label":"按 UUID 屏蔽上传者","kind":"string","description":"在最新和作品目录中隐藏被屏蔽上传者的章节；多个上传者 UUID 用逗号分隔","default":"","validation":{"kind":"uuid_list","message":"输入包含无效的 UUID"}}"#
+        } else { "" },
+        "]}",
+    ];
+    let out = payload_buf();
+    let mut len = 0;
+    for part in parts {
+        if !write_bytes(out, &mut len, part.as_bytes()) {
+            return write_error("get_settings", "internal_error", "payload overflow");
+        }
+    }
+    write_success_payload("get_settings", len)
+}
+
 fn run_get_settings(req: &[u8]) -> u32 {
+    if rich_settings_host(req) {
+        return settings_v2(req);
+    }
     let data = r#"{"settings":[{"id":"thumbnailQuality_zh","name":"封面质量","kind":"select","options":[{"value":"original","label":"原图"},{"value":".512.jpg","label":"中等"},{"value":".256.jpg","label":"低"}],"default":"original"},{"id":"dataSaverV5_zh","name":"省流量","kind":"toggle","default":"false"},{"id":"altTitlesInDesc_zh","name":"在简介中显示其他标题","kind":"toggle","description":"在作品简介末尾显示其他标题","default":"false"},{"id":"usePort443_zh","name":"仅使用 HTTPS 443 端口","kind":"toggle","description":"仅请求使用 443 端口的图片服务器，便于受到严格防火墙限制时加载图片","default":"false"},{"id":"tryUsingFirstVolumeCover_zh","name":"尝试使用第一卷封面","kind":"toggle","description":"书架中的作品可能需要手动刷新才能显示更换后的封面","default":"false"},{"id":"originalLanguage_zh","name":"筛选原作语言","kind":"multiselect","description":"在最新和浏览中仅显示以所选语言原始发布的作品","default":[],"options":[{"value":"ja","label":"日语"},{"value":"zh","label":"中文"},{"value":"ko","label":"韩语"}]},{"id":"contentRating_zh","name":"默认内容分级","kind":"multiselect","description":"默认显示所选分级的内容","default":["safe","suggestive"],"options":[{"value":"safe","label":"全年龄"},{"value":"suggestive","label":"暗示性内容"},{"value":"erotica","label":"色情"},{"value":"pornographic","label":"露骨色情"}]},{"id":"finalChapterInDesc_zh","name":"在简介中显示最终章节","kind":"toggle","description":"在作品简介末尾显示最终章节号","default":"false"},{"id":"preferExtensionLangTitle_zh","name":"使用其他标题","kind":"toggle","description":"优先使用与书源语言相同的其他标题","default":"true"}]}"#.as_bytes();
     if blacklist::supported(req) || exclusion_host(req) {
         let out=payload_buf(); let mut n=0;
@@ -1465,7 +1531,10 @@ fn run_get_settings(req: &[u8]) -> u32 {
 
 // Source-local ABI gate. Check before helper forms a slice.
 fn checked_request(ptr: u32, len: u32) -> Option<&'static [u8]> {
+    #[cfg(not(test))]
     let cap = core::arch::wasm32::memory_size::<0>().checked_mul(65536)?;
+    #[cfg(test)]
+    let cap = 0; // Native tests cannot dereference guest pointers.
     let start = ptr as usize;
     let end = start.checked_add(len as usize)?;
     if start == 0 || len == 0 || len as usize >= MAX || end > cap {

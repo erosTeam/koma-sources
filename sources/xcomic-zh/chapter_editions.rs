@@ -4,6 +4,31 @@ use alloc::{collections::BTreeMap,string::{String,ToString},vec::Vec};
 use regex::Regex;
 use koma_source_sdk::json_utils::{json_object_member,append_json_escaped};
 use super::{E,unescape};
+// Each of the 128 labels can contain 128 UTF-16 units. On the wire each
+// unit may be JSON-escaped as six bytes, plus the commas between labels.
+const MAX_SELECTION_BYTES: usize = 128 * 128 * 6 + 127;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accepts_full_v2_selection_with_json_escaped_labels() {
+        let mut wire_labels = Vec::new();
+        let mut expected = Vec::new();
+        for number in 0..128 {
+            wire_labels.push(alloc::format!("\\u7248\\u672c{number:03}{}", "\\u6f22".repeat(123)));
+            expected.push(alloc::format!("版本{number:03}{}", "漢".repeat(123)));
+        }
+        let request = alloc::format!(
+            r#"{{"hostFeatures":["source_settings_v2","source_chapter_exclusions_v1"],"settings":{{"SOURCE_INCLUDE":"{}"}}}}"#,
+            wire_labels.join(",")
+        );
+
+        assert_eq!(selection(request.as_bytes()), Ok(expected));
+    }
+}
+
 pub fn supported(req:&[u8])->bool {
     let Some(raw)=json_object_member(req,b"hostFeatures") else{return false};
     raw.starts_with(b"[")&&raw.ends_with(b"]")&&raw[1..raw.len()-1].split(|b|*b==b',').any(|v|v.trim_ascii()==br#""source_chapter_exclusions_v1""#)
@@ -15,7 +40,9 @@ pub fn selection(req:&[u8])->Result<Vec<String>,E> {
     if !supported(req){return Ok(Vec::new());}
     let Some(raw)=json_object_member(req,b"settings").and_then(|v|json_object_member(v,b"SOURCE_INCLUDE")) else{return Ok(Vec::new())};
     let content=raw.strip_prefix(b"\"").and_then(|v|v.strip_suffix(b"\"")).ok_or("invalid edition selection")?;
-    if content.len()>8192{return Err("edition selection capacity");}
+    if content.len() > MAX_SELECTION_BYTES {
+        return Err("edition selection capacity");
+    }
     let mut value=alloc::vec![0;content.len()];let value=unescape(content,&mut value)?;
     let value=core::str::from_utf8(value).map_err(|_|"invalid edition selection UTF8")?;
     let mut selected=Vec::new();

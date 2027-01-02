@@ -392,7 +392,7 @@ fn append_content_rating_query(out:&mut [u8],n:&mut usize,req:&[u8],use_filter:b
     let filters=if use_filter{json_object_member(args,b"filters").unwrap_or(args)}else{b"{}"};
     let explicit=json_object_member(filters,b"contentRating").and_then(nonempty_title_string);
     let modern=json_object_member(req,b"settings").and_then(|v|json_object_member(v,b"contentRating_en"));
-    if !(rating_context_supported(req) || settings_v2_supported(req))||modern.is_none()||matches!(explicit,Some(b"safe"|b"suggestive"|b"erotica")) {
+    if !rating_context_supported(req)||modern.is_none()||matches!(explicit,Some(b"safe"|b"suggestive"|b"erotica")) {
         write_bytes(out,n,content_rating_query(req,use_filter))
     } else {
         content_rating::append_query(out,n,req,b"contentRating_en")
@@ -1670,7 +1670,7 @@ fn append_parts(out: &mut [u8], n: &mut usize, parts: &[&[u8]]) -> bool {
     parts.iter().all(|part| write_bytes(out, n, part))
 }
 
-fn run_get_settings_v2(req: &[u8]) -> u32 {
+fn settings_v2_json(req: &[u8], out: &mut [u8]) -> Option<usize> {
     let context = if rating_context_supported(req) {
         json_object_member(req, b"args")
             .and_then(|v| json_object_member(v, b"settingValues"))
@@ -1678,11 +1678,12 @@ fn run_get_settings_v2(req: &[u8]) -> u32 {
     } else {
         None
     };
-    let rating_default: &[u8] = match context {
-        Some(values) => schema_rating_default(values),
-        None => br#"["safe","suggestive"]"#,
+    // Without saved-setting context, expose the legacy selector so an unedited
+    // default can never overwrite the user's existing defaultContentRating.
+    let rating_key: &[u8] = match context {
+        Some(_) => b"contentRating_en",
+        None => b"defaultContentRating",
     };
-    let out = payload_buf();
     let mut n = 0;
     if !append_parts(
         out,
@@ -1694,26 +1695,65 @@ fn run_get_settings_v2(req: &[u8]) -> u32 {
         {"id":"dataSaver","label":"Data Saver","kind":"boolean","default":false,"description":"Use compressed images to save bandwidth"},
         {"id":"usePort443_en","label":"Use HTTPS port 443 only","kind":"boolean","default":false,"description":"Enable to only request image servers that use port 443. This allows users with stricter firewall restrictions to access MangaDex images"},
         {"id":"tryUsingFirstVolumeCover_en","label":"Attempt to use the first volume cover as cover","kind":"boolean","default":false,"description":"Existing library entries may need a manual refresh to show changed covers"},
-        {"id":"contentFilters","kind":"section","label":"Content Filters","children":["contentRating_en","originalLanguage_en","filterSummary""#],
+        {"id":"contentFilters","kind":"section","label":"Content Filters","children":[""#,
+            rating_key,
+            br#"","originalLanguage_en","filterSummary""#,
+        ],
     ) {
-        return write_error("get_settings", "internal_error", "payload overflow");
+        return None;
     }
     if blacklist::supported(req) && !append_parts(out, &mut n, &[br#", "blocking""#]) {
-        return write_error("get_settings", "internal_error", "payload overflow");
+        return None;
     }
     if !append_parts(
         out,
         &mut n,
         &[
             br#"]},
-        {"id":"contentRating_en","label":"Default content rating","kind":"multiselect","description":"Show content with the selected ratings by default","default":"#,
-            rating_default,
-            br#","options":[{"id":"safe","label":"Safe"},{"id":"suggestive","label":"Suggestive"},{"id":"erotica","label":"Erotica"},{"id":"pornographic","label":"Pornographic"}]},
-        {"id":"originalLanguage_en","label":"Filter original languages","kind":"multiselect","description":"Only show content that was originally published in the selected languages in both latest and browse","default":[],"options":[{"id":"ja","label":"Japanese"},{"id":"zh","label":"Chinese"},{"id":"ko","label":"Korean"}]},
-        {"id":"filterSummary","label":"Active content filters","kind":"status_card","description":"Filter browse and latest results by the selected ratings and original languages.","recomputeOnChange":["contentRating_en","originalLanguage_en"]},"#,
+        {"id":""#,
+            rating_key,
+            br#"","label":"#,
         ],
     ) {
-        return write_error("get_settings", "internal_error", "payload overflow");
+        return None;
+    }
+    match context {
+        Some(values) => {
+            if !append_parts(
+                out,
+                &mut n,
+                &[
+                    br#""Default content rating","kind":"multiselect","description":"Show content with the selected ratings by default","default":"#,
+                    schema_rating_default(values),
+                    br#","options":[{"id":"safe","label":"Safe"},{"id":"suggestive","label":"Suggestive"},{"id":"erotica","label":"Erotica"},{"id":"pornographic","label":"Pornographic"}]},
+"#,
+                ],
+            ) {
+                return None;
+            }
+        }
+        None => {
+            if !append_parts(
+                out,
+                &mut n,
+                &[br#""Default Content Rating","kind":"select","description":"Show content with the selected ratings by default","default":"suggestive","options":[{"id":"safe","label":"Safe Only"},{"id":"suggestive","label":"Safe + Suggestive"},{"id":"erotica","label":"All (including Erotica)"}]},
+"#],
+            ) {
+                return None;
+            }
+        }
+    }
+    if !append_parts(
+        out,
+        &mut n,
+        &[
+            br#"{"id":"originalLanguage_en","label":"Filter original languages","kind":"multiselect","description":"Only show content that was originally published in the selected languages in both latest and browse","default":[],"options":[{"id":"ja","label":"Japanese"},{"id":"zh","label":"Chinese"},{"id":"ko","label":"Korean"}]},
+        {"id":"filterSummary","label":"Active content filters","kind":"status_card","description":"Filter browse and latest results by the selected ratings and original languages.","recomputeOnChange":[""#,
+            rating_key,
+            br#"","originalLanguage_en"]},"#,
+        ],
+    ) {
+        return None;
     }
     if blacklist::supported(req)
         && !append_parts(
@@ -1727,17 +1767,17 @@ fn run_get_settings_v2(req: &[u8]) -> u32 {
             ],
         )
     {
-        return write_error("get_settings", "internal_error", "payload overflow");
+        return None;
     }
     if !append_parts(
         out,
         &mut n,
         &[br#"{"id":"display","kind":"section","label":"Display","children":["altTitlesInDesc_en","finalChapterInDesc_en","preferExtensionLangTitle_en""#],
     ) {
-        return write_error("get_settings", "internal_error", "payload overflow");
+        return None;
     }
     if exclusion_host(req) && !append_parts(out, &mut n, &[br#", "includeUnavailable_en""#]) {
-        return write_error("get_settings", "internal_error", "payload overflow");
+        return None;
     }
     if !append_parts(
         out,
@@ -1747,7 +1787,7 @@ fn run_get_settings_v2(req: &[u8]) -> u32 {
         {"id":"finalChapterInDesc_en","label":"Final chapter in description","kind":"boolean","default":false,"description":"Include a manga's final chapter number at the end of its description"},
         {"id":"preferExtensionLangTitle_en","label":"Use alternative titles","kind":"boolean","default":true,"description":"If there is an alternative title available which matches the extension language, it will be used"}"#],
     ) {
-        return write_error("get_settings", "internal_error", "payload overflow");
+        return None;
     }
     if exclusion_host(req)
         && !append_parts(
@@ -1756,12 +1796,20 @@ fn run_get_settings_v2(req: &[u8]) -> u32 {
             &[br#", {"id":"includeUnavailable_en","label":"Show unavailable chapters","kind":"boolean","default":false}"#],
         )
     {
-        return write_error("get_settings", "internal_error", "payload overflow");
+        return None;
     }
     if !append_parts(out, &mut n, &[b"]}"]) {
-        return write_error("get_settings", "internal_error", "payload overflow");
+        return None;
     }
-    write_success_payload("get_settings", n)
+    Some(n)
+}
+
+fn run_get_settings_v2(req: &[u8]) -> u32 {
+    let out = payload_buf();
+    match settings_v2_json(req, out) {
+        Some(n) => write_success_payload("get_settings", n),
+        None => write_error("get_settings", "internal_error", "payload overflow"),
+    }
 }
 
 // --- Exports ---
@@ -1896,4 +1944,108 @@ pub extern "C" fn koma_source_get_image_request(req_ptr: u32, req_len: u32) -> u
 #[no_mangle]
 pub extern "C" fn koma_source_free(result_ptr: u32) {
     response_buffer().free(result_ptr)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn has(haystack: &[u8], needle: &[u8]) -> bool {
+        find_subslice(haystack, needle).is_some()
+    }
+
+    #[test]
+    fn v2_missing_context_keeps_legacy_rating_select() {
+        let mut out = [0u8; 16384];
+        let requests: [&[u8]; 5] = [
+            br#"{"hostFeatures":["source_settings_v2"]}"#,
+            br#"{"hostFeatures":["source_settings_context_v1","source_settings_v2"]}"#,
+            br#"{"hostFeatures":["source_settings_context_v1","source_settings_v2"],"args":{}}"#,
+            br#"{"hostFeatures":["source_settings_context_v1","source_settings_v2"],"args":{"settingValues":null}}"#,
+            br#"{"hostFeatures":["source_settings_context_v1","source_settings_v2"],"args":{"settingValues":[]}}"#,
+        ];
+        for req in requests {
+            let n = settings_v2_json(req, &mut out).expect("schema fits");
+            let schema = &out[..n];
+            assert!(has(
+                schema,
+                br#""id":"defaultContentRating","label":"Default Content Rating""#,
+            ));
+            assert!(has(schema, br#""id":"defaultContentRating""#));
+            assert!(has(schema, br#""kind":"select""#));
+            assert!(has(schema, br#""default":"suggestive""#));
+            assert!(has(schema, br#""id":"safe","label":"Safe Only""#));
+            assert!(has(schema, br#""id":"suggestive","label":"Safe + Suggestive""#));
+            assert!(has(schema, br#""id":"erotica","label":"All (including Erotica)""#));
+            assert!(!has(schema, b"contentRating_en"));
+            assert!(has(
+                schema,
+                br#""children":["defaultContentRating","originalLanguage_en","filterSummary"]"#,
+            ));
+            assert!(has(
+                schema,
+                br#""recomputeOnChange":["defaultContentRating","originalLanguage_en"]"#,
+            ));
+        }
+    }
+
+    #[test]
+    fn v2_context_migrates_legacy_rating_default() {
+        let mut out = [0u8; 16384];
+        let cases: [(&[u8], &[u8]); 3] = [
+            (
+                br#"{"hostFeatures":["source_settings_context_v1","source_settings_v2"],"args":{"settingValues":{"defaultContentRating":"safe"}}}"#,
+                br#"["safe"]"#,
+            ),
+            (
+                br#"{"hostFeatures":["source_settings_context_v1","source_settings_v2"],"args":{"settingValues":{"defaultContentRating":"erotica"}}}"#,
+                br#"["safe","suggestive","erotica"]"#,
+            ),
+            (
+                br#"{"hostFeatures":["source_settings_context_v1","source_settings_v2"],"args":{"settingValues":{}}}"#,
+                br#"["safe","suggestive"]"#,
+            ),
+        ];
+        for (req, expected) in cases {
+            let n = settings_v2_json(req, &mut out).expect("schema fits");
+            let schema = &out[..n];
+            assert!(has(
+                schema,
+                br#""id":"contentRating_en","label":"Default content rating""#,
+            ));
+            assert!(!has(schema, br#""id":"defaultContentRating""#));
+            assert!(has(schema, b"\"default\":"));
+            assert!(has(schema, expected));
+            assert!(has(
+                schema,
+                br#""children":["contentRating_en","originalLanguage_en","filterSummary"]"#,
+            ));
+            assert!(has(
+                schema,
+                br#""recomputeOnChange":["contentRating_en","originalLanguage_en"]"#,
+            ));
+        }
+    }
+
+    #[test]
+    fn rating_query_requires_context_for_modern_array() {
+        let mut out = [0u8; 512];
+        let legacy_only = br#"{"hostFeatures":["source_settings_v2"],"args":{},"settings":{"defaultContentRating":"safe","contentRating_en":["erotica"]}}"#;
+        let mut n = 0;
+        assert!(append_content_rating_query(&mut out, &mut n, legacy_only, false));
+        assert_eq!(&out[..n], b"&contentRating%5B%5D=safe");
+        let context = br#"{"hostFeatures":["source_settings_context_v1","source_settings_v2"],"args":{},"settings":{"defaultContentRating":"safe","contentRating_en":["erotica"]}}"#;
+        let mut n = 0;
+        assert!(append_content_rating_query(&mut out, &mut n, context, false));
+        assert_eq!(&out[..n], b"&contentRating%5B%5D=erotica");
+        let migrated_legacy = br#"{"hostFeatures":["source_settings_context_v1","source_settings_v2"],"args":{},"settings":{"defaultContentRating":"safe"}}"#;
+        let mut n = 0;
+        assert!(append_content_rating_query(
+            &mut out,
+            &mut n,
+            migrated_legacy,
+            false
+        ));
+        assert_eq!(&out[..n], b"&contentRating%5B%5D=safe");
+    }
 }

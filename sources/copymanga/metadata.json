@@ -110,6 +110,7 @@
     }
   },
   "optionalHostFeatures": [
+    "source_settings_context_v1",
     "source_settings_v2"
   ]
 }

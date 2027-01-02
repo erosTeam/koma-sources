@@ -81,4 +81,4 @@ HTML 列表只解析 `.exemptComicList .exemptComic-box` 的受限数据 literal
 
 ## 富设置 v2（source_settings_v2）
 
-`metadata.json` 声明可选 `source_settings_v2`。宿主未协商该特性时 `get_settings` 与当前 v1 表单一致；`source_settings_context_v1` 只在宿主协商后用于读取已保存设置的显示语言。v2 保留全部原设置键、选项值、默认值、非空校验与条件显示规则，仅增加「设置 → 线路与外观 / 最新列表」分组、榜单状态卡和一般最新提示；`latest_ranking` 的 `visibleWhen` 与原表单一致，不改变保存值或请求语义。
+`metadata.json` 声明可选 `source_settings_v2` 与 `source_settings_context_v1`。宿主未协商 `source_settings_v2` 时 `get_settings` 与当前 v1 表单一致；`source_settings_context_v1` 只在宿主协商后用于读取已保存设置的显示语言。v2 保留全部原设置键、选项值、默认值、非空校验与条件显示规则，仅增加「设置 → 线路与外观 / 最新列表」分组、榜单状态卡和一般最新提示；`latest_ranking` 的 `visibleWhen` 与原表单一致，不改变保存值或请求语义。

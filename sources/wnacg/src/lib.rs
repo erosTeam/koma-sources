@@ -330,8 +330,6 @@ fn positive_int(raw: &str) -> Option<u32> {
     }
 }
 
-const MAX_EDITABLE_SCAN_PAGES: u32 = 100;
-
 fn blacklist_scan_pages(settings: &Value) -> R<u32> {
     match settings.get("blacklistMaxScanPages") {
         None => Ok(5),
@@ -339,11 +337,18 @@ fn blacklist_scan_pages(settings: &Value) -> R<u32> {
         Some(Value::String(raw)) => Ok(positive_int(raw).unwrap_or(5)),
         Some(Value::Number(raw)) => raw
             .as_u64()
-            .filter(|n| (1..=u64::from(MAX_EDITABLE_SCAN_PAGES)).contains(n))
+            .filter(|n| (1..=i32::MAX as u64).contains(n))
             .map(|n| n as u32)
             .ok_or_else(|| "invalid_request".into()),
         _ => Err("invalid_request".into()),
     }
+}
+fn title_blacklist<'a>(settings: &'a Value) -> R<Vec<&'a str>> {
+    Ok(setting(settings, "titleBlacklist", "")?
+        .split([',', '\n', '\r'])
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect())
 }
 fn page_number(v: &Value) -> R<u32> {
     let raw = &v["args"]["page"]["cursor"];
@@ -454,11 +459,7 @@ fn list(r: &[u8], v: &Value, search: bool) -> R<Value> {
         return Ok(json!({"items":[manga],"page":{"hasMore":false,"nextCursor":null}}));
     }
     let settings = &v["settings"];
-    let blacklist = setting(settings, "titleBlacklist", "")?
-        .split([',', '\n', '\r'])
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .collect::<Vec<_>>();
+    let blacklist = title_blacklist(settings)?;
     let filter = match settings.get("filterSearchResults") {
         None => true,
         Some(Value::Bool(b)) => *b,
@@ -850,8 +851,10 @@ fn settings_v2(options: Vec<Value>) -> Value {
             .collect();
         rows.push(json!({"id":"preferred_mirror","label":"首选镜像","kind":"select","default":default,"options":choices}));
     }
-    rows.push(json!({"id":"titleBlacklist","label":"标题屏蔽关键词","kind":"token_list","storageFormat":"delimited_string","delimiter":",","caseSensitive":false,"itemValidator":"text","default":"","description":"使用英文逗号或换行分隔多个关键词；忽略大小写，始终作用于热门和最新列表。"}));
-    rows.push(json!({"id":"blacklistMaxScanPages","label":"黑名单过滤最大扫描页数","kind":"stepper","minValue":1,"maxValue":MAX_EDITABLE_SCAN_PAGES,"step":1,"default":5,"description":"启用标题屏蔽时，每次加载最多检查多少个网站页面（含当前页）。"}));
+    // Both legacy text settings keep string storage: token_list cannot edit old
+    // newline-separated blacklists, and number kinds cannot cover 1..=i32::MAX.
+    rows.push(json!({"id":"titleBlacklist","label":"标题屏蔽关键词","kind":"string","default":"","description":"使用英文逗号或换行分隔多个关键词；忽略大小写，始终作用于热门和最新列表。"}));
+    rows.push(json!({"id":"blacklistMaxScanPages","label":"黑名单过滤最大扫描页数","kind":"string","default":"5","description":"启用标题屏蔽时，每次加载最多检查多少个网站页面（含当前页）。请输入不小于 1 的正整数。","validation":{"kind":"positive_integer","message":"请输入不小于 1 的正整数。"}}));
     rows.push(json!({"id":"filterSearchResults","label":"在搜索结果中使用标题屏蔽","kind":"boolean","default":true}));
     rows.push(json!({"id":"searchBlacklistScope","kind":"notice","label":"标题屏蔽也用于搜索","description":"覆盖关键词、分类和标签搜索。热门和最新始终使用标题屏蔽。","visibleWhen":{"settingId":"filterSearchResults","equals":true}}));
     json!({"settingsVersion":2,"settings":rows})
@@ -981,3 +984,57 @@ pub extern "C" fn koma_source_run_setting_action(req_ptr: u32, req_len: u32) -> 
 }
 koma_source_sdk::koma_source_exports!("wnacg_source");
 koma_source_sdk::koma_source_authentication_exports!("wnacg_source");
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alloc::vec;
+
+    #[test]
+    fn blacklist_scan_pages_accepts_legacy_range_as_number_and_string() {
+        let parse = |value: Value| blacklist_scan_pages(&json!({"blacklistMaxScanPages": value}));
+        assert_eq!(parse(json!(200)).ok(), Some(200));
+        assert_eq!(parse(json!("200")).ok(), Some(200));
+        assert_eq!(parse(json!(1)).ok(), Some(1));
+        assert_eq!(parse(json!(i32::MAX)).ok(), Some(i32::MAX as u32));
+        assert_eq!(parse(json!("2147483647")).ok(), Some(i32::MAX as u32));
+        assert_eq!(parse(json!("+００６")).ok(), Some(6));
+        assert_eq!(parse(json!("bad")).ok(), Some(5));
+        assert_eq!(parse(json!("2147483648")).ok(), Some(5));
+        assert!(parse(json!(0)).is_err());
+        assert!(parse(json!(-1)).is_err());
+        assert!(parse(json!(2147483648u32)).is_err());
+        assert!(parse(json!(true)).is_err());
+    }
+
+    #[test]
+    fn v2_blacklist_fields_keep_legacy_string_ranges() {
+        let schema = settings_v2(Vec::new());
+        let fields = schema["settings"].as_array().unwrap();
+        let scan = fields
+            .iter()
+            .find(|field| field["id"] == "blacklistMaxScanPages")
+            .unwrap();
+        assert_eq!(scan["kind"], "string");
+        assert_eq!(scan["default"], "5");
+        assert_eq!(scan["validation"]["kind"], "positive_integer");
+        assert!(scan.get("maxValue").is_none());
+        let blacklist = fields
+            .iter()
+            .find(|field| field["id"] == "titleBlacklist")
+            .unwrap();
+        assert_eq!(blacklist["kind"], "string");
+        assert_eq!(blacklist["default"], "");
+        assert!(blacklist["description"].as_str().unwrap().contains("换行"));
+    }
+
+    #[test]
+    fn title_blacklist_keeps_comma_and_newline_round_trip() {
+        assert_eq!(
+            title_blacklist(&json!({"titleBlacklist": "A\nB,C\r\nD"})).ok().unwrap(),
+            vec!["A", "B", "C", "D"]
+        );
+        let legacy = json!({"titleBlacklist": "A\nB"});
+        assert_eq!(title_blacklist(&legacy).ok().unwrap(), vec!["A", "B"]);
+    }
+}

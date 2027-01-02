@@ -48,6 +48,6 @@
 
 ## 富设置 v2（source_settings_v2）
 
-`metadata.json` 声明可选 `source_settings_v2`。未协商该特性时 `get_settings` 保持原 v1 输出；v2 保留全部设置键、选项、默认值与 UUID 校验，增加画质/网络、内容筛选、展示和按 UUID 屏蔽分组及内容筛选摘要。
+`metadata.json` 声明可选 `source_settings_v2` 与 `source_settings_context_v1`。未协商 `source_settings_v2` 时 `get_settings` 保持原 v1 输出；v2 保留全部设置键、选项、默认值与 UUID 校验，增加画质/网络、内容筛选、展示和按 UUID 屏蔽分组及内容筛选摘要。
 
-历史 `defaultContentRating` 单选仍由旧宿主读取；新宿主仅在协商 `source_settings_context_v1` 且收到已保存设置上下文时，把它映射为 v2 的 `contentRating_en` 多选默认值。实际请求中的内容分级选择在协商新设置能力后由 `append_content_rating_query` 读取 `contentRating_en`，旧宿主路径保持不变。
+历史 `defaultContentRating` 单选仍由旧宿主读取；新宿主仅在协商 `source_settings_context_v1` 且收到已保存设置上下文时，把它映射为 v2 的 `contentRating_en` 多选默认值。未协商该上下文或 `settingValues` 缺失、读取失败时，v2 回退为旧 `defaultContentRating` 单选（safe / suggestive / erotica，默认 suggestive），不会用新数组默认值覆盖已有选择。实际请求中的内容分级选择仅在协商 `source_settings_context_v1` 且存在 `contentRating_en` 时由 `append_content_rating_query` 读取新数组，其余情况继续使用旧 `defaultContentRating` 路径。

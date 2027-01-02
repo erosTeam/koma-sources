@@ -54,7 +54,7 @@ Keiyoushi `de743aed846da53e00c45ab26ee0e77f7bb4355b`（extension v6、lib1.6、A
 - 原进程作用域镜像刷新使用 source_private_session_process_v1 和 CAS source_private_session_replace_v1。一个宿主进程标签触发一次普通公开域名列表发现。失败/空发现为该进程保留先前镜像列表，无 TTL、备用 URL 或重试。带版本的私有存储是安装作用域的；这与上游 SharedPreferences 生命周期不同，作为文档记录而非视为相同。
 - 镜像选项值是不透明 URL 令牌加自动首项别名。可见选项保持实际镜像宿主。默认跟随首项；显式非首项选择跟随其 URL；消失或变为首项的选择变为自动。这保留参考的选择语义而不从 WASM 写公开设置。设置/登录元数据只读取就绪缓存，或立即中止空所有者；从不发现镜像、调用 process_scope、提交值或发送 HTTP。
 - 额外分类在每次实际列表后替换保存的菜单快照。这使用同一私有 CAS 所有者；仅合并的 settingObservations 不能表示登出/移除语义。
-- v1 设置入口继续要求 `source_setting_positive_integer_v1` 并在保存前校验文本。旧扫描计数遵循 Kotlin 的可选加号、BMP 十进制数字、前导零、Int 范围和无效值回退五页。v2 步进器新写入 1–100 的 JSON 整数，业务读取独立验证两种类型。搜索开关只决定搜索是否应用屏蔽，热门和最新继续使用屏蔽词和扫描页数。v2 镜像下拉按发现顺序去重，最多列出 128 项，选项标识和名称各限 128 个 UTF-16 单元。首项的自动路由即使遇到超限别名或名称也可选。
+- v1 设置入口继续要求 `source_setting_positive_integer_v1` 并在保存前校验文本。旧扫描计数遵循 Kotlin 的可选加号、BMP 十进制数字、前导零、Int 范围和无效值回退五页。v2 的 `blacklistMaxScanPages` 仍保存字符串并以 `positive_integer` 校验完整旧范围 1–2147483647，`titleBlacklist` 也保存字符串以保留旧版逗号或换行分隔值；业务读取对扫描页数同时接受字符串和不超过 `i32::MAX` 的 JSON 数字。搜索开关只决定搜索是否应用屏蔽，热门和最新继续使用屏蔽词和扫描页数。v2 镜像下拉按发现顺序去重，最多列出 128 项，选项标识和名称各限 128 个 UTF-16 单元。首项的自动路由即使遇到超限别名或名称也可选。
 
 所有真实网络入口在 RPC/HTTP 前要求 source_private_session_v1、source_private_session_process_v1、source_private_session_replace_v1 和 source_rate_limit_wnacg_v1。速率所有者对所有匹配 `^(?:www\.)?wn(?:acg\w*|\d+)\.` 的实际宿主共享 50/60000ms；无关图像 CDN 排除。这个正则从不授予 Cookie 或登录权限。Web 认证描述符提供精确桌面 UA 和实际所选镜像 /users-login.html。只有显式声明的源才能获得宿主 Web 会话；新发现的未声明镜像在那个授权上失败。authenticated:false 表示无可源验证的账号状态；不用 Cookie 检查或推测性登录请求。
 

@@ -147,6 +147,129 @@ def navigation_homepage(value):
 
 
 
+ACTION_KINDS = ("refresh_options", "probe_candidates", "account_action", "maintenance_action")
+ACTION_OPERATIONS = ("clear_cache", "clear_observations", "open_web")
+IDENTIFIER = re.compile(r"^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$")
+ACTION_DOMAIN = re.compile(r"^[a-z0-9.-]+\.[a-z]{2,63}$")
+ACTION_URL = re.compile(r"^https://[a-z0-9.-]+(?:/[a-zA-Z0-9._~/-]*)?$")
+
+
+def public_setting_text(text):
+    if not isinstance(text, str):
+        return False
+    if re.search(r"[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]", text):
+        return False
+    if re.search(r"(?:bearer|basic)\s+\S+|(?:cookie|authorization|password|token|api[-_ ]?key|secret|credential|session|host|origin)\s*[:=]", text, re.I):
+        return False
+    if re.search(r"https?://[^/\s]*@|https?://\S*[?#]\S*(?:key|sign|auth|pass|access|ticket|code)=", text, re.I):
+        return False
+    return True
+
+
+def public_action_text(text, limit):
+    return (isinstance(text, str) and 0 < utf16_length(text) <= limit and text.strip(TRIM) != ""
+            and public_setting_text(text)
+            and not re.search(r"[\r\n<>]|https?://|[A-Za-z0-9_-]{24,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+", text, re.I))
+
+
+def public_setting_key(key):
+    normalized = re.sub(r"[^a-z0-9]", "", key.lower())
+    return re.search(r"password|passwd|passcode|pwd|cookie|authorization|^auth$|^authkey$|^authcode$|bearer|token|apikey|accesskey|privatekey|signature|secret|credential|session|^userid$|^host$|^origin$|^proxyauth|^constructor$|^prototype$|^proto$", normalized) is None
+
+
+def action_identifier(value):
+    return isinstance(value, str) and IDENTIFIER.fullmatch(value) is not None and public_setting_key(value)
+
+
+def action_ids(values, maximum):
+    return (isinstance(values, list) and len(values) <= maximum
+            and len(set(values)) == len(values) and all(action_identifier(value) for value in values))
+
+
+def valid_setting_url(value):
+    if not isinstance(value, str) or utf16_length(value) > 2048 or not public_setting_text(value):
+        return False
+    match = re.fullmatch(r"https://([a-z0-9.-]+)(?::([0-9]{1,5}))?(?:/[a-z0-9._~!$&'()*+,;=:/-]*)?", value, re.I)
+    if match is None or re.search(r"\s", value) or len(match.group(1)) > 253:
+        return False
+    if match.group(2) is not None and not 1 <= int(match.group(2)) <= 65535:
+        return False
+    return all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label, re.I) is not None
+               for label in match.group(1).split("."))
+
+
+def action_domain(value):
+    return (isinstance(value, str) and len(value) <= 253 and ACTION_DOMAIN.fullmatch(value) is not None
+            and re.search(r"\.(local|lan|localhost|internal|home|localdomain)$", value) is None
+            and valid_setting_url("https://" + value))
+
+
+def action_url(value, domains):
+    if not valid_setting_url(value) or ACTION_URL.fullmatch(value) is None:
+        return False
+    parts = value.split("/")
+    return action_domain(parts[2]) and parts[2] in domains and "." not in parts and ".." not in parts
+
+
+def setting_actions(value):
+    """Project the optional source_setting_actions_v1 declaration without granting access."""
+    if not isinstance(value, dict) or set(value) - {"version", "kinds", "allowedDomains", "actions"}:
+        raise ValueError("invalid settingActions declaration")
+    if type(value.get("version")) is not int or value["version"] != 1:
+        raise ValueError("invalid settingActions version")
+    if utf16_length(json.dumps(value, ensure_ascii=False, separators=(",", ":"))) > 32768:
+        raise ValueError("settingActions declaration too large")
+    kinds = value.get("kinds")
+    actions = value.get("actions")
+    if (not action_ids(kinds, 16) or not kinds or not isinstance(actions, list)
+            or not 1 <= len(actions) <= 16
+            or not action_ids([item.get("id") if isinstance(item, dict) else None for item in actions], 16)):
+        raise ValueError("invalid settingActions kinds or actions")
+    domains = value.get("allowedDomains", [])
+    if (not isinstance(domains, list) or len(domains) > 16
+            or any(not action_domain(item) for item in domains) or len(set(domains)) != len(domains)):
+        raise ValueError("invalid settingActions allowedDomains")
+    for action in actions:
+        if (not isinstance(action, dict)
+                or set(action) - {"id", "kind", "label", "fields", "fieldId", "url", "operation", "candidates", "patchFields"}
+                or action.get("kind") not in kinds or action.get("kind") not in ACTION_KINDS
+                or not public_action_text(action.get("label"), 80)
+                or ("fields" in action and not action_ids(action["fields"], 8))):
+            raise ValueError("invalid settingActions action")
+        kind = action["kind"]
+        if "url" in action and not action_url(action["url"], domains):
+            raise ValueError("invalid settingActions url")
+        if kind == "refresh_options":
+            if (set(action) - {"id", "kind", "label", "fields", "fieldId", "url"}
+                    or "fieldId" not in action or not action_identifier(action["fieldId"])):
+                raise ValueError("invalid refresh_options action")
+        elif kind == "probe_candidates":
+            candidates = action.get("candidates")
+            if ("url" in action or "fieldId" in action or "patchFields" in action or "operation" in action
+                    or not isinstance(candidates, list) or not 1 <= len(candidates) <= 12):
+                raise ValueError("invalid probe_candidates action")
+            for candidate in candidates:
+                if (not isinstance(candidate, dict) or set(candidate) - {"id", "backendId", "label", "url"}
+                        or not action_identifier(candidate.get("id"))
+                        or not action_identifier(candidate.get("backendId"))
+                        or not public_action_text(candidate.get("label"), 80)
+                        or ("url" in candidate and not action_url(candidate["url"], domains))):
+                    raise ValueError("invalid probe_candidates candidate")
+            if not action_ids([candidate["id"] for candidate in candidates], 12):
+                raise ValueError("duplicate probe_candidates candidate id")
+        elif kind == "maintenance_action":
+            operation = action.get("operation")
+            if (set(action) - {"id", "kind", "label", "operation", "url"}
+                    or operation not in ACTION_OPERATIONS
+                    or (operation == "open_web") != ("url" in action)):
+                raise ValueError("invalid maintenance_action")
+        elif kind == "account_action":
+            if ("operation" in action or "fieldId" in action or "candidates" in action
+                    or ("patchFields" in action and not action_ids(action["patchFields"], 8))):
+                raise ValueError("invalid account_action")
+    return dict(value)
+
+
 def authentication_descriptor(value, web_origins):
     if not isinstance(value, dict) or set(value) - {"kind", "loginUrl", "usernameLabel", "passwordLabel", "credentialStorage", "userAgent", "loginUrls", "sessionCookieNames", "webToken"}:
         raise ValueError("invalid authentication descriptor")
@@ -348,6 +471,8 @@ def extract(metadata, web_origins=None):
     if not isinstance(metadata, dict):
         return {}
     result = {}
+    if "settingActions" in metadata:
+        result["settingActions"] = setting_actions(metadata["settingActions"])
     policy = project_website_policy(metadata)
     if policy is not None:
         result["websitePolicy"] = policy
@@ -390,6 +515,10 @@ def extract(metadata, web_origins=None):
             result["requiredHostFeatures"] = sorted(required)
         if optional:
             result["optionalHostFeatures"] = sorted(optional)
+    if "settingActions" in metadata:
+        declared = set(result.get("requiredHostFeatures", [])) | set(result.get("optionalHostFeatures", []))
+        if not {"source_settings_v2", "source_setting_actions_v1"} <= declared:
+            raise ValueError("settingActions requires source_settings_v2 and source_setting_actions_v1 declarations")
     if "authentication" in metadata:
         result["authentication"] = authentication_descriptor(metadata["authentication"], web_origins if web_origins is not None else metadata.get("webSessionOrigins", []))
     # Chronology belongs to the unchanged source output, not the App's display

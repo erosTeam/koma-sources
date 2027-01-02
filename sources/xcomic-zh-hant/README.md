@@ -39,3 +39,7 @@
 ## 本轮同步验证边界
 
 本轮按固定上游提交与本地源码对照实现动态筛选、页面状态版本发现、章节日期及 URL/ID 查询；两个 crate 均完成 `cargo check --locked --release --target wasm32-unknown-unknown` 并构建候选包，经命令行运行器实网验证：旧宿主静态筛选/搜索、协商宿主 `GET /signin` 的动态筛选（181 项分类生成内容分级/类型/受众/题材/格式选项）、热门列表与 GraphQL 搜索、筛选变量组合、`GET /title/{id}` 详情与样章章节（含 `publishedAt`）、正文页表与图片请求，以及完整作品链接与 `id:` 查询。真机 UI 已核对热门列表、Within The Villainess 详情和阅读器首图。筛选面板与合并链等其余边界未逐个实测。未移植上游多镜像选择（书源固定 `xcomic.me`，仅 URL 查询接受其他主机名）、原生 deeplink 声明和 `all` 多语言变体的翻译语言筛选；`source_http_batch_v1` 版本批量 probe 已随旧 GraphQL 探测路径移除。
+
+## 富设置 v2（source_settings_v2）
+
+`metadata.json` 声明可选 `source_settings_v2`。未协商该特性时 `get_settings` 保持原 v1 输出。v2 保留全部原有开关与默认值（`DEDUPLICATE_CHAPTERS` 仍默认关闭），将 `SOURCE_INCLUDE` 以 `token_list` 的逗号分隔字符串格式无损往返，保留 `REMOVE_TITLE_CUSTOM` 的 Java 正则校验，并只在对应宿主能力存在时提供章节版本或自定义标题字段；新增分组与版本设置摘要。

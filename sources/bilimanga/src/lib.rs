@@ -1362,6 +1362,9 @@ fn run_get_filters(r: &[u8]) -> u32 {
     fixed("get_filters", filters)
 }
 fn run_get_settings(r: &[u8]) -> u32 {
+    if protocol::feature(r, b"source_settings_v2") {
+        return settings_v2(r);
+    }
     if !protocol::feature(r, b"source_http_bytes_v1") || !protocol::feature(r, b"source_http_cookie_session_v1") {
         return fixed("get_settings", schema::SETTINGS.as_bytes());
     }
@@ -1371,6 +1374,52 @@ fn run_get_settings(r: &[u8]) -> u32 {
     if w(out, &mut n, &schema[..schema.len() - 2]).is_err() ||
         w(out, &mut n, r#",{"id":"SOLVE_CAPTCHA","name":"自动输入搜索验证码","kind":"toggle","default":"true","description":"搜索需要验证码时自动识别并提交；关闭时在网页手动验证"}]}"#.as_bytes()).is_err() {
         return write_error("get_settings", "capacity_exceeded", "settings exceed buffer");
+    }
+    write_success_payload("get_settings", n)
+}
+fn settings_v2(r: &[u8]) -> u32 {
+    let captcha = protocol::feature(r, b"source_http_bytes_v1")
+        && protocol::feature(r, b"source_http_cookie_session_v1");
+    let out = payload_buf();
+    let mut n = 0;
+    let fail = || write_error("get_settings", "internal_error", "payload overflow");
+    if w(
+        out,
+        &mut n,
+        r#"{"settingsVersion":2,"settings":[
+        {"id":"browse","kind":"section","label":"浏览与阅读","children":["POPULAR_MANGA_DISPLAY","DESCRIPTION","descriptionStatus"]},
+        {"id":"POPULAR_MANGA_DISPLAY","label":"热门漫画显示内容","kind":"select","default":"/top/weekvisit/%d.html","options":[{"id":"/top/monthvisit/%d.html","label":"月点击榜"},{"id":"/top/weekvisit/%d.html","label":"周点击榜"},{"id":"/top/monthvote/%d.html","label":"月推荐榜"},{"id":"/top/weekvote/%d.html","label":"周推荐榜"},{"id":"/top/monthflower/%d.html","label":"月鲜花榜"},{"id":"/top/weekflower/%d.html","label":"周鲜花榜"},{"id":"/top/monthegg/%d.html","label":"月鸡蛋榜"},{"id":"/top/weekegg/%d.html","label":"周鸡蛋榜"},{"id":"/top/postdate/%d.html","label":"最新入库"},{"id":"/top/goodnum/%d.html","label":"收藏榜"},{"id":"/top/newhot/%d.html","label":"新书榜"}]},
+        {"id":"DESCRIPTION","label":"作品信息显示偏好","kind":"multiselect","default":["A","B","C"],"options":[{"id":"A","label":"作品公告"},{"id":"B","label":"作品别名"},{"id":"C","label":"跳转链接"}]},
+        {"id":"descriptionStatus","label":"当前作品信息显示","kind":"status_card","description":"控制详情简介中附加的公告、别名与跳转链接。","recomputeOnChange":["DESCRIPTION"]},
+        {"id":"network","kind":"section","label":"网络","children":["RATE_LIMIT","rateHint""#.as_bytes(),
+    ).is_err() {
+        return fail();
+    }
+    if captcha && w(out, &mut n, b",\"SOLVE_CAPTCHA\"").is_err() {
+        return fail();
+    }
+    if w(
+        out,
+        &mut n,
+        r#"]},
+        {"id":"RATE_LIMIT","label":"请求速率限制","kind":"string","default":"10/10","description":"每段时间的请求数／秒数，例如 10/2 表示每 2 秒允许 10 个请求。默认 10/10"},
+        {"id":"rateHint","label":"速率格式","kind":"notice","description":"每段时间的请求数／秒数，例如 10/2 表示每 2 秒允许 10 个请求。"}"#.as_bytes(),
+    ).is_err() {
+        return fail();
+    }
+    if captcha
+        && w(
+            out,
+            &mut n,
+            r#",
+        {"id":"SOLVE_CAPTCHA","label":"自动输入搜索验证码","kind":"boolean","default":true,"description":"搜索需要验证码时自动识别并提交；关闭时在网页手动验证"}"#.as_bytes(),
+        )
+        .is_err()
+    {
+        return fail();
+    }
+    if w(out, &mut n, b"]}").is_err() {
+        return fail();
     }
     write_success_payload("get_settings", n)
 }

@@ -69,3 +69,11 @@ Keiyoushi `de743aed846da53e00c45ab26ee0e77f7bb4355b`（extension v6、lib1.6、A
 封面请求沿上游桌面 User-Agent 和当前镜像 Referer；宿主以作品 ID 作为 pageId 时，书源只在本地校验已观察到的 WN 缩略图 CDN 与路径，并在给出作品网址时核对作品 ID，不为每张封面重复请求详情。合集封面路径可能属于子相册，不能据此假设它等于合集 ID。正文图片仍使用原章节身份校验。
 
 0.1.1：当宿主通告 `source_public_cover_user_agent_v1` 时，目录在其已选镜像 Referer 和原 User-Agent 旁携带每个批准的公开封面 URL。宿主安排下载。较旧宿主仍使用原图像解析器。
+
+## 设置动作（source_setting_actions_v1）
+
+`metadata.json` 以可选 `source_setting_actions_v1` 声明设置动作，`koma_source_run_setting_action` 只在宿主同时协商 `source_settings_v2` 与 `source_setting_actions_v1` 时处理请求；旧宿主不声明该特性时保持原有 v1/v2 设置行为。
+
+- `probe_mirrors` 为 `probe_candidates`：列出八个已声明镜像与发布页 `wnacglink.com` 的轻量 `robots.txt`（响应体在宿主动作探测 8192 字节上限内），由宿主按声明 URL 串行匿名 GET、限速、3 秒单项/15 秒整体超时并取消；动作本体只根据宿主传入的 `httpStatus`/`httpBody` 判定 `available`、`challenge`、`login_required`、`rate_limited`、`timeout`、`failed`。HTTP 200 仍检查 `robots.txt` 内容标记，出现限流提示返回 `rate_limited` 让宿主立即停止。
+- `open_login`、`open_release` 为 `maintenance_action`：仅返回声明中的 `open_web` 操作，由宿主打开允许域内的默认镜像登录页或镜像发布页。
+- 动作 WASM 在宿主隔离实例运行，HTTP、私有会话和日志桥禁用；实现不读取设置、Cookie、账号或实时会话，也不在响应中返回 URL、请求内容或原始异常。

@@ -88,3 +88,7 @@ bilimanga.net 的中文译漫站，能找到《王者天下》《学生会也有
 0.1.27 搜索验证先检查表单内的验证码输入框，兼容不支持 :has 的选择器。验证码图片请求返回 HTTP 错误或拒绝时保留手动验证入口。
 
 正文页序兼容旧版 chapterlog.js 和 json2.js 紧邻的同站移动端动态脚本，只解析标记内已知结构，不执行网站脚本。仅旧文件的已验证版本允许在拒绝访问时复用历史参数。无法识别的规则会提示打开原网页。
+
+## 富设置 v2（source_settings_v2）
+
+`metadata.json` 声明可选 `source_settings_v2`。未协商该特性时 `get_settings` 保持原 v1 输出（包括按宿主能力决定是否显示验证码开关）。v2 保留 `POPULAR_MANGA_DISPLAY`、`RATE_LIMIT`、`DESCRIPTION` 和 `SOLVE_CAPTCHA` 的存储键、默认值与原文校验，只增加浏览/网络分组、作品信息显示摘要和速率格式说明；`RATE_LIMIT` 仍以 `每段请求数/秒数` 字符串保存，由宿主请求限速策略读取。

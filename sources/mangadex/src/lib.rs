@@ -383,12 +383,16 @@ fn rating_context_supported(req:&[u8])->bool {
     let Some(raw)=json_object_member(req,b"hostFeatures") else{return false};
     raw.starts_with(b"[")&&raw.ends_with(b"]")&&raw[1..raw.len()-1].split(|b|*b==b',').any(|v|v.trim_ascii()==br#""source_settings_context_v1""#)
 }
+fn settings_v2_supported(req: &[u8]) -> bool {
+    let Some(raw) = json_object_member(req, b"hostFeatures") else { return false };
+    raw.starts_with(b"[") && raw.ends_with(b"]") && raw[1..raw.len()-1].split(|b| *b == b',').any(|v| v.trim_ascii() == br#""source_settings_v2""#)
+}
 fn append_content_rating_query(out:&mut [u8],n:&mut usize,req:&[u8],use_filter:bool)->bool {
     let args=json_object_member(req,b"args").unwrap_or(req);
     let filters=if use_filter{json_object_member(args,b"filters").unwrap_or(args)}else{b"{}"};
     let explicit=json_object_member(filters,b"contentRating").and_then(nonempty_title_string);
     let modern=json_object_member(req,b"settings").and_then(|v|json_object_member(v,b"contentRating_en"));
-    if !rating_context_supported(req)||modern.is_none()||matches!(explicit,Some(b"safe"|b"suggestive"|b"erotica")) {
+    if !(rating_context_supported(req) || settings_v2_supported(req))||modern.is_none()||matches!(explicit,Some(b"safe"|b"suggestive"|b"erotica")) {
         write_bytes(out,n,content_rating_query(req,use_filter))
     } else {
         content_rating::append_query(out,n,req,b"contentRating_en")
@@ -1617,6 +1621,9 @@ fn run_get_home(req: &[u8]) -> u32 {
 // --- get_settings: source-level user preferences ---
 
 fn run_get_settings(req: &[u8]) -> u32 {
+    if settings_v2_supported(req) {
+        return run_get_settings_v2(req);
+    }
     // MangaDex settings: preferred language, content rating, data saver mode
     const SETTINGS_JSON: &[u8] = br#"{"settings":[{"id":"thumbnailQuality_en","name":"Cover Quality","kind":"select","options":[{"value":"original","label":"Original"},{"value":".512.jpg","label":"Medium"},{"value":".256.jpg","label":"Low"}],"default":"original"},{"id":"language","name":"Preferred Language","kind":"select","options":[{"value":"en","label":"English"},{"value":"ja","label":"Japanese"},{"value":"zh","label":"Chinese (Simplified)"},{"value":"zh-hk","label":"Chinese (Traditional)"},{"value":"ko","label":"Korean"},{"value":"fr","label":"French"},{"value":"es","label":"Spanish"},{"value":"de","label":"German"},{"value":"pt-br","label":"Portuguese (Brazil)"}],"default":"en"},{"id":"dataSaver","name":"Data Saver","kind":"toggle","description":"Use compressed images to save bandwidth","default":"false"},{"id":"defaultContentRating","name":"Default Content Rating","kind":"select","options":[{"value":"safe","label":"Safe Only"},{"value":"suggestive","label":"Safe + Suggestive"},{"value":"erotica","label":"All (including Erotica)"}],"default":"suggestive"},{"id":"altTitlesInDesc_en","name":"Alternative titles in description","kind":"toggle","description":"Include a manga's alternative titles at the end of its description","default":"false"},{"id":"usePort443_en","name":"Use HTTPS port 443 only","kind":"toggle","description":"Enable to only request image servers that use port 443. This allows users with stricter firewall restrictions to access MangaDex images","default":"false"},{"id":"tryUsingFirstVolumeCover_en","name":"Attempt to use the first volume cover as cover","kind":"toggle","description":"Existing library entries may need a manual refresh to show changed covers","default":"false"},{"id":"originalLanguage_en","name":"Filter original languages","kind":"multiselect","description":"Only show content that was originally published in the selected languages in both latest and browse","default":[],"options":[{"value":"ja","label":"Japanese"},{"value":"zh","label":"Chinese"},{"value":"ko","label":"Korean"}]},{"id":"finalChapterInDesc_en","name":"Final chapter in description","kind":"toggle","description":"Include a manga's final chapter number at the end of its description","default":"false"},{"id":"preferExtensionLangTitle_en","name":"Use alternative titles","kind":"toggle","description":"If there is an alternative title available which matches the extension language, it will be used","default":"true"}]}"#;
 
@@ -1657,6 +1664,104 @@ fn run_get_settings(req: &[u8]) -> u32 {
     }
     payload[..flen].copy_from_slice(SETTINGS_JSON);
     write_success_payload("get_settings", flen)
+}
+
+fn append_parts(out: &mut [u8], n: &mut usize, parts: &[&[u8]]) -> bool {
+    parts.iter().all(|part| write_bytes(out, n, part))
+}
+
+fn run_get_settings_v2(req: &[u8]) -> u32 {
+    let context = if rating_context_supported(req) {
+        json_object_member(req, b"args")
+            .and_then(|v| json_object_member(v, b"settingValues"))
+            .filter(|v| v.first() == Some(&b'{'))
+    } else {
+        None
+    };
+    let rating_default: &[u8] = match context {
+        Some(values) => schema_rating_default(values),
+        None => br#"["safe","suggestive"]"#,
+    };
+    let out = payload_buf();
+    let mut n = 0;
+    if !append_parts(
+        out,
+        &mut n,
+        &[br#"{"settingsVersion":2,"settings":[
+        {"id":"qualityNetwork","kind":"section","label":"Quality & Network","children":["thumbnailQuality_en","language","dataSaver","usePort443_en","tryUsingFirstVolumeCover_en"]},
+        {"id":"thumbnailQuality_en","label":"Cover Quality","kind":"select","default":"original","options":[{"id":"original","label":"Original"},{"id":".512.jpg","label":"Medium"},{"id":".256.jpg","label":"Low"}]},
+        {"id":"language","label":"Preferred Language","kind":"select","default":"en","options":[{"id":"en","label":"English"},{"id":"ja","label":"Japanese"},{"id":"zh","label":"Chinese (Simplified)"},{"id":"zh-hk","label":"Chinese (Traditional)"},{"id":"ko","label":"Korean"},{"id":"fr","label":"French"},{"id":"es","label":"Spanish"},{"id":"de","label":"German"},{"id":"pt-br","label":"Portuguese (Brazil)"}]},
+        {"id":"dataSaver","label":"Data Saver","kind":"boolean","default":false,"description":"Use compressed images to save bandwidth"},
+        {"id":"usePort443_en","label":"Use HTTPS port 443 only","kind":"boolean","default":false,"description":"Enable to only request image servers that use port 443. This allows users with stricter firewall restrictions to access MangaDex images"},
+        {"id":"tryUsingFirstVolumeCover_en","label":"Attempt to use the first volume cover as cover","kind":"boolean","default":false,"description":"Existing library entries may need a manual refresh to show changed covers"},
+        {"id":"contentFilters","kind":"section","label":"Content Filters","children":["contentRating_en","originalLanguage_en","filterSummary""#],
+    ) {
+        return write_error("get_settings", "internal_error", "payload overflow");
+    }
+    if blacklist::supported(req) && !append_parts(out, &mut n, &[br#", "blocking""#]) {
+        return write_error("get_settings", "internal_error", "payload overflow");
+    }
+    if !append_parts(
+        out,
+        &mut n,
+        &[
+            br#"]},
+        {"id":"contentRating_en","label":"Default content rating","kind":"multiselect","description":"Show content with the selected ratings by default","default":"#,
+            rating_default,
+            br#","options":[{"id":"safe","label":"Safe"},{"id":"suggestive","label":"Suggestive"},{"id":"erotica","label":"Erotica"},{"id":"pornographic","label":"Pornographic"}]},
+        {"id":"originalLanguage_en","label":"Filter original languages","kind":"multiselect","description":"Only show content that was originally published in the selected languages in both latest and browse","default":[],"options":[{"id":"ja","label":"Japanese"},{"id":"zh","label":"Chinese"},{"id":"ko","label":"Korean"}]},
+        {"id":"filterSummary","label":"Active content filters","kind":"status_card","description":"Filter browse and latest results by the selected ratings and original languages.","recomputeOnChange":["contentRating_en","originalLanguage_en"]},"#,
+        ],
+    ) {
+        return write_error("get_settings", "internal_error", "payload overflow");
+    }
+    if blacklist::supported(req)
+        && !append_parts(
+            out,
+            &mut n,
+            &[
+                br#"{"id":"blocking","kind":"subpage","label":"Block by UUID","children":["blockedGroups_en","blockedUploader_en"]},
+                {"id":"blockedGroups_en","label":"Block groups by UUID","kind":"string","description":"Chapters from blocked groups will not show up in Latest or Manga feed. Enter as a Comma-separated list of group UUIDs","default":"","validation":{"kind":"uuid_list","message":"The text contains invalid UUIDs"}},
+                {"id":"blockedUploader_en","label":"Block uploader by UUID","kind":"string","description":"Chapters from blocked uploaders will not show up in Latest or Manga feed. Enter as a Comma-separated list of uploader UUIDs","default":"","validation":{"kind":"uuid_list","message":"The text contains invalid UUIDs"}},
+                "#,
+            ],
+        )
+    {
+        return write_error("get_settings", "internal_error", "payload overflow");
+    }
+    if !append_parts(
+        out,
+        &mut n,
+        &[br#"{"id":"display","kind":"section","label":"Display","children":["altTitlesInDesc_en","finalChapterInDesc_en","preferExtensionLangTitle_en""#],
+    ) {
+        return write_error("get_settings", "internal_error", "payload overflow");
+    }
+    if exclusion_host(req) && !append_parts(out, &mut n, &[br#", "includeUnavailable_en""#]) {
+        return write_error("get_settings", "internal_error", "payload overflow");
+    }
+    if !append_parts(
+        out,
+        &mut n,
+        &[br#"]},
+        {"id":"altTitlesInDesc_en","label":"Alternative titles in description","kind":"boolean","default":false,"description":"Include a manga's alternative titles at the end of its description"},
+        {"id":"finalChapterInDesc_en","label":"Final chapter in description","kind":"boolean","default":false,"description":"Include a manga's final chapter number at the end of its description"},
+        {"id":"preferExtensionLangTitle_en","label":"Use alternative titles","kind":"boolean","default":true,"description":"If there is an alternative title available which matches the extension language, it will be used"}"#],
+    ) {
+        return write_error("get_settings", "internal_error", "payload overflow");
+    }
+    if exclusion_host(req)
+        && !append_parts(
+            out,
+            &mut n,
+            &[br#", {"id":"includeUnavailable_en","label":"Show unavailable chapters","kind":"boolean","default":false}"#],
+        )
+    {
+        return write_error("get_settings", "internal_error", "payload overflow");
+    }
+    if !append_parts(out, &mut n, &[b"]}"]) {
+        return write_error("get_settings", "internal_error", "payload overflow");
+    }
+    write_success_payload("get_settings", n)
 }
 
 // --- Exports ---

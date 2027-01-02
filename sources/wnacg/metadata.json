@@ -179,6 +179,101 @@
       }
     }
   },
-  "version": "0.1.22",
-  "optionalHostFeatures": ["source_settings_v2"]
+  "version": "0.1.23",
+  "optionalHostFeatures": ["source_settings_v2", "source_setting_actions_v1"],
+  "settingActions": {
+    "version": 1,
+    "kinds": [
+      "probe_candidates",
+      "maintenance_action"
+    ],
+    "allowedDomains": [
+      "www.pagewn.shop",
+      "www.wncomic.shop",
+      "www.cloudwn.shop",
+      "www.wnmanga.shop",
+      "www.wnacg.buzz",
+      "www.wnacg.site",
+      "www.wn01.cfd",
+      "www.wnacg.com",
+      "wnacglink.com"
+    ],
+    "actions": [
+      {
+        "id": "probe_mirrors",
+        "kind": "probe_candidates",
+        "label": "检查镜像线路",
+        "candidates": [
+          {
+            "id": "pagewn",
+            "backendId": "pagewn",
+            "label": "pagewn.shop",
+            "url": "https://www.pagewn.shop/robots.txt"
+          },
+          {
+            "id": "wncomic",
+            "backendId": "wncomic",
+            "label": "wncomic.shop",
+            "url": "https://www.wncomic.shop/robots.txt"
+          },
+          {
+            "id": "cloudwn",
+            "backendId": "cloudwn",
+            "label": "cloudwn.shop",
+            "url": "https://www.cloudwn.shop/robots.txt"
+          },
+          {
+            "id": "wnmanga",
+            "backendId": "wnmanga",
+            "label": "wnmanga.shop",
+            "url": "https://www.wnmanga.shop/robots.txt"
+          },
+          {
+            "id": "wnacg_buzz",
+            "backendId": "wnacg_buzz",
+            "label": "wnacg.buzz",
+            "url": "https://www.wnacg.buzz/robots.txt"
+          },
+          {
+            "id": "wnacg_site",
+            "backendId": "wnacg_site",
+            "label": "wnacg.site",
+            "url": "https://www.wnacg.site/robots.txt"
+          },
+          {
+            "id": "wn01",
+            "backendId": "wn01",
+            "label": "wn01.cfd",
+            "url": "https://www.wn01.cfd/robots.txt"
+          },
+          {
+            "id": "wnacg_com",
+            "backendId": "wnacg_com",
+            "label": "wnacg.com",
+            "url": "https://www.wnacg.com/robots.txt"
+          },
+          {
+            "id": "release",
+            "backendId": "release",
+            "label": "镜像发布页",
+            "url": "https://wnacglink.com/robots.txt"
+          }
+        ]
+      },
+      {
+        "id": "open_login",
+        "kind": "maintenance_action",
+        "label": "打开默认镜像登录页",
+        "operation": "open_web",
+        "url": "https://www.pagewn.shop/users-login.html"
+      },
+      {
+        "id": "open_release",
+        "kind": "maintenance_action",
+        "label": "打开镜像发布页",
+        "operation": "open_web",
+        "url": "https://wnacglink.com/"
+      }
+    ]
+  }
 }

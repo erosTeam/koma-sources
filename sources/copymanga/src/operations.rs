@@ -716,6 +716,63 @@ fn settings(cx: &Context) -> R<Value> {
     }
     Ok(json!({"settings":rows}))
 }
+fn v2_options(values: &Value) -> Value {
+    Value::Array(
+        values
+            .as_array()
+            .map(|rows| {
+                rows.iter()
+                    .map(|row| json!({"id":row["value"],"label":row["label"]}))
+                    .collect()
+            })
+            .unwrap_or_default(),
+    )
+}
+fn settings_v2(cx: &Context) -> R<Value> {
+    let o = options()?;
+    let domains = Value::Array(
+        DOMAINS
+            .iter()
+            .map(|(api, _)| json!({"id":api,"label":api.trim_start_matches("https://")}))
+            .collect(),
+    );
+    let mut theme = o["LATEST_THEME_OPTIONS"].clone();
+    for row in theme
+        .as_array_mut()
+        .ok_or_else(|| E::from("internal_error"))?
+    {
+        row["label"] = json!(cx.display(field(row, "label")?))
+    }
+    let options = |values: Value| -> Value {
+        if values.as_array().is_some_and(|rows| {
+            rows.iter().any(|row| row.get("value").is_some())
+        }) {
+            v2_options(&values)
+        } else {
+            values
+        }
+    };
+    let rows = json!({
+        "settingsVersion": 2,
+        "settings": [
+            {"id":"general","kind":"section","label":"设置","children":["network","latest"]},
+            {"id":"network","kind":"subpage","label":"线路与外观","children":["domain","display_language","user_agent"]},
+            {"id":"domain","kind":"select","label":"域名","default":DOMAINS[0].0,"options":domains},
+            {"id":"display_language","kind":"select","label":"繁简设置","default":"traditional","options":[{"id":"traditional","label":"繁体"},{"id":"simplified","label":"简体"}]},
+            {"id":"user_agent","kind":"string","label":"User-Agent","default":DEFAULT_UA,"validation":{"kind":"non_blank","message":"User-Agent 不能为空。"}},
+            {"id":"latest","kind":"subpage","label":"最新列表","children":["latest_ranking","latest_ranking_channel","latest_sort_ui","latest_region","latest_status","latest_theme","rankingStatus","generalLatestHint"]},
+            {"id":"latest_ranking","kind":"select","label":"最新模式","default":"","options":options(o["LATEST_MODE_OPTIONS"].clone())},
+            {"id":"latest_ranking_channel","kind":"select","label":"榜单频道","default":"male","options":options(o["RANKING_CHANNELS"].clone()),"visibleWhen":{"settingId":"latest_ranking","values":["day","week","month","total"]}},
+            {"id":"latest_sort_ui","kind":"select","label":"排序","default":"datetime_updated_descending","options":options(o["LATEST_SORT_UI"].clone()),"visibleWhen":{"settingId":"latest_ranking","values":[""]}},
+            {"id":"latest_region","kind":"select","label":"地区","default":"","options":options(o["REGION_OPTIONS"].clone()),"visibleWhen":{"settingId":"latest_ranking","values":[""]}},
+            {"id":"latest_status","kind":"select","label":"状态","default":"","options":options(o["STATUS_OPTIONS"].clone()),"visibleWhen":{"settingId":"latest_ranking","values":[""]}},
+            {"id":"latest_theme","kind":"select","label":"题材","default":"","options":options(theme),"visibleWhen":{"settingId":"latest_ranking","values":[""]}},
+            {"id":"rankingStatus","kind":"status_card","label":"当前榜单设置","description":"榜单模式和频道会应用到「最新」列表。","visibleWhen":{"settingId":"latest_ranking","values":["day","week","month","total"]},"recomputeOnChange":["latest_ranking","latest_ranking_channel"]},
+            {"id":"generalLatestHint","kind":"notice","label":"一般最新","description":"按下方排序、地区、状态和题材筛选「最新」列表。","visibleWhen":{"settingId":"latest_ranking","values":[""]}}
+        ]
+    });
+    Ok(rows)
+}
 pub fn dispatch(op: &str, r: &[u8], v: &Value) -> R<Value> {
     if op == "get_comments" {
         return comments::get(r, v);
@@ -728,6 +785,7 @@ pub fn dispatch(op: &str, r: &[u8], v: &Value) -> R<Value> {
     )?;
     match op {
         "get_listings" => Ok(listings()),
+        "get_settings" if protocol::feature(r, b"source_settings_v2") => settings_v2(&cx),
         "get_settings" => settings(&cx),
         // Only the directory branch consumes the catalog parameters.
         "get_filters" => Ok(json!({"useSearchForFilters":false,"filters":[]})),

@@ -34,3 +34,11 @@ Channel 2 通过 `source_dns_pica_channel_v1` 请求宿主 DNS 计划。宿主�
 本地验证在 Node 适配器下运行实际 WASM 和生产私有时会所有者。44 个先前协议和所有权用例和 22 个 channel 用例使用离线提供方夹具。签名请求由独立 Node crypto 对照 Kotlin 签名 key 检查。实际 SourceModels 消费收藏复选框和章节日期。实际宿主计划重用由宿主 RCP 适配器测试覆盖。账号状态和设置元数据不发 HTTP 请求。成功认证后的登录和阅读路径用夹具执行。真实账号登录及本次只读评论已在237验证，阅读结果不由离线用例或本次评论验收代替。
 
 内部 V2 评审更正：作品 ID 是规范安全 URL 段（点或编码路径穿越在 RPC 前失败），普通和 URL 导入详情都要求响应 _id 所有权。实际冻结 V1 响应/HTTP 反例保留在 owner-before-fix.json；新用例保留原提供方/宿主夹具，不为迁就实现而改变预期所有权。
+
+## 设置动作（source_setting_actions_v1）
+
+`metadata.json` 以可选 `source_setting_actions_v1` 声明设置动作，`koma_source_run_setting_action` 只在宿主同时协商 `source_settings_v2` 与 `source_setting_actions_v1` 时处理请求；旧宿主不声明该特性时保持原 Phase 1 设置行为。
+
+- `probe_web` 为 `probe_candidates`：仅探测声明的 PicaWeb 入口 `https://manhuabika.com/`，由宿主匿名 GET 并限速，动作本体按公开响应判定 `available`、`challenge`、`login_required`、`rate_limited`、`timeout`、`failed`。
+- API 域名需要 `Accept: application/vnd.picacomic.com.v1+json` 请求头，而 `probe_candidates` 使用无头匿名 GET；分流 2 的 DNS 初始化地址是 IP 形式 HTTP 地址，不符合动作 URL 的 HTTPS 域名白名单，因此 API 路由不作为可点击探测项暴露，避免稳定误报失败。动作不读取或修改私密凭据、令牌、Cookie 或实时会话。
+- `open_web` 为 `maintenance_action`：仅返回声明的 `open_web` 操作，由宿主打开 PicaWeb 网页版入口。未实现无真实支撑的 `account_action` 或缓存清理，避免暴露凭据或制造空动作。

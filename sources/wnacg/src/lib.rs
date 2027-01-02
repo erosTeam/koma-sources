@@ -23,6 +23,7 @@ mod session;
 use session::Context;
 mod comments;
 koma_source_sdk::koma_source_comments_export!(comments::run);
+mod actions;
 #[global_allocator]
 static ALLOCATOR: dlmalloc::GlobalDlmalloc = dlmalloc::GlobalDlmalloc;
 const DEFAULTS: [&str; 8] = [
@@ -945,6 +946,38 @@ fn run_authenticate(r: &[u8]) -> u32 {
 }
 fn run_logout(r: &[u8]) -> u32 {
     run("logout", r)
+}
+fn run_setting_action(r: &[u8]) -> u32 {
+    let (ok, body) = match actions::dispatch(r) {
+        Ok(data) => (
+            true,
+            serde_json::to_vec(&json!({
+                "type":"response","version":1,"operation":"run_setting_action","ok":true,"data":data
+            })),
+        ),
+        Err(e) => (
+            false,
+            serde_json::to_vec(&json!({
+                "type":"response","version":1,"operation":"run_setting_action","ok":false,
+                "error":{"code":e.code,"message":e.message}
+            })),
+        ),
+    };
+    match body {
+        Ok(body) if body.len() <= 32768 => response_buffer().write(&body, ok),
+        _ => {
+            let fallback = br#"{"type":"response","version":1,"operation":"run_setting_action","ok":false,"error":{"code":"failed","message":"action response too large"}}"#;
+            response_buffer().write(fallback, false)
+        }
+    }
+}
+#[no_mangle]
+pub extern "C" fn koma_source_run_setting_action(req_ptr: u32, req_len: u32) -> u32 {
+    let req = match read_request(req_ptr, req_len) {
+        Some(r) if r.len() <= 65536 => r,
+        _ => return run_setting_action(b""),
+    };
+    run_setting_action(req)
 }
 koma_source_sdk::koma_source_exports!("wnacg_source");
 koma_source_sdk::koma_source_authentication_exports!("wnacg_source");

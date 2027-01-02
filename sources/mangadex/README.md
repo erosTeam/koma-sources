@@ -45,3 +45,9 @@
 已知相同卷／话坐标保留原 variants slot：译组 UUID 集合或无组时的真实 uploader 是 edition，语言是 variant sequence；所有候选 ID 保留，不把不同译本串成拆章。缺号、问号或无法表示为数值的文本各占实际目录位置，三位以上小数仍能识别相同候选；不按标题补号或推测先后。位置是 `total - 1 - slot首行序位`，与显示章号无关。
 
 英文仍向宿主分页；`mdxc2` cursor 携带 total、实际已消费行数、slot起点及上一候选键，跨页同一slot不重编号。旧 `mdxc1`／数字cursor通过真实重读provider前缀恢复状态；目录总量或页项漂移明确失败。中文两源内部全量分页使用同一状态，空／非数值卷话不拒绝有效实体。精确章恢复、外链／零页／不可用、语言、黑名单及排除ID合同保持；SDK和App不改。
+
+## 富设置 v2（source_settings_v2）
+
+`metadata.json` 声明可选 `source_settings_v2`。未协商该特性时 `get_settings` 保持原 v1 输出；v2 保留全部设置键、选项、默认值与 UUID 校验，增加画质/网络、内容筛选、展示和按 UUID 屏蔽分组及内容筛选摘要。
+
+历史 `defaultContentRating` 单选仍由旧宿主读取；新宿主仅在协商 `source_settings_context_v1` 且收到已保存设置上下文时，把它映射为 v2 的 `contentRating_en` 多选默认值。实际请求中的内容分级选择在协商新设置能力后由 `append_content_rating_query` 读取 `contentRating_en`，旧宿主路径保持不变。
